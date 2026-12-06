@@ -57,6 +57,10 @@ try:
     if not re.fullmatch(r"[1-9][0-9]{4,14}", bot_id):
         fail("Invalid bot ID")
 
+    db = "yazid_bot_" + bot_id
+    user = "yzb_" + bot_id
+    account = "'" + user + "'@'localhost'"
+
     if action in ("backup_dump", "backup_restore"):
         if set(request) != {"action", "bot_id", "admin_id", "backup_id"}:
             fail("Invalid backup fields")
@@ -113,10 +117,6 @@ try:
             os.unlink(source)
             print("YAZID_DB_BACKUP_RESTORE_OK")
             sys.exit(0)
-
-    db = "yazid_bot_" + bot_id
-    user = "yzb_" + bot_id
-    account = "'" + user + "'@'localhost'"
 
     # A matching lifecycle row is mandatory for BOTH provisioning and deletion.
     registered = run_sql(
