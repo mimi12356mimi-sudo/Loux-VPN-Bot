@@ -140,8 +140,8 @@ function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey): arra
     yazid_factory_backup_table($pdo);
     $storage = yazid_factory_backup_storage();
     [$botId, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
-    if ($type !== 'standalone' || !in_array((string) $row['status'], ['active', 'paused'], true)) {
-        throw new RuntimeException('ربات باید فعال یا متوقف‌شده باشد.');
+    if ($type !== 'standalone' || (string) $row['status'] !== 'paused') {
+        throw new RuntimeException('برای تهیه بکاپ مطمئن، ابتدا ربات را متوقف کن.');
     }
     $id = bin2hex(random_bytes(16));
     $work = $storage . '/work-' . $id;
@@ -195,8 +195,8 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
     yazid_factory_backup_table($pdo);
     if (!preg_match('/^[a-f0-9]{32}$/', $backupId)) throw new InvalidArgumentException('شناسه بکاپ معتبر نیست.');
     [$botId, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
-    if ($type !== 'standalone' || !in_array((string) $row['status'], ['active', 'paused'], true)) {
-        throw new RuntimeException('بازیابی فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
+    if ($type !== 'standalone' || (string) $row['status'] !== 'paused') {
+        throw new RuntimeException('برای بازیابی امن، ربات باید ابتدا متوقف شود.');
     }
     $find = $pdo->prepare('SELECT * FROM yazid_factory_backups WHERE id = ? AND bot_id = ? AND admin_id = ? LIMIT 1');
     $find->execute([$backupId, (int) $botId, (int) $row['admin_id']]);
@@ -228,8 +228,12 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
         if (file_put_contents($archive, $archiveBytes, LOCK_EX) !== strlen($archiveBytes)) throw new RuntimeException('نوشتن آرشیو موقت بازیابی ناموفق بود.');
         $entries = preg_split('/\r?\n/', trim(yazid_factory_backup_run(['/usr/bin/tar', '-tzf', $archive]))) ?: [];
         foreach ($entries as $entry) {
-            if ($entry !== 'runtime' && $entry !== 'runtime/' && $entry !== 'database.sql'
-                && !preg_match('#^runtime/[A-Za-z0-9_.@+ -]+(?:/[A-Za-z0-9_.@+ -]+)*$#', $entry)) {
+            $cleanEntry = rtrim($entry, '/');
+            $segments = explode('/', $cleanEntry);
+            $safeRuntimePath = str_starts_with($cleanEntry, 'runtime/')
+                && !in_array('..', $segments, true) && !in_array('.', $segments, true)
+                && !str_contains($cleanEntry, "\\");
+            if ($cleanEntry !== 'runtime' && $cleanEntry !== 'database.sql' && !$safeRuntimePath) {
                 throw new RuntimeException('آرشیو شامل مسیر غیرمجاز است.');
             }
         }
