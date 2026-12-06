@@ -27,6 +27,8 @@ jobs:
             php -l "$file"
           done < <(find . -type f -name '*.php' -not -path './vendor/*' -print0)
 
+      - name: Verify encrypted backup envelope and tamper detection
+        run: php tests/factory_backup_crypto_test.php
       - name: Validate installer and helper shell syntax
         run: |
           bash -n install.sh
