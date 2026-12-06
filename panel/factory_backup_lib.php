@@ -78,6 +78,7 @@ function yazid_factory_backup_copy_runtime(string $source, string $target): void
     if (is_link($source) || !is_dir($source) || !mkdir($target, 0700, true)) {
         throw new RuntimeException('ساخت پوشه موقت بکاپ ناموفق بود.');
     }
+    $totalBytes = 0;
     $iterator = new RecursiveIteratorIterator(
         new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS),
         RecursiveIteratorIterator::SELF_FIRST
@@ -91,7 +92,11 @@ function yazid_factory_backup_copy_runtime(string $source, string $target): void
         if ($item->isDir()) {
             if (!is_dir($dest) && !mkdir($dest, 0700, true)) throw new RuntimeException('کپی پوشه runtime ناموفق بود.');
         } elseif ($item->isFile()) {
-            if (filesize($path) > YAZID_FACTORY_BACKUP_MAX_BYTES || !is_dir(dirname($dest)) && !mkdir(dirname($dest), 0700, true)) {
+            $fileBytes = filesize($path);
+            $totalBytes += is_int($fileBytes) ? $fileBytes : 0;
+            if ($totalBytes > YAZID_FACTORY_BACKUP_MAX_BYTES
+                || !is_int($fileBytes) || $fileBytes > YAZID_FACTORY_BACKUP_MAX_BYTES
+                || (!is_dir(dirname($dest)) && !mkdir(dirname($dest), 0700, true))) {
                 throw new RuntimeException('حجم یا مسیر فایل runtime برای بکاپ معتبر نیست.');
             }
             if (!copy($path, $dest)) throw new RuntimeException('کپی فایل runtime ناموفق بود.');
@@ -159,6 +164,10 @@ function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey): arra
         yazid_factory_backup_copy_runtime($root . '/' . $folder, $work . '/runtime');
         $archive = $work . '/archive.tar.gz';
         yazid_factory_backup_run(['/usr/bin/tar', '-czf', $archive, '-C', $work, 'runtime', 'database.sql']);
+        $archiveSize = filesize($archive);
+        if (!is_int($archiveSize) || $archiveSize > YAZID_FACTORY_BACKUP_MAX_BYTES) {
+            throw new RuntimeException('حجم آرشیو بکاپ از سقف ۲۵۶ مگابایت بیشتر است.');
+        }
         $plain = file_get_contents($archive);
         if (!is_string($plain) || strlen($plain) > YAZID_FACTORY_BACKUP_MAX_BYTES) {
             throw new RuntimeException('حجم آرشیو بکاپ از سقف ۲۵۶ مگابایت بیشتر است.');
@@ -241,7 +250,10 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
         if (!is_dir($work . '/runtime') || is_link($work . '/runtime') || !is_file($sql) || is_link($sql)) {
             throw new RuntimeException('محتوای بکاپ ناقص است.');
         }
-        if (filesize($sql) > YAZID_FACTORY_BACKUP_MAX_BYTES) throw new RuntimeException('فایل دیتابیس بازیابی بیش از حد بزرگ است.');
+        $sqlSize = filesize($sql);
+        if (!is_int($sqlSize) || $sqlSize > YAZID_FACTORY_BACKUP_MAX_BYTES) {
+            throw new RuntimeException('فایل دیتابیس بازیابی بیش از حد بزرگ است.');
+        }
         yazid_factory_backup_copy_runtime($work . '/runtime', $stage);
         ybf_db_helper(['action' => 'backup_dump', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $snapshotId]);
         if (!is_file($snapshotDump)) throw new RuntimeException('تهیه نقطه بازگشت دیتابیس ناموفق بود.');
