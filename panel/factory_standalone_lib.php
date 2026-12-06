@@ -150,7 +150,6 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
 
     $databaseCreated = false;
     $folderCreated = false;
-    $webhookSet = false;
     try {
         ybf_db_helper(['action' => 'create', 'bot_id' => $botId, 'password' => $dbPassword]);
         $databaseCreated = true;
@@ -202,16 +201,11 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
             throw new RuntimeException('کلید وب‌هوک ربات اختصاصی معتبر نیست.');
         }
 
-        $hook = ybf_telegram('setWebhook', [
-            'url' => 'https://' . $domainhosts . '/' . $folder . '/index.php?secret=' . $webhookSecret,
-        ], $token);
-        if (empty($hook['ok'])) {
-            throw new RuntimeException('ثبت وب‌هوک ربات اختصاصی ناموفق بود: ' . ($hook['description'] ?? 'خطای تلگرام'));
-        }
-        $webhookSet = true;
-
+        // Fail closed: a freshly created bot must not receive updates before
+        // its first paid subscription. The Factory worker queues resume only
+        // after the subscription becomes active.
         $update = $parentPdo->prepare("UPDATE yazid_bot_instances
-            SET webhook_secret = ?, status = 'active' WHERE bot_id = ? AND status = 'provisioning'");
+            SET webhook_secret = ?, status = 'paused' WHERE bot_id = ? AND status = 'provisioning'");
         $update->execute([$webhookSecret, (int) $botId]);
         if ($update->rowCount() !== 1) throw new RuntimeException('ثبت وضعیت نهایی ربات در Factory ناموفق بود.');
 
@@ -221,14 +215,10 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
             'username' => $username,
             'customer_telegram_id' => $customerTelegramId,
             'url' => 'https://t.me/' . $username,
-            'status' => 'active',
+            'status' => 'paused',
             'runtime' => 'standalone',
         ];
     } catch (Throwable $error) {
-        if ($webhookSet) {
-            try { ybf_telegram('deleteWebhook', ['drop_pending_updates' => true], $token); }
-            catch (Throwable $ignored) {}
-        }
         try {
             $parentPdo->prepare("UPDATE yazid_bot_instances SET status = 'provisioning' WHERE bot_id = ?")
                 ->execute([(int) $botId]);
