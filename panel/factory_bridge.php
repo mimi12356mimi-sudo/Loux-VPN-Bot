@@ -59,6 +59,9 @@ if (!hash_equals(hash_hmac('sha256', $canonical, $secret), $signature)) {
 }
 
 $action = (string) ($decoded['action'] ?? '');
+if (str_starts_with($action, 'backup_')) {
+    @set_time_limit(0);
+}
 $customerId = (string) ($decoded['customer_telegram_id'] ?? '');
 if (!preg_match('/^[1-9]\d{4,19}$/', $customerId)) {
     yazid_bridge_fail(422, 'invalid_customer', 'Customer Telegram ID is invalid.');
