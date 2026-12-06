@@ -81,6 +81,7 @@ require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/botapi.php';
 require_once __DIR__ . '/factory_standalone_lib.php';
 require_once __DIR__ . '/factory_bot_admin_lib.php';
+require_once __DIR__ . '/factory_backup_lib.php';
 global $pdo, $APIKEY, $domainhosts;
 if (!$pdo instanceof PDO || !is_string($APIKEY ?? null)) {
     yazid_bridge_fail(503, 'database_unavailable', 'YAZID database is unavailable.');
@@ -130,6 +131,23 @@ try {
     try {
         if ($action === 'provision') {
             $result = yazid_factory_standalone_create($pdo, (string) $decoded['bot_token'], $customerId);
+        } elseif (str_starts_with($action, 'backup_')) {
+            $botId = (string) $decoded['bot_id'];
+            $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find->execute([(int) $botId, $customerId]);
+            $instance = $find->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
+            yazid_factory_backup_validate_instance($pdo, $botId, $customerId);
+            if ($action === 'backup_create') {
+                $result = yazid_factory_backup_create($pdo, $instance, (string) $APIKEY);
+            } elseif ($action === 'backup_list') {
+                $result = ['items' => yazid_factory_backup_list($pdo, $botId, $customerId)];
+            } elseif ($action === 'backup_restore') {
+                $result = yazid_factory_backup_restore($pdo, $instance, (string) $decoded['backup_id'], (string) $APIKEY);
+            } else {
+                yazid_factory_backup_delete($pdo, $botId, $customerId, (string) $decoded['backup_id']);
+                $result = ['backup_id' => (string) $decoded['backup_id'], 'deleted' => true];
+            }
         } else {
             $botId = (string) $decoded['bot_id'];
             $operation = (string) $decoded['operation'];

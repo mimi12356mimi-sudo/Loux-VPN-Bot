@@ -228,7 +228,7 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
         if (file_put_contents($archive, $archiveBytes, LOCK_EX) !== strlen($archiveBytes)) throw new RuntimeException('نوشتن آرشیو موقت بازیابی ناموفق بود.');
         $entries = preg_split('/\r?\n/', trim(yazid_factory_backup_run(['/usr/bin/tar', '-tzf', $archive]))) ?: [];
         foreach ($entries as $entry) {
-            if ($entry !== 'runtime' && $entry !== 'database.sql'
+            if ($entry !== 'runtime' && $entry !== 'runtime/' && $entry !== 'database.sql'
                 && !preg_match('#^runtime/[A-Za-z0-9_.@+ -]+(?:/[A-Za-z0-9_.@+ -]+)*$#', $entry)) {
                 throw new RuntimeException('آرشیو شامل مسیر غیرمجاز است.');
             }
