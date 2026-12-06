@@ -61,6 +61,7 @@ if (!hash_equals(hash_hmac('sha256', $canonical, $secret), $signature)) {
 $action = (string) ($decoded['action'] ?? '');
 if (str_starts_with($action, 'backup_')) {
     @set_time_limit(0);
+    @ini_set('memory_limit', '256M');
 }
 $customerId = (string) ($decoded['customer_telegram_id'] ?? '');
 if (!preg_match('/^[1-9]\d{4,19}$/', $customerId)) {
@@ -131,6 +132,18 @@ try {
         $insert->execute([$idempotencyKey, $requestHash]);
     }
 
+    $backupLockName = 'yazid_factory_backup_global';
+    $backupLockHeld = false;
+    if (str_starts_with($action, 'backup_')) {
+        $backupLock = $pdo->prepare('SELECT GET_LOCK(?, 0)');
+        $backupLock->execute([$backupLockName]);
+        if ((int) $backupLock->fetchColumn() !== 1) {
+            $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
+            yazid_bridge_fail(429, 'backup_busy', 'Another backup or restore is running; retry shortly.');
+        }
+        $backupLockHeld = true;
+    }
+
     try {
         if ($action === 'provision') {
             $result = yazid_factory_standalone_create($pdo, (string) $decoded['bot_token'], $customerId);
@@ -190,6 +203,7 @@ try {
         $response = ['ok' => true, 'instance' => $result];
         $save = $pdo->prepare("UPDATE yazid_factory_bridge_requests SET status = 'completed', response_json = ? WHERE idempotency_key = ?");
         $save->execute([json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $idempotencyKey]);
+        if ($backupLockHeld) $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$backupLockName]);
         $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
         yazid_bridge_reply(201, $response);
     } catch (Throwable $error) {
@@ -197,6 +211,7 @@ try {
         $safe = ['ok' => false, 'error' => 'operation_failed', 'message' => 'عملیات انجام نشد؛ گزارش خطا در سرور ثبت شد.'];
         $save = $pdo->prepare("UPDATE yazid_factory_bridge_requests SET status = 'failed', response_json = ? WHERE idempotency_key = ?");
         $save->execute([json_encode($safe, JSON_UNESCAPED_UNICODE), $idempotencyKey]);
+        if ($backupLockHeld) $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$backupLockName]);
         $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
         yazid_bridge_reply(422, $safe);
     }

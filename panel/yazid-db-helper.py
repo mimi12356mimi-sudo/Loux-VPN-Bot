@@ -105,7 +105,7 @@ try:
             source = os.path.join(BACKUP_DIR, "restore-" + bot_id + "-" + backup_id + ".sql")
             if os.path.islink(source) or not os.path.isfile(source):
                 fail("Restore SQL file is missing or unsafe")
-            if os.path.getsize(source) > 1024 * 1024 * 1024:
+            if os.path.getsize(source) > 64 * 1024 * 1024:
                 fail("Restore SQL file is too large")
             with open(source, "rb") as sql_input:
                 result = subprocess.run(

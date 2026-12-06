@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /** Encrypted, customer-scoped backup/restore for standalone Factory bots. */
 const YAZID_FACTORY_BACKUP_DIR = '/var/lib/yazid-factory/backups';
-const YAZID_FACTORY_BACKUP_MAX_BYTES = 268435456;
+const YAZID_FACTORY_BACKUP_MAX_BYTES = 67108864;
 
 function yazid_factory_backup_table(PDO $pdo): void
 {
