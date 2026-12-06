@@ -41,21 +41,21 @@ $timestamp = (string) ($_SERVER['HTTP_X_YAZID_TIMESTAMP'] ?? '');
 $idempotencyKey = (string) ($_SERVER['HTTP_X_YAZID_IDEMPOTENCY_KEY'] ?? '');
 $signature = (string) ($_SERVER['HTTP_X_YAZID_SIGNATURE'] ?? '');
 $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ?: '');
-if (!preg_match('/^\d{10}$/', $timestamp)
-    || abs(time() - (int) $timestamp) > 300
-    || !preg_match('/^[A-Za-z0-9._:-]{8,128}$/', $idempotencyKey)
-    || !preg_match('/^[a-f0-9]{64}$/', $signature)
-    || $path !== '/panel/factory_bridge.php') {
-    yazid_bridge_fail(401, 'invalid_auth_headers', 'Bridge authentication headers are invalid.');
+$rawBody = file_get_contents('php://input');
+if (!is_string($rawBody) || strlen($rawBody) > 16384) {
+    yazid_bridge_fail(413, 'body_too_large', 'Request body is too large.');
+}
+
+require_once __DIR__ . '/factory_bridge_auth.php';
+$authError = yazid_bridge_auth_error($secret, 'POST', $path, $timestamp, $idempotencyKey, $signature, $rawBody);
+if ($authError !== null) {
+    $status = $authError === 'bridge_not_configured' ? 503 : 401;
+    yazid_bridge_fail($status, $authError, 'Bridge authentication failed.');
 }
 
 $decoded = json_decode($rawBody, true);
 if (!is_array($decoded) || array_is_list($decoded)) {
     yazid_bridge_fail(400, 'invalid_json', 'A JSON object is required.');
-}
-$canonical = implode("\n", ['POST', $path, $timestamp, $idempotencyKey, hash('sha256', $rawBody)]);
-if (!hash_equals(hash_hmac('sha256', $canonical, $secret), $signature)) {
-    yazid_bridge_fail(401, 'invalid_signature', 'Bridge request signature is invalid.');
 }
 
 require_once __DIR__ . '/factory_bridge_contract.php';
