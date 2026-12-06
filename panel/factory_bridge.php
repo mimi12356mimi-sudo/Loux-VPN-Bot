@@ -106,18 +106,23 @@ try {
     $existing->execute([$idempotencyKey]);
     $row = $existing->fetch(PDO::FETCH_ASSOC);
     if (is_array($row)) {
-        $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
         if (!hash_equals((string) $row['request_hash'], $requestHash)) {
+            $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
             yazid_bridge_fail(409, 'idempotency_conflict', 'This idempotency key was already used for a different request.');
         }
         if ($row['status'] === 'completed' && is_string($row['response_json'])) {
+            $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
             yazid_bridge_reply(200, json_decode($row['response_json'], true) ?: ['ok' => false, 'error' => 'invalid_cached_response']);
         }
-        yazid_bridge_fail(409, 'request_incomplete', 'The previous request did not complete; use a new idempotency key after checking instance status.');
+        // GET_LOCK guarantees no concurrent request with this key is still running.
+        // Re-run pending/failed work with the exact same body and idempotency key;
+        // provision/lifecycle operations must therefore remain safely repeatable.
+        $retry = $pdo->prepare("UPDATE yazid_factory_bridge_requests SET status = 'pending', response_json = NULL WHERE idempotency_key = ? AND request_hash = ?");
+        $retry->execute([$idempotencyKey, $requestHash]);
+    } else {
+        $insert = $pdo->prepare("INSERT INTO yazid_factory_bridge_requests (idempotency_key, request_hash, status) VALUES (?, ?, 'pending')");
+        $insert->execute([$idempotencyKey, $requestHash]);
     }
-
-    $insert = $pdo->prepare("INSERT INTO yazid_factory_bridge_requests (idempotency_key, request_hash, status) VALUES (?, ?, 'pending')");
-    $insert->execute([$idempotencyKey, $requestHash]);
 
     try {
         if ($action === 'provision') {
