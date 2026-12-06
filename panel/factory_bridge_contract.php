@@ -1,0 +1,62 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Validate the exact public payload contract shared by YAZID BOT FACTORY.
+ * Returns a safe error message, or null when the payload is valid.
+ */
+function yazid_bridge_validate_payload(array $payload): ?string
+{
+    $action = $payload['action'] ?? null;
+    $customerId = $payload['customer_telegram_id'] ?? null;
+    if (!is_string($customerId) || !preg_match('/^[1-9]\\d{4,19}$/', $customerId)) {
+        return 'Customer Telegram ID is invalid.';
+    }
+
+    $keys = array_keys($payload);
+    sort($keys);
+
+    if ($action === 'provision') {
+        $expected = ['action', 'bot_token', 'customer_telegram_id'];
+        sort($expected);
+        if ($keys !== $expected
+            || !is_string($payload['bot_token'] ?? null)
+            || !preg_match('/^[0-9]{5,15}:[A-Za-z0-9_-]{20,}$/', $payload['bot_token'])) {
+            return 'Provision request fields are invalid.';
+        }
+        return null;
+    }
+
+    if ($action === 'lifecycle') {
+        $expected = ['action', 'bot_id', 'customer_telegram_id', 'operation'];
+        sort($expected);
+        if ($keys !== $expected
+            || !is_string($payload['bot_id'] ?? null)
+            || !preg_match('/^[1-9]\\d{4,14}$/', $payload['bot_id'])
+            || !in_array($payload['operation'] ?? null, ['pause', 'resume', 'restart', 'delete'], true)) {
+            return 'Lifecycle request fields are invalid.';
+        }
+        return null;
+    }
+
+    $backupActions = ['backup_create', 'backup_list', 'backup_restore', 'backup_delete'];
+    if (in_array($action, $backupActions, true)) {
+        $needsBackupId = in_array($action, ['backup_restore', 'backup_delete'], true);
+        $expected = ['action', 'bot_id', 'customer_telegram_id'];
+        if ($needsBackupId) $expected[] = 'backup_id';
+        sort($expected);
+        if ($keys !== $expected
+            || !is_string($payload['bot_id'] ?? null)
+            || !preg_match('/^[1-9]\\d{4,14}$/', $payload['bot_id'])) {
+            return 'Backup request fields are invalid.';
+        }
+        if ($needsBackupId
+            && (!is_string($payload['backup_id'] ?? null)
+                || !preg_match('/^[A-Za-z0-9_-]{8,128}$/', $payload['backup_id']))) {
+            return 'Backup identifier is invalid.';
+        }
+        return null;
+    }
+
+    return 'The requested bridge action is not supported.';
+}

@@ -58,28 +58,17 @@ if (!hash_equals(hash_hmac('sha256', $canonical, $secret), $signature)) {
     yazid_bridge_fail(401, 'invalid_signature', 'Bridge request signature is invalid.');
 }
 
-$action = (string) ($decoded['action'] ?? '');
+require_once __DIR__ . '/factory_bridge_contract.php';
+$payloadError = yazid_bridge_validate_payload($decoded);
+if ($payloadError !== null) {
+    yazid_bridge_fail(422, 'invalid_payload', $payloadError);
+}
+$action = (string) $decoded['action'];
 if (str_starts_with($action, 'backup_')) {
     @set_time_limit(0);
     @ini_set('memory_limit', '256M');
 }
-$customerId = (string) ($decoded['customer_telegram_id'] ?? '');
-if (!preg_match('/^[1-9]\d{4,19}$/', $customerId)) {
-    yazid_bridge_fail(422, 'invalid_customer', 'Customer Telegram ID is invalid.');
-}
-if ($action === 'provision') {
-    if (count($decoded) !== 3 || !is_string($decoded['bot_token'] ?? null) || $decoded['bot_token'] === '') {
-        yazid_bridge_fail(422, 'invalid_payload', 'Provision request fields are invalid.');
-    }
-} elseif ($action === 'lifecycle') {
-    if (count($decoded) !== 4
-        || !preg_match('/^[1-9]\d{4,14}$/', (string) ($decoded['bot_id'] ?? ''))
-        || !in_array(($decoded['operation'] ?? null), ['pause', 'resume', 'restart', 'delete'], true)) {
-        yazid_bridge_fail(422, 'invalid_payload', 'Lifecycle request fields are invalid.');
-    }
-} else {
-    yazid_bridge_fail(400, 'unsupported_action', 'The requested bridge action is not supported.');
-}
+$customerId = (string) $decoded['customer_telegram_id'];
 
 require_once dirname(__DIR__) . '/config.php';
 require_once dirname(__DIR__) . '/botapi.php';
