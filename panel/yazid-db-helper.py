@@ -6,6 +6,8 @@ import os
 import subprocess
 
 MYSQL = "/usr/bin/mysql"
+MYSQLDUMP = "/usr/bin/mysqldump"
+BACKUP_DIR = "/var/lib/yazid-factory/backups"
 AUTH = "/etc/mysql/debian.cnf"
 CONFIG = "/etc/yazid-db-helper.json"
 Q = chr(96)
@@ -39,6 +41,8 @@ try:
         fail("Invalid parent database configuration")
 
     action = request.get("action")
+    web_uid = 33
+    web_gid = 33
     if action == "healthcheck":
         if set(request) != {"action"}:
             fail("Invalid healthcheck fields")
@@ -52,6 +56,63 @@ try:
     bot_id = str(request.get("bot_id", ""))
     if not re.fullmatch(r"[1-9][0-9]{4,14}", bot_id):
         fail("Invalid bot ID")
+
+    if action in ("backup_dump", "backup_restore"):
+        if set(request) != {"action", "bot_id", "admin_id", "backup_id"}:
+            fail("Invalid backup fields")
+        admin_id = str(request.get("admin_id", ""))
+        backup_id = str(request.get("backup_id", ""))
+        if not re.fullmatch(r"[1-9][0-9]{4,19}", admin_id):
+            fail("Invalid owner ID")
+        if not re.fullmatch(r"[a-f0-9]{32}", backup_id):
+            fail("Invalid backup ID")
+        row = run_sql(
+            "SELECT CONCAT(db_name, '|', status) FROM " + Q + parent_db + Q + ".yazid_bot_instances "
+            "WHERE bot_id=" + bot_id + " AND admin_id=" + admin_id + " LIMIT 1"
+        )
+        if row not in (db + "|active", db + "|paused"):
+            fail("Bot ownership or state check failed")
+        os.makedirs(BACKUP_DIR, mode=0o700, exist_ok=True)
+        if os.path.islink(BACKUP_DIR) or not os.path.isdir(BACKUP_DIR):
+            fail("Backup storage is not a safe directory")
+        if action == "backup_dump":
+            if not os.path.isfile(MYSQLDUMP):
+                fail("mysqldump is not installed")
+            target = os.path.join(BACKUP_DIR, "dump-" + bot_id + "-" + backup_id + ".sql")
+            if os.path.lexists(target):
+                fail("Backup dump already exists")
+            with open(target, "xb") as output:
+                result = subprocess.run(
+                    [MYSQLDUMP, "--defaults-file=" + AUTH, "--protocol=socket",
+                     "--single-transaction", "--quick", "--routines", "--triggers",
+                     "--hex-blob", "--default-character-set=utf8mb4", db],
+                    stdout=output, stderr=subprocess.PIPE, timeout=600
+                )
+                if result.returncode != 0:
+                    output.close()
+                    try: os.unlink(target)
+                    except OSError: pass
+                    raise RuntimeError("Database export failed")
+            os.chown(target,  web_uid, web_gid)
+            os.chmod(target, 0o600)
+            print("YAZID_DB_BACKUP_DUMP_OK")
+            sys.exit(0)
+        else:
+            source = os.path.join(BACKUP_DIR, "restore-" + bot_id + "-" + backup_id + ".sql")
+            if os.path.islink(source) or not os.path.isfile(source):
+                fail("Restore SQL file is missing or unsafe")
+            if os.path.getsize(source) > 1024 * 1024 * 1024:
+                fail("Restore SQL file is too large")
+            with open(source, "rb") as sql_input:
+                result = subprocess.run(
+                    [MYSQL, "--defaults-file=" + AUTH, "--protocol=socket", db],
+                    stdin=sql_input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=900
+                )
+            if result.returncode != 0:
+                raise RuntimeError("Database restore failed")
+            os.unlink(source)
+            print("YAZID_DB_BACKUP_RESTORE_OK")
+            sys.exit(0)
 
     db = "yazid_bot_" + bot_id
     user = "yzb_" + bot_id
