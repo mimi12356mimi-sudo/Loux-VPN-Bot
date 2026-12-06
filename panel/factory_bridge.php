@@ -130,7 +130,37 @@ try {
     }
 
     try {
-        if ($action === 'provision') {
+        if ($action === 'primary_status') {
+            // Read-only discovery of the already-installed central YAZID bot.
+            // Never creates a bot row, database, folder, token copy, or webhook.
+            $admin = $pdo->prepare("SELECT rule FROM admin WHERE id_admin = ? LIMIT 1");
+            $admin->execute([(int) $customerId]);
+            if ((string) $admin->fetchColumn() !== 'administrator') {
+                throw new RuntimeException('دسترسی مدیر اصلی به ربات مرکزی تأیید نشد.');
+            }
+            $identity = ybf_telegram('getMe', [], (string) $APIKEY);
+            if (empty($identity['ok']) || empty($identity['result']['id']) || empty($identity['result']['username'])) {
+                throw new RuntimeException('هویت ربات اصلی از تلگرام دریافت نشد.');
+            }
+            $username = preg_replace('/[^A-Za-z0-9_]/', '', (string) $identity['result']['username']);
+            if ($username === '' || (isset($usernamebot) && (string) $usernamebot !== '' && strcasecmp($username, (string) $usernamebot) !== 0)) {
+                throw new RuntimeException('هویت ربات تلگرام با تنظیمات ربات اصلی YAZID یکسان نیست.');
+            }
+            $webhook = ybf_telegram('getWebhookInfo', [], (string) $APIKEY);
+            if (empty($webhook['ok'])) {
+                throw new RuntimeException('وضعیت وب‌هوک ربات اصلی از تلگرام دریافت نشد.');
+            }
+            $webhookUrl = (string) ($webhook['result']['url'] ?? '');
+            $result = [
+                'bot_id' => (string) $identity['result']['id'],
+                'username' => $username,
+                'display_name' => (string) ($identity['result']['first_name'] ?? $username),
+                'status' => $webhookUrl !== '' ? 'active' : 'webhook_missing',
+                'pending_update_count' => (int) ($webhook['result']['pending_update_count'] ?? 0),
+                'runtime' => 'central_suite',
+                'managed_existing_installation' => true,
+            ];
+        } elseif ($action === 'provision') {
             $result = yazid_factory_standalone_create($pdo, (string) $decoded['bot_token'], $customerId);
         } elseif (str_starts_with($action, 'backup_')) {
             $botId = (string) $decoded['bot_id'];
