@@ -89,7 +89,7 @@ try:
                 result = subprocess.run(
                     [MYSQLDUMP, "--defaults-file=" + AUTH, "--protocol=socket",
                      "--single-transaction", "--quick", "--routines", "--triggers",
-                     "--hex-blob", "--default-character-set=utf8mb4", db],
+                     "--set-gtid-purged=OFF", "--hex-blob", "--default-character-set=utf8mb4", db],
                     stdout=output, stderr=subprocess.PIPE, timeout=600
                 )
                 if result.returncode != 0:
