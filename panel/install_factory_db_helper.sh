@@ -24,7 +24,7 @@ read -r -s -p "Shared HMAC secret (64-128 hexadecimal characters): " BRIDGE_SECR
 echo
 if [[ -n "$BRIDGE_SECRET" ]]; then
   [[ "$BRIDGE_SECRET" =~ ^[A-Fa-f0-9]{64,128}$ ]] || { echo "Invalid HMAC secret format." >&2; exit 1; }
-  printf '%s\\n' "$BRIDGE_SECRET" > /etc/yazid-factory-bridge.secret
+  printf '%s\n' "$BRIDGE_SECRET" > /etc/yazid-factory-bridge.secret
   chown root:www-data /etc/yazid-factory-bridge.secret
   chmod 0640 /etc/yazid-factory-bridge.secret
   unset BRIDGE_SECRET
