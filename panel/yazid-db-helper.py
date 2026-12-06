@@ -97,7 +97,10 @@ try:
                     try: os.unlink(target)
                     except OSError: pass
                     raise RuntimeError("Database export failed")
-            os.chown(target,  web_uid, web_gid)
+            if os.path.getsize(target) > 64 * 1024 * 1024:
+                os.unlink(target)
+                fail("Database export exceeds the 64 MiB backup limit")
+            os.chown(target, web_uid, web_gid)
             os.chmod(target, 0o600)
             print("YAZID_DB_BACKUP_DUMP_OK")
             sys.exit(0)
