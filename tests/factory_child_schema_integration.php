@@ -275,14 +275,12 @@ try {
         || $safeDb !== 'yazid_bot_987654321' || $safeType !== 'standalone') {
         throw new RuntimeException('Standalone factory registry validation failed');
     }
-    try {
-        yazid_factory_admin_validate_row([
-            'bot_id' => '987654321', 'admin_id' => $adminId, 'bot_username' => 'factory_test_bot',
-            'folder' => 'vpnbot/' . $adminId . 'factory_test_bot', 'db_name' => 'reseller_987654321',
-        ]);
-        throw new RuntimeException('Standalone validation accepted a reseller runtime path');
-    } catch (RuntimeException $expected) {
-        if (str_contains($expected->getMessage(), 'Standalone validation accepted')) throw $expected;
+    [, , , $legacyRuntimeType] = yazid_factory_admin_validate_row([
+        'bot_id' => '987654321', 'admin_id' => $adminId, 'bot_username' => 'factory_test_bot',
+        'folder' => 'vpnbot/' . $adminId . 'factory_test_bot', 'db_name' => 'reseller_987654321',
+    ]);
+    if ($legacyRuntimeType !== 'reseller') {
+        throw new RuntimeException('Reseller runtime was not distinguished from standalone factory bots');
     }
 
     // Factory children inherit only the main bot's presentation settings.
