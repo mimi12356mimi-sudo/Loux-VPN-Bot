@@ -41,10 +41,6 @@ $timestamp = (string) ($_SERVER['HTTP_X_YAZID_TIMESTAMP'] ?? '');
 $idempotencyKey = (string) ($_SERVER['HTTP_X_YAZID_IDEMPOTENCY_KEY'] ?? '');
 $signature = (string) ($_SERVER['HTTP_X_YAZID_SIGNATURE'] ?? '');
 $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ?: '');
-$rawBody = file_get_contents('php://input');
-if (!is_string($rawBody) || strlen($rawBody) > 16384) {
-    yazid_bridge_fail(413, 'body_too_large', 'Request body is too large.');
-}
 
 require_once __DIR__ . '/factory_bridge_auth.php';
 $authError = yazid_bridge_auth_error($secret, 'POST', $path, $timestamp, $idempotencyKey, $signature, $rawBody);
