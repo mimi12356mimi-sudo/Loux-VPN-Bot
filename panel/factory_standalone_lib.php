@@ -77,7 +77,7 @@ function yazid_factory_standalone_existing_result(
  */
 function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $customerTelegramId): array
 {
-    global $dbhost, $dbname, $domainhosts;
+    global $dbhost, $dbname, $domainhosts, $APIKEY;
 
     if (!preg_match('/^[1-9]\\d{4,19}$/', $customerTelegramId)) {
         throw new InvalidArgumentException('شناسه تلگرام مشتری معتبر نیست.');
