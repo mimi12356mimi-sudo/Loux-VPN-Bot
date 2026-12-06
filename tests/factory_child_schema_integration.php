@@ -265,6 +265,26 @@ try {
         throw new RuntimeException('Dynamic button catalog did not discover both keyboard types');
     }
 
+    // The standalone registry must accept only its exact per-bot DB/folder layout.
+    require_once $root . '/panel/factory_bot_admin_lib.php';
+    [$safeBotId, $safeFolder, $safeDb, $safeType] = yazid_factory_admin_validate_row([
+        'bot_id' => '987654321', 'admin_id' => $adminId, 'bot_username' => 'factory_test_bot',
+        'folder' => 'bots/y987654321', 'db_name' => 'yazid_bot_987654321',
+    ]);
+    if ($safeBotId !== '987654321' || $safeFolder !== 'bots/y987654321'
+        || $safeDb !== 'yazid_bot_987654321' || $safeType !== 'standalone') {
+        throw new RuntimeException('Standalone factory registry validation failed');
+    }
+    try {
+        yazid_factory_admin_validate_row([
+            'bot_id' => '987654321', 'admin_id' => $adminId, 'bot_username' => 'factory_test_bot',
+            'folder' => 'vpnbot/' . $adminId . 'factory_test_bot', 'db_name' => 'reseller_987654321',
+        ]);
+        throw new RuntimeException('Standalone validation accepted a reseller runtime path');
+    } catch (RuntimeException $expected) {
+        if (str_contains($expected->getMessage(), 'Standalone validation accepted')) throw $expected;
+    }
+
     // Factory children inherit only the main bot's presentation settings.
     // Customer records, invoices and wallet data are never part of this copy.
     $pdo->exec("DROP DATABASE IF EXISTS `{$sourceDb}`");

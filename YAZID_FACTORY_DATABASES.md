@@ -31,4 +31,4 @@ The standalone provisioner is `panel/factory_standalone_lib.php` and creates a s
 
 The private customer Factory bridge is `panel/factory_bridge.php`. It requires HTTPS and the PHP runtime environment variable `YAZID_FACTORY_BRIDGE_SECRET` (at least 32 characters). Requests use HMAC-SHA256 with timestamp and idempotency headers. Configure the exact same secret as `SUITE_BRIDGE_SHARED_SECRET` in the Python Factory service. Never put this secret in Git, a URL, or browser JavaScript.
 
-The first bridge release supports provisioning only. Pause/resume, backup/restore, delete, status synchronization, and owner-side controls must be added and tested before production service.
+The current private bridge supports customer-scoped provisioning plus pause, resume, restart and delete actions. Each request is HTTPS-only, HMAC-authenticated, timestamp-checked and idempotent; failed operations can be retried with the same body/key. Backup/restore, status reconciliation and owner-side controls are still separate release requirements and are not exposed by this bridge.
