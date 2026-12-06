@@ -33,4 +33,33 @@ try {
     if ($error->getMessage() === 'Backup decryption accepted a malformed envelope') throw $error;
 }
 
+
+$fixtureRoot = sys_get_temp_dir() . '/yazid-backup-fixture-' . bin2hex(random_bytes(6));
+$fixtureRuntime = $fixtureRoot . '/runtime';
+$fixtureCopy = $fixtureRoot . '/copy';
+$fixtureArchive = $fixtureRoot . '/fixture.tar.gz';
+$fixtureExtract = $fixtureRoot . '/extract';
+if (!mkdir($fixtureRuntime, 0700, true)) throw new RuntimeException('Unable to create backup fixture');
+mkdir($fixtureRuntime . '/lang', 0700);
+file_put_contents($fixtureRuntime . '/config.php', "<?php // encrypted with archive\\n");
+file_put_contents($fixtureRuntime . '/lang/fa.php', "<?php return ['ok' => true];\\n");
+yazid_factory_backup_copy_runtime($fixtureRuntime, $fixtureCopy);
+yazid_factory_backup_run(['/usr/bin/tar', '-czf', $fixtureArchive, '-C', $fixtureRoot, 'copy']);
+if (!mkdir($fixtureExtract, 0700)) throw new RuntimeException('Unable to create archive extraction fixture');
+yazid_factory_backup_run(['/usr/bin/tar', '--no-same-owner', '--no-same-permissions', '-xzf', $fixtureArchive, '-C', $fixtureExtract]);
+if (file_get_contents($fixtureExtract . '/copy/config.php') !== file_get_contents($fixtureRuntime . '/config.php')
+    || file_get_contents($fixtureExtract . '/copy/lang/fa.php') !== file_get_contents($fixtureRuntime . '/lang/fa.php')) {
+    throw new RuntimeException('Runtime archive round trip failed');
+}
+if (function_exists('symlink')) {
+    @symlink('/etc/passwd', $fixtureRuntime . '/unsafe-link');
+    try {
+        yazid_factory_backup_copy_runtime($fixtureRuntime, $fixtureRoot . '/should-fail');
+        throw new RuntimeException('Runtime backup accepted a symbolic link');
+    } catch (RuntimeException $error) {
+        if ($error->getMessage() === 'Runtime backup accepted a symbolic link') throw $error;
+    }
+}
+yazid_factory_backup_remove_tree($fixtureRoot);
+
 echo "YAZID_FACTORY_BACKUP_CRYPTO_OK\n";
