@@ -31,6 +31,8 @@ jobs:
         run: php tests/factory_backup_crypto_test.php
       - name: Verify Factory bridge payload contract
         run: php tests/factory_bridge_contract_test.php
+      - name: Verify Python-to-PHP HMAC compatibility and replay protection
+        run: php tests/factory_bridge_auth_test.php
       - name: Validate installer and helper shell syntax
         run: |
           bash -n install.sh
