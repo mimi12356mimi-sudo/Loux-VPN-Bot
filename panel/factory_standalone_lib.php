@@ -5,6 +5,71 @@ require_once __DIR__ . '/factory_telegram_lib.php';
 require_once __DIR__ . '/factory_customizations.php';
 
 /**
+ * Reconcile a previously completed provision if the bridge lost its response
+ * after the child runtime was committed. This makes retries safe without ever
+ * adopting another customer's bot or a reseller runtime.
+ */
+function yazid_factory_standalone_existing_result(
+    PDO $parentPdo,
+    string $botId,
+    string $username,
+    string $token,
+    string $customerTelegramId,
+    string $apiKey,
+    string $root
+): ?array {
+    $stmt = $parentPdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? LIMIT 1');
+    $stmt->execute([(int) $botId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($row)) return null;
+
+    if ((string) ($row['admin_id'] ?? '') !== $customerTelegramId) {
+        throw new RuntimeException('این ربات قبلاً به حساب دیگری متصل شده است.');
+    }
+    if (!function_exists('yazid_factory_admin_validate_row')
+        || !function_exists('yazid_factory_admin_decrypt_token')) {
+        throw new RuntimeException('امکان بررسی امن نمونه ثبت‌شده وجود ندارد.');
+    }
+    [$storedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($row);
+    if ($runtimeType !== 'standalone' || $storedBotId !== $botId
+        || (string) ($row['bot_username'] ?? '') !== $username) {
+        throw new RuntimeException('نمونه ثبت‌شده با ربات درخواستی مطابقت ندارد.');
+    }
+
+    $storedToken = yazid_factory_admin_decrypt_token((string) ($row['token_cipher'] ?? ''), $apiKey);
+    if (!hash_equals($storedToken, $token)) {
+        throw new RuntimeException('این شناسه ربات قبلاً با توکن دیگری ثبت شده است.');
+    }
+
+    $status = (string) ($row['status'] ?? '');
+    if (!in_array($status, ['active', 'paused'], true)) {
+        throw new RuntimeException('ساخت قبلی ربات نیمه‌کاره است و به بررسی مدیر نیاز دارد.');
+    }
+
+    $expectedParent = realpath($root . '/bots');
+    $target = $root . '/' . $folder;
+    $expectedTarget = $expectedParent === false ? false : $expectedParent . '/y' . $botId;
+    if ($expectedParent === false || is_link($target) || !is_dir($target)
+        || realpath($target) !== $expectedTarget
+        || !is_file($target . '/config.php') || is_link($target . '/config.php')
+        || !is_file($target . '/index.php') || is_link($target . '/index.php')
+        || !preg_match('/^[a-f0-9]{64}$/', (string) ($row['webhook_secret'] ?? ''))) {
+        throw new RuntimeException('نمونه ثبت‌شده کامل یا امن نیست؛ بازیابی خودکار انجام نشد.');
+    }
+
+    return [
+        'instance_id' => (int) $row['id'],
+        'bot_id' => $botId,
+        'username' => $username,
+        'customer_telegram_id' => $customerTelegramId,
+        'url' => 'https://t.me/' . $username,
+        'status' => $status,
+        'runtime' => 'standalone',
+        'reconciled' => true,
+    ];
+}
+
+/**
  * Provision a customer-owned, standalone YAZID bot.
  *
  * This is deliberately separate from ybf_create(), which provisions reseller
@@ -37,6 +102,11 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
     }
 
     $root = dirname(__DIR__);
+    $existing = yazid_factory_standalone_existing_result(
+        $parentPdo, $botId, $username, $token, $customerTelegramId, (string) $APIKEY, $root
+    );
+    if ($existing !== null) return $existing;
+
     $folder = 'bots/y' . $botId;
     $target = $root . '/' . $folder;
     if (file_exists($target) || is_link($target)) {
