@@ -19,6 +19,20 @@ command -v python3 >/dev/null
 command -v sudo >/dev/null
 command -v php >/dev/null
 
+echo "Configure the private Factory bridge HMAC key (optional; leave blank to configure later)."
+read -r -s -p "Shared HMAC secret (64-128 hexadecimal characters): " BRIDGE_SECRET
+echo
+if [[ -n "$BRIDGE_SECRET" ]]; then
+  [[ "$BRIDGE_SECRET" =~ ^[A-Fa-f0-9]{64,128}$ ]] || { echo "Invalid HMAC secret format." >&2; exit 1; }
+  printf '%s\\n' "$BRIDGE_SECRET" > /etc/yazid-factory-bridge.secret
+  chown root:www-data /etc/yazid-factory-bridge.secret
+  chmod 0640 /etc/yazid-factory-bridge.secret
+  unset BRIDGE_SECRET
+  echo "YAZID_FACTORY_BRIDGE_SECRET_CONFIGURED"
+else
+  echo "Factory bridge remains disabled until its HMAC secret is configured."
+fi
+
 PARENT_DB="$(php -r 'require $argv[1]; echo $dbname;' "$CONFIG_FILE")"
 [[ "$PARENT_DB" =~ ^[A-Za-z0-9_]{1,64}$ ]] || { echo "Could not safely detect the parent DB name." >&2; exit 1; }
 

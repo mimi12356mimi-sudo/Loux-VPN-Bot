@@ -26,6 +26,9 @@ if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off') {
 }
 
 $secret = (string) getenv('YAZID_FACTORY_BRIDGE_SECRET');
+if ($secret === '' && is_readable('/etc/yazid-factory-bridge.secret')) {
+    $secret = trim((string) file_get_contents('/etc/yazid-factory-bridge.secret'));
+}
 if (strlen($secret) < 32) {
     yazid_bridge_fail(503, 'bridge_not_configured', 'The private bridge is not configured.');
 }
