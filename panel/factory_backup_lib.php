@@ -290,7 +290,8 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
         @unlink($restoreSql);
         yazid_factory_backup_remove_tree($stage);
         yazid_factory_backup_remove_tree($work);
-        if (is_dir($old)) yazid_factory_backup_remove_tree($old);
+        // Keep a rollback directory if recovery itself failed; never destroy
+        // the only remaining copy of a customer's runtime in a finally block.
     }
 }
 

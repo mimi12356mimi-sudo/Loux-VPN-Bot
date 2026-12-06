@@ -21,9 +21,12 @@ command -v python3 >/dev/null
 command -v sudo >/dev/null
 command -v php >/dev/null
 
-echo "Configure the private Factory bridge HMAC key (optional; leave blank to configure later)."
-read -r -s -p "Shared HMAC secret (64-128 hexadecimal characters): " BRIDGE_SECRET
-echo
+BRIDGE_SECRET="${YAZID_FACTORY_BRIDGE_SECRET:-}"
+if [[ -z "$BRIDGE_SECRET" && -t 0 ]]; then
+  echo "Configure the private Factory bridge HMAC key (optional; leave blank to configure later)."
+  read -r -s -p "Shared HMAC secret (64-128 hexadecimal characters): " BRIDGE_SECRET
+  echo
+fi
 if [[ -n "$BRIDGE_SECRET" ]]; then
   [[ "$BRIDGE_SECRET" =~ ^[A-Fa-f0-9]{64,128}$ ]] || { echo "Invalid HMAC secret format." >&2; exit 1; }
   printf '%s\n' "$BRIDGE_SECRET" > /etc/yazid-factory-bridge.secret
