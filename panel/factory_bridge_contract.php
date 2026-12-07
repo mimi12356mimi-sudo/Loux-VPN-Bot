@@ -48,6 +48,33 @@ function yazid_bridge_validate_payload(array $payload): ?string
         return null;
     }
 
+    if ($action === 'settings_update') {
+        $expected = ['action', 'bot_id', 'customer_telegram_id', 'settings'];
+        sort($expected);
+        if ($keys !== $expected
+            || !is_string($payload['bot_id'] ?? null)
+            || !preg_match('/^[1-9]\\d{4,14}$/', $payload['bot_id'])
+            || !is_array($payload['settings'] ?? null)
+            || array_is_list($payload['settings'])
+            || count($payload['settings']) < 1
+            || count($payload['settings']) > 3) {
+            return 'Settings request fields are invalid.';
+        }
+        $allowed = ['text_edit', 'button_styles', 'premium_emoji_map'];
+        foreach ($payload['settings'] as $name => $value) {
+            if (!in_array($name, $allowed, true) || !is_array($value)) {
+                return 'A settings key or value is not supported.';
+            }
+            if ($name === 'premium_emoji_map' && !array_is_list($value)) {
+                return 'Premium emoji settings must be a list.';
+            }
+            if ($name !== 'premium_emoji_map' && array_is_list($value)) {
+                return 'Text and button settings must be objects.';
+            }
+        }
+        return null;
+    }
+
     $backupActions = ['backup_create', 'backup_list', 'backup_restore', 'backup_delete'];
     if (in_array($action, $backupActions, true)) {
         $needsBackupId = in_array($action, ['backup_restore', 'backup_delete'], true);
