@@ -103,22 +103,6 @@ function yazid_bridge_validate_payload(array $payload): ?string
         return null;
     }
 
-    if ($action === 'web_password_change') {
-        $expected = ['action', 'bot_id', 'customer_telegram_id', 'new_password'];
-        sort($expected);
-        $password = $payload['new_password'] ?? null;
-        if ($keys !== $expected
-            || !is_string($payload['bot_id'] ?? null)
-            || !preg_match('/^[1-9]\\d{4,14}$/', $payload['bot_id'])
-            || !is_string($password)
-            || mb_strlen($password, 'UTF-8') < 10
-            || mb_strlen($password, 'UTF-8') > 128
-            || preg_match('/\\s/u', $password)) {
-            return 'Web password change fields are invalid.';
-        }
-        return null;
-    }
-
     if ($action === 'source_update') {
         $expected = ['action', 'bot_id', 'customer_telegram_id'];
         sort($expected);

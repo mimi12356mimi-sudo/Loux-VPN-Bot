@@ -9,6 +9,20 @@ use Endroid\QrCode\Writer\PngWriter;
 
 $textadmin = ["panel", "/panel", "پنل مدیریت", "ادمین", "👨‍💼 پنل مدیریت", "🛠 پنل مدیریت"];
 $callbackChatId = (int) ($update['callback_query']['message']['chat']['id'] ?? $from_id);
+$editReceiptStatus = static function (string $statusText) use ($callbackChatId, $message_id, $update, $APIKEY): void {
+    $callbackMessage = $update['callback_query']['message'] ?? [];
+    if (!empty($callbackMessage['photo'])) {
+        telegram('editMessageCaption', [
+            'chat_id' => $callbackChatId,
+            'message_id' => $message_id,
+            'caption' => $statusText,
+            'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => []]),
+        ], $APIKEY);
+    } else {
+        Editmessagetext($callbackChatId, $message_id, $statusText, null);
+    }
+};
 if ($datain === "admin") $text = "پنل مدیریت";
 if (!in_array($from_id, $admin_idsmain) and !in_array($from_id, $admin_ids) and (int) $from_id !== (int) ($dataBase['id_user'] ?? 0)) {
     return;
@@ -61,7 +75,44 @@ $agentFinanceMenu = static function () use (&$setting, $agentFinanceCatalog): st
     $rows[] = [['text' => '↩️ بازگشت به پنل مدیریت', 'callback_data' => 'agentfinance_back']];
     return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
 };
-if ($text === '💳 مالی') {
+if ($text === 'تغییر رمز پنل تحت وب' || $datain === 'web_password_change') {
+    $webAdminCheck = $pdo->prepare("SELECT id_admin FROM admin WHERE id_admin = ? AND rule = 'administrator' LIMIT 1");
+    $webAdminCheck->execute([(int) $from_id]);
+    if (!$webAdminCheck->fetchColumn()) {
+        sendmessage($from_id, "❌ فقط مدیر اصلی پنل تحت وب می‌تواند رمز ورود را تغییر دهد.", $keyboardadmin, 'HTML');
+        return;
+    }
+    step("web_password_change", $from_id);
+    sendmessage(
+        $from_id,
+        "🔐 رمز جدید پنل تحت وب را ارسال کنید.\nحداقل ۱۰ و حداکثر ۱۲۸ کاراکتر و بدون فاصله باشد. رمز در چت تکرار نمی‌شود.",
+        $keyboardadmin,
+        'HTML'
+    );
+    return;
+} elseif ($user['step'] === 'web_password_change') {
+    $newWebPassword = trim((string) $text);
+    if (mb_strlen($newWebPassword, 'UTF-8') < 10 || mb_strlen($newWebPassword, 'UTF-8') > 128 || preg_match('/\\s/u', $newWebPassword)) {
+        sendmessage($from_id, "❌ رمز باید ۱۰ تا ۱۲۸ کاراکتر و بدون فاصله باشد. دوباره ارسال کنید:", $keyboardadmin, 'HTML');
+        return;
+    }
+    $newWebPasswordHash = password_hash($newWebPassword, PASSWORD_BCRYPT, ['cost' => 12]);
+    if (!is_string($newWebPasswordHash) || $newWebPasswordHash === '') {
+        sendmessage($from_id, "❌ ساخت رمز امن ناموفق بود؛ رمز قبلی بدون تغییر باقی ماند.", $keyboardadmin, 'HTML');
+        step("home", $from_id);
+        return;
+    }
+    $webPasswordUpdate = $pdo->prepare("UPDATE admin SET password = ? WHERE id_admin = ? AND rule = 'administrator'");
+    $webPasswordUpdate->execute([$newWebPasswordHash, (int) $from_id]);
+    if ($webPasswordUpdate->rowCount() !== 1) {
+        sendmessage($from_id, "❌ حساب مدیر پنل پیدا نشد؛ رمز قبلی بدون تغییر باقی ماند.", $keyboardadmin, 'HTML');
+        step("home", $from_id);
+        return;
+    }
+    step("home", $from_id);
+    sendmessage($from_id, "✅ رمز ورود پنل تحت وب با موفقیت تغییر کرد. از این پس فقط رمز جدید معتبر است.", $keyboardadmin, 'HTML');
+    return;
+} elseif ($text === '💳 مالی') {
     step('home', $from_id);
     sendmessage($from_id, "💳 <b>مدیریت مالی ربات نمایندگی</b>\n\nتمام کلیدها و تنظیمات این بخش فقط برای همین ربات ذخیره می‌شوند. برای فعال شدن هر درگاه، ابتدا اطلاعات اختصاصی آن را وارد کن و سپس وضعیتش را روشن کن.", $agentFinanceMenu(), 'HTML');
     return;
@@ -108,7 +159,7 @@ if ($text === '💳 مالی') {
         'bank' => 'نام بانک را ارسال کن. برای حذف نام بانک «پاک» را بفرست.',
         'description' => 'توضیحات پرداخت را ارسال کن؛ مثلاً «فقط به نام صاحب کارت واریز شود». برای حذف «پاک» را بفرست.',
     ];
-    sendmessage($from_id, $prompts[$field], $backadmin, 'HTML');
+    sendmessage($from_id, $prompts[$field], $keyboardadmin, 'HTML');
     step('agentfinance_card_field_value', $from_id);
     return;
 } elseif ($datain === 'agentfinance_card_clear') {
@@ -129,28 +180,28 @@ if ($text === '💳 مالی') {
     if ($field === 'number') {
         $digits = preg_replace('/\\D+/', '', $value) ?? '';
         if (strlen($digits) !== 16) {
-            sendmessage($from_id, '❌ شماره کارت باید دقیقاً ۱۶ رقم باشد. دوباره ارسال کن.', $backadmin, 'HTML');
+            sendmessage($from_id, '❌ شماره کارت باید دقیقاً ۱۶ رقم باشد. دوباره ارسال کن.', $keyboardadmin, 'HTML');
             return;
         }
         $setting['card_number'] = implode('-', str_split($digits, 4));
     } elseif ($field === 'owner') {
         if ($value === '' || mb_strlen($value, 'UTF-8') < 3 || mb_strlen($value, 'UTF-8') > 80) {
-            sendmessage($from_id, '❌ نام صاحب کارت را کامل و معتبر وارد کن.', $backadmin, 'HTML');
+            sendmessage($from_id, '❌ نام صاحب کارت را کامل و معتبر وارد کن.', $keyboardadmin, 'HTML');
             return;
         }
         $setting['card_owner'] = $value;
     } elseif ($field === 'bank') {
         if ($value === 'پاک') unset($setting['card_bank']);
         elseif ($value !== '' && mb_strlen($value, 'UTF-8') <= 60) $setting['card_bank'] = $value;
-        else { sendmessage($from_id, '❌ نام بانک معتبر نیست.', $backadmin, 'HTML'); return; }
+        else { sendmessage($from_id, '❌ نام بانک معتبر نیست.', $keyboardadmin, 'HTML'); return; }
     } else {
         if ($value === 'پاک') unset($setting['card_description']);
         elseif (mb_strlen($value, 'UTF-8') <= 500) $setting['card_description'] = $value;
-        else { sendmessage($from_id, '❌ توضیحات حداکثر ۵۰۰ کاراکتر باشد.', $backadmin, 'HTML'); return; }
+        else { sendmessage($from_id, '❌ توضیحات حداکثر ۵۰۰ کاراکتر باشد.', $keyboardadmin, 'HTML'); return; }
     }
     unset($setting['cart_info']);
     if (!$saveAgentBotSetting($setting)) {
-        sendmessage($from_id, '❌ ذخیره اطلاعات کارت انجام نشد؛ دوباره تلاش کن.', $backadmin, 'HTML');
+        sendmessage($from_id, '❌ ذخیره اطلاعات کارت انجام نشد؛ دوباره تلاش کن.', $keyboardadmin, 'HTML');
         return;
     }
     step('home', $from_id);
@@ -187,7 +238,7 @@ if ($text === '💳 مالی') {
     }
     if (!$knownField) return;
     savedata('clear', 'agent_finance_field', $field);
-    sendmessage($from_id, 'مقدار جدید را ارسال کن. برای پاک‌کردن مقدار فعلی، عبارت <code>پاک</code> را بفرست.', $backadmin, 'HTML');
+    sendmessage($from_id, 'مقدار جدید را ارسال کن. برای پاک‌کردن مقدار فعلی، عبارت <code>پاک</code> را بفرست.', $keyboardadmin, 'HTML');
     step('agentfinance_value', $from_id);
     return;
 } elseif (($user['step'] ?? '') === 'agentfinance_value') {
@@ -204,11 +255,11 @@ if ($text === '💳 مالی') {
     }
     $value = trim((string) $text);
     if ($field === 'feestatusternado' && !in_array($value, ['onfeeternado', 'offfeeternado'], true)) {
-        sendmessage($from_id, '❌ فقط onfeeternado یا offfeeternado معتبر است.', $backadmin, 'HTML');
+        sendmessage($from_id, '❌ فقط onfeeternado یا offfeeternado معتبر است.', $keyboardadmin, 'HTML');
         return;
     }
     if ($value !== 'پاک' && preg_match('/^(minbalance|maxbalance|chashback|dailylimit|feeternado)/i', $field) && !preg_match('/^\d+(?:\.\d+)?$/', $value)) {
-        sendmessage($from_id, '❌ برای این گزینه فقط عدد معتبر بفرست.', $backadmin, 'HTML');
+        sendmessage($from_id, '❌ برای این گزینه فقط عدد معتبر بفرست.', $keyboardadmin, 'HTML');
         return;
     }
     if ($value === 'پاک') unset($setting['agent_payment'][$field]);
@@ -221,22 +272,22 @@ if ($text === '💳 مالی') {
 
 if ($text === "📣 گروه گزارشات") {
     $currentGroup = (string) ($setting['agent_report_group'] ?? 'تنظیم نشده');
-    sendmessage($from_id, "📣 <b>گروه گزارشات اختصاصی این ربات</b>\n\nربات را در یک گروه سوپرگروه دارای Topics اضافه کن و دسترسی ادمین با مجوز <b>Manage Topics</b> بده. سپس شناسه گروه مثل <code>-1001234567890</code> یا آیدی عمومی <code>@GroupName</code> را بفرست.\n\nگروه فعلی: <code>" . htmlspecialchars($currentGroup, ENT_QUOTES, 'UTF-8') . "</code>", $backadmin, 'HTML');
+    sendmessage($from_id, "📣 <b>گروه گزارشات اختصاصی این ربات</b>\n\nربات را در یک گروه سوپرگروه دارای Topics اضافه کن و دسترسی ادمین با مجوز <b>Manage Topics</b> بده. سپس شناسه گروه مثل <code>-1001234567890</code> یا آیدی عمومی <code>@GroupName</code> را بفرست.\n\nگروه فعلی: <code>" . htmlspecialchars($currentGroup, ENT_QUOTES, 'UTF-8') . "</code>", $keyboardadmin, 'HTML');
     step("yazid_agent_report_group", $from_id);
     return;
 } elseif (($user['step'] ?? '') === "yazid_agent_report_group") {
     $chatId = trim((string) $text);
     if (!preg_match('/^(?:-100[0-9]{6,}|@[A-Za-z0-9_]{5,})$/', $chatId)) {
-        sendmessage($from_id, "❌ شناسه گروه معتبر نیست. شناسه سوپرگروه یا @username را ارسال کن.", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ شناسه گروه معتبر نیست. شناسه سوپرگروه یا @username را ارسال کن.", $keyboardadmin, 'HTML');
         return;
     }
     $chat = telegram('getChat', ['chat_id' => $chatId]);
     if (empty($chat['ok'])) {
-        sendmessage($from_id, "❌ ربات نتوانست گروه را پیدا کند. اول ربات را به گروه اضافه کن و دوباره شناسه را بفرست.\n\n<code>" . htmlspecialchars((string) ($chat['description'] ?? 'Unknown error'), ENT_QUOTES, 'UTF-8') . "</code>", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ ربات نتوانست گروه را پیدا کند. اول ربات را به گروه اضافه کن و دوباره شناسه را بفرست.\n\n<code>" . htmlspecialchars((string) ($chat['description'] ?? 'Unknown error'), ENT_QUOTES, 'UTF-8') . "</code>", $keyboardadmin, 'HTML');
         return;
     }
     if (empty($chat['result']['is_forum'])) {
-        sendmessage($from_id, "❌ این گروه Topics ندارد. از تنظیمات گروه، قابلیت Topics را فعال کن و دوباره امتحان کن.", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ این گروه Topics ندارد. از تنظیمات گروه، قابلیت Topics را فعال کن و دوباره امتحان کن.", $keyboardadmin, 'HTML');
         return;
     }
     $me = telegram('getMe');
@@ -245,7 +296,7 @@ if ($text === "📣 گروه گزارشات") {
     $memberStatus = $member['result']['status'] ?? '';
     $canManageTopics = $memberStatus === 'creator' || ($memberStatus === 'administrator' && !empty($member['result']['can_manage_topics']));
     if (!$canManageTopics) {
-        sendmessage($from_id, "❌ ربات باید در گروه ادمین باشد و مجوز <b>Manage Topics</b> داشته باشد.", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ ربات باید در گروه ادمین باشد و مجوز <b>Manage Topics</b> داشته باشد.", $keyboardadmin, 'HTML');
         return;
     }
     $oldGroup = (string) ($setting['agent_report_group'] ?? '');
@@ -343,18 +394,18 @@ if ($text === "📣 گروه گزارشات") {
     Editmessagetext($from_id, $message_id, "✅ رنگ دکمه ذخیره شد. برای دیدن نتیجه، آن بخش از ربات را دوباره باز کن.", null, 'HTML');
     return;
 } elseif ($text === "➕ ویرایش هر متن") {
-    sendmessage($from_id, "✏️ عبارت فعلی یا بخشی از هر پیامی که ربات می‌فرستد را دقیقاً ارسال کن. این عبارت در متن پیام‌ها و کپشن‌ها جایگزین خواهد شد.", $backadmin, 'HTML');
+    sendmessage($from_id, "✏️ عبارت فعلی یا بخشی از هر پیامی که ربات می‌فرستد را دقیقاً ارسال کن. این عبارت در متن پیام‌ها و کپشن‌ها جایگزین خواهد شد.", $keyboardadmin, 'HTML');
     step("yazid_generic_text_find", $from_id);
     return;
 } elseif (($user['step'] ?? '') === "yazid_generic_text_find") {
     $findText = trim((string) $text);
     if ($findText === '' || mb_strlen($findText) > 500) {
-        sendmessage($from_id, "❌ عبارت جستجو باید بین ۱ تا ۵۰۰ کاراکتر باشد.", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ عبارت جستجو باید بین ۱ تا ۵۰۰ کاراکتر باشد.", $keyboardadmin, 'HTML');
         return;
     }
     update("user", "Processing_value", $findText, "id", $from_id);
     step("yazid_generic_text_replace", $from_id);
-    sendmessage($from_id, "📝 حالا متن جایگزین را بفرست. برای حذف عبارت، فقط یک خط تیره بفرست.", $backadmin, 'HTML');
+    sendmessage($from_id, "📝 حالا متن جایگزین را بفرست. برای حذف عبارت، فقط یک خط تیره بفرست.", $keyboardadmin, 'HTML');
     return;
 } elseif (($user['step'] ?? '') === "yazid_generic_text_replace") {
     $findText = (string) ($user['Processing_value'] ?? '');
@@ -365,7 +416,7 @@ if ($text === "📣 گروه گزارشات") {
     }
     $replaceText = $text === '-' ? '' : (string) $text;
     if (mb_strlen($replaceText) > 3500) {
-        sendmessage($from_id, "❌ متن جایگزین خیلی طولانی است.", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ متن جایگزین خیلی طولانی است.", $keyboardadmin, 'HTML');
         return;
     }
     if (!is_array($text_bot_var['message_overrides'] ?? null)) {
@@ -437,7 +488,7 @@ if (($user['step'] ?? '') === "edit_agent_bot_text") {
     $setting['agent_bot_messages'] = is_array($setting['agent_bot_messages'] ?? null) ? $setting['agent_bot_messages'] : [];
     $setting['agent_bot_messages'][$textPath[1]] = (string) $text;
     if (!$saveAgentBotSetting($setting)) {
-        sendmessage($from_id, "❌ ذخیره متن در تنظیمات ربات انجام نشد. دوباره متن را ارسال کن.", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ ذخیره متن در تنظیمات ربات انجام نشد. دوباره متن را ارسال کن.", $keyboardadmin, 'HTML');
         return;
     }
     update("user", "Processing_value", "0", "id", $from_id);
@@ -455,7 +506,7 @@ if (($user['step'] ?? '') === "edit_agent_bot_text") {
     $prompt .= "متن فعلی:\n" . htmlspecialchars($currentText !== '' ? $currentText : "—", ENT_QUOTES, 'UTF-8');
     update("user", "Processing_value", $textGroup . "." . $textKey, "id", $from_id);
     step("edit_agent_bot_text", $from_id);
-    sendmessage($from_id, $prompt, $backadmin, 'HTML');
+    sendmessage($from_id, $prompt, $keyboardadmin, 'HTML');
     return;
 }
 
@@ -472,7 +523,7 @@ if ($text == "بازگشت به منوی ادمین") {
     return;
 }
 if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
-    sendmessage($from_id, "📌 نام کاربری جدید خود را بدون @ ارسال کنید", $backadmin, 'HTML');
+    sendmessage($from_id, "📌 نام کاربری جدید خود را بدون @ ارسال کنید", $keyboardadmin, 'HTML');
     step("getusernamesupport", $from_id);
 } elseif ($user['step'] == "getusernamesupport") {
     sendmessage($from_id, "✅ نام کاربری پشتیبانی برای شما با موفقیت تنظیم گردید.", $keyboardadmin, 'HTML');
@@ -482,15 +533,15 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 } elseif ($text == "🔋 قیمت حجم") {
     sendmessage($from_id, "📌 قیمت هر گیگ حجم را ارسال نمایید. 
 قیمت پایه حجم. : {$setting['minpricevolume']} تومان
-قیمت فعلی حجم. : {$setting['pricevolume']} تومان", $backadmin, 'HTML');
+قیمت فعلی حجم. : {$setting['pricevolume']} تومان", $keyboardadmin, 'HTML');
     step("getpricvolumeadmin", $from_id);
 } elseif ($user['step'] == "getpricvolumeadmin") {
     if (!ctype_digit($text)) {
-        sendmessage($from_id, $textbotlang['common']['invalidInput'], $backadmin, 'HTML');
+        sendmessage($from_id, $textbotlang['common']['invalidInput'], $keyboardadmin, 'HTML');
         return;
     }
     if (intval($text) < intval($setting['minpricevolume'])) {
-        sendmessage($from_id, "❌ قیمت حجم باید بزرگ تر از قیمت پایه حجم باشد.", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ قیمت حجم باید بزرگ تر از قیمت پایه حجم باشد.", $keyboardadmin, 'HTML');
         return;
     }
     sendmessage($from_id, "✅ قیمت حجم با موفقیت تنظیم گردید.", $keyboardprice, 'HTML');
@@ -501,15 +552,15 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     sendmessage($from_id, "
 📌 قیمت هر روز زمان را ارسال نمایید.
  قیمت پایه زمان. : {$setting['minpricetime']} تومان
-قیمت فعلی شما : {$setting['pricetime']} تومان", $backadmin, 'HTML');
+قیمت فعلی شما : {$setting['pricetime']} تومان", $keyboardadmin, 'HTML');
     step("getpricvtimeadmin", $from_id);
 } elseif ($user['step'] == "getpricvtimeadmin") {
     if (!ctype_digit($text)) {
-        sendmessage($from_id, $textbotlang['common']['invalidInput'], $backadmin, 'HTML');
+        sendmessage($from_id, $textbotlang['common']['invalidInput'], $keyboardadmin, 'HTML');
         return;
     }
     if (intval($text) < intval($setting['minpricetime'])) {
-        sendmessage($from_id, "❌ قیمت زمان باید بزرگ تر از قیمت پایه زمان باشد.", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ قیمت زمان باید بزرگ تر از قیمت پایه زمان باشد.", $keyboardadmin, 'HTML');
         return;
     }
     sendmessage($from_id, "✅ قیمت زمان با موفقیت تنظیم گردید.", $keyboardprice, 'HTML');
@@ -525,7 +576,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     }
     update("user", "Processing_value", $tracking, "id", $from_id);
     step("support_reply", $from_id);
-    sendmessage($from_id, "✍️ پاسخ خود را برای کاربر ارسال کنید.\nکد تیکت: <code>{$tracking}</code>", $backadmin, 'HTML');
+    sendmessage($from_id, "✍️ پاسخ خود را برای کاربر ارسال کنید.\nکد تیکت: <code>{$tracking}</code>", $keyboardadmin, 'HTML');
     return;
 } elseif ($user['step'] == "support_reply") {
     $tracking = (string) ($user['Processing_value'] ?? '');
@@ -537,7 +588,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     }
     $replyText = trim((string) $text);
     if ($replyText === '' || mb_strlen($replyText, 'UTF-8') > 3500) {
-        sendmessage($from_id, "پاسخ باید بین ۱ تا ۳۵۰۰ کاراکتر باشد.", $backadmin, 'HTML');
+        sendmessage($from_id, "پاسخ باید بین ۱ تا ۳۵۰۰ کاراکتر باشد.", $keyboardadmin, 'HTML');
         return;
     }
     $customerId = (string) $ticket['iduser'];
@@ -641,7 +692,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 ⚜️ نام کاربری: @{$Balance_id['username']}
     💸 مبلغ پرداختی: $format_price_cart تومان
 ";
-        Editmessagetext($callbackChatId, $message_id, $textconfrom, null);
+        $editReceiptStatus($textconfrom);
         return;
     }
     DirectPaymentbot($order_id);
@@ -676,6 +727,9 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
         ]);
     }
     update("payment_report", "payment_Status", "paid", "id_order", $Payment_report['id_order']);
+    $editReceiptStatus(
+        "✅ پرداخت تأیید شد.\nکاربر: {$Payment_report['id_user']}\nکد پیگیری: {$Payment_report['id_order']}\nمبلغ: " . number_format((int) $Payment_report['price']) . " تومان"
+    );
     update("user", "Processing_value_one", "none", "id", $Balance_id['id']);
     update("user", "Processing_value_tow", "none", "id", $Balance_id['id']);
     update("user", "Processing_value_four", "none", "id", $Balance_id['id']);
@@ -706,9 +760,9 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     }
     update("payment_report", "payment_Status", "reject", "id_order", $id_order);
 
-    sendmessage($from_id, $textbotlang['Admin']['Payment']['reasonRejecting'], $backadmin, 'HTML');
+    sendmessage($from_id, $textbotlang['Admin']['Payment']['reasonRejecting'], $keyboardadmin, 'HTML');
     step('reject-dec', $from_id);
-    Editmessagetext($callbackChatId, $message_id, $text_inline, null);
+    $editReceiptStatus("❌ رسید در حال رد شدن است؛ دلیل را ارسال کنید.");
 } elseif ($user['step'] == "reject-dec") {
     $Payment_report = select("payment_report", "*", "id_order", $user['Processing_value_one'], "select");
     update("payment_report", "dec_not_confirmed", $text, "id_order", $user['Processing_value_one']);
@@ -752,11 +806,11 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     $adminListKeyboard = json_encode($adminListKeyboard, JSON_UNESCAPED_UNICODE);
     sendmessage($from_id, "📌 در بخش زیر می توانید لیست ادمین ها را مشاهده کنید همچنین با زدن دکمه ضربدر می توانید یک ادمین را حذف کنید", $adminListKeyboard, 'HTML');
 } elseif ($datain == "addnewadmin") {
-    sendmessage($from_id, $textbotlang['Admin']['manageadmin']['getId'], $backadmin, 'HTML');
+    sendmessage($from_id, $textbotlang['Admin']['manageadmin']['getId'], $keyboardadmin, 'HTML');
     step('addadmin', $from_id);
 } elseif ($user['step'] == "addadmin") {
     if (!ctype_digit($text)) {
-        sendmessage($from_id, $textbotlang['common']['invalidInput'], $backadmin, 'HTML');
+        sendmessage($from_id, $textbotlang['common']['invalidInput'], $keyboardadmin, 'HTML');
         return;
     }
     sendmessage($from_id, $textbotlang['Admin']['manageadmin']['addAdminSet'], $keyboardadmin, 'HTML');
@@ -779,7 +833,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     update("botsaz", "admin_ids", json_encode($admin_ids), "bot_token", $ApiToken);
     sendmessage($from_id, "✅ ادمین با موفقیت حذف گردید", null, 'HTML');
 } elseif ($text == "🔍 جستجو کاربر") {
-    sendmessage($from_id, $textbotlang['Admin']['manageUser']['getIdUserUnblock'], $backadmin, 'HTML');
+    sendmessage($from_id, $textbotlang['Admin']['manageUser']['getIdUserUnblock'], $keyboardadmin, 'HTML');
     step('show_info', $from_id);
 } elseif ($user['step'] == "show_info" || strpos($text, "/user ") !== false) {
     if (explode(" ", $text)[0] == "/user") {
@@ -911,15 +965,15 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 } elseif (preg_match('/addbalanceuser_(\w+)/', $datain, $dataget)) {
     $iduser = $dataget[1];
     update("user", "Processing_value", $iduser, "id", $from_id);
-    sendmessage($from_id, $textbotlang['Admin']['manageUser']['addBalanceUserDesc'], $backadmin, 'html');
+    sendmessage($from_id, $textbotlang['Admin']['manageUser']['addBalanceUserDesc'], $keyboardadmin, 'html');
     step('addbalanceusercurrent', $from_id);
 } elseif ($user['step'] == "addbalanceusercurrent") {
     if (!ctype_digit($text)) {
-        sendmessage($from_id, $textbotlang['Admin']['Balance']['invalidPrice'], $backadmin, 'HTML');
+        sendmessage($from_id, $textbotlang['Admin']['Balance']['invalidPrice'], $keyboardadmin, 'HTML');
         return;
     }
     if ($text > 100000000) {
-        sendmessage($from_id, "❌ حداکثر مبلغ 100 میلیون تومان می باشد", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ حداکثر مبلغ 100 میلیون تومان می باشد", $keyboardadmin, 'HTML');
         return;
     }
     $dateacc = date('Y/m/d H:i:s');
@@ -941,15 +995,15 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 } elseif (preg_match('/lowbalanceuser_(\w+)/', $datain, $dataget)) {
     $iduser = $dataget[1];
     update("user", "Processing_value", $iduser, "id", $from_id);
-    sendmessage($from_id, $textbotlang['Admin']['manageUser']['lowBalanceUserDesc'], $backadmin, 'html');
+    sendmessage($from_id, $textbotlang['Admin']['manageUser']['lowBalanceUserDesc'], $keyboardadmin, 'html');
     step('addbalanceuser', $from_id);
 } elseif ($user['step'] == "addbalanceuser") {
     if (!ctype_digit($text)) {
-        sendmessage($from_id, $textbotlang['Admin']['Balance']['invalidPrice'], $backadmin, 'HTML');
+        sendmessage($from_id, $textbotlang['Admin']['Balance']['invalidPrice'], $keyboardadmin, 'HTML');
         return;
     }
     if ($text > 100000000) {
-        sendmessage($from_id, "❌ حداکثر مبلغ 100 میلیون تومان می باشد", $backadmin, 'HTML');
+        sendmessage($from_id, "❌ حداکثر مبلغ 100 میلیون تومان می باشد", $keyboardadmin, 'HTML');
         return;
     }
     $dateacc = date('Y/m/d H:i:s');
@@ -1056,7 +1110,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
         $product['price_product'] = $product['price_product'] - $resultper;
     }
     sendmessage($from_id, "📌  قیمت خود را ارسال کنید
-قیمت پایه :{$product['price_product']}", $backadmin, 'HTML');
+قیمت پایه :{$product['price_product']}", $keyboardadmin, 'HTML');
 } elseif ($user['step'] == "getpriceproduct") {
     $userdata = json_decode($user['Processing_value'], true);
     $product = select("product", "*", "code_product", $userdata['code_product'], "select");
@@ -1195,8 +1249,8 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 } elseif ($text == "📝 تنظیم متون") {
     sendmessage($from_id, "📌 برای تغییر متن یکی از گزینه های زیر را انتخاب نمایید", $keyboard_change_price, 'HTML');
 } elseif ($text == "دکمه خرید") {
-    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $backadmin, 'HTML');
-    sendmessage($from_id, $text_bot_var['btn_keyboard']['buy'], $backadmin, 'HTML');
+    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $keyboardadmin, 'HTML');
+    sendmessage($from_id, $text_bot_var['btn_keyboard']['buy'], $keyboardadmin, 'HTML');
     step("gettext_buy", $from_id);
 } elseif ($user['step'] == "gettext_buy") {
     sendmessage($from_id, "✅ متن با موفقیت ذخیره گردید.", $keyboard_change_price, 'HTML');
@@ -1204,8 +1258,8 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     file_put_contents(__DIR__ . '/text.json', json_encode($text_bot_var, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
     step("home", $from_id);
 } elseif ($text == "دکمه تست") {
-    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $backadmin, 'HTML');
-    sendmessage($from_id, $text_bot_var['btn_keyboard']['test'], $backadmin, 'HTML');
+    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $keyboardadmin, 'HTML');
+    sendmessage($from_id, $text_bot_var['btn_keyboard']['test'], $keyboardadmin, 'HTML');
     step("gettext_test", $from_id);
 } elseif ($user['step'] == "gettext_test") {
     sendmessage($from_id, "✅ متن با موفقیت ذخیره گردید.", $keyboard_change_price, 'HTML');
@@ -1213,8 +1267,8 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     file_put_contents(__DIR__ . '/text.json', json_encode($text_bot_var, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
     step("home", $from_id);
 } elseif ($text == "دکمه سرویس های من") {
-    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $backadmin, 'HTML');
-    sendmessage($from_id, $text_bot_var['btn_keyboard']['my_service'], $backadmin, 'HTML');
+    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $keyboardadmin, 'HTML');
+    sendmessage($from_id, $text_bot_var['btn_keyboard']['my_service'], $keyboardadmin, 'HTML');
     step("gettext_my_service", $from_id);
 } elseif ($user['step'] == "gettext_my_service") {
     sendmessage($from_id, "✅ متن با موفقیت ذخیره گردید.", $keyboard_change_price, 'HTML');
@@ -1222,8 +1276,8 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     file_put_contents(__DIR__ . '/text.json', json_encode($text_bot_var, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
     step("home", $from_id);
 } elseif ($text == "دکمه حساب کاربری") {
-    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $backadmin, 'HTML');
-    sendmessage($from_id, $text_bot_var['btn_keyboard']['wallet'], $backadmin, 'HTML');
+    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $keyboardadmin, 'HTML');
+    sendmessage($from_id, $text_bot_var['btn_keyboard']['wallet'], $keyboardadmin, 'HTML');
     step("gettext_wallet", $from_id);
 } elseif ($user['step'] == "gettext_wallet") {
     sendmessage($from_id, "✅ متن با موفقیت ذخیره گردید.", $keyboard_change_price, 'HTML');
@@ -1231,8 +1285,8 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     file_put_contents(__DIR__ . '/text.json', json_encode($text_bot_var, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
     step("home", $from_id);
 } elseif ($text == "متن دکمه پشتیبانی") {
-    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $backadmin, 'HTML');
-    sendmessage($from_id, $text_bot_var['btn_keyboard']['support'], $backadmin, 'HTML');
+    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $keyboardadmin, 'HTML');
+    sendmessage($from_id, $text_bot_var['btn_keyboard']['support'], $keyboardadmin, 'HTML');
     step("gettext_support", $from_id);
 } elseif ($user['step'] == "gettext_support") {
     sendmessage($from_id, "✅ متن با موفقیت ذخیره گردید.", $keyboard_change_price, 'HTML');
@@ -1240,8 +1294,8 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     file_put_contents(__DIR__ . '/text.json', json_encode($text_bot_var, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
     step("home", $from_id);
 } elseif ($text == "متن مرحله افزایش موجودی") {
-    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $backadmin, 'HTML');
-    sendmessage($from_id, $text_bot_var['text_account']['add_balance'], $backadmin, 'HTML');
+    sendmessage($from_id, "📌 جهت تنظیم متن جدید را ارسال نمایید. توضیحات فعلی :", $keyboardadmin, 'HTML');
+    sendmessage($from_id, $text_bot_var['text_account']['add_balance'], $keyboardadmin, 'HTML');
     step("gettext_add_balance", $from_id);
 } elseif ($user['step'] == "gettext_add_balance") {
     sendmessage($from_id, "✅ متن با موفقیت ذخیره گردید.", $keyboard_change_price, 'HTML');
@@ -1251,7 +1305,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 } elseif ($text == "📣 جوین اجباری") {
     sendmessage($from_id, "📌 کانال خود را جهت تنظیم جوین اجباری ارسال کنید
 ⚠️ ربات باید ادمین کانال باشد در غیراینصورت این قابلیت فعال نخواهد شد
-⚠️ نام کاربری کانال باید بدون @ ارسال شود", $backadmin, 'HTML');
+⚠️ نام کاربری کانال باید بدون @ ارسال شود", $keyboardadmin, 'HTML');
     step("get_channel_id", $from_id);
 } elseif ($user['step'] == "get_channel_id") {
     sendmessage($from_id, "✅ کانال با موفقیت ذخیره گردید.", $keyboardadmin, 'HTML');
@@ -1295,7 +1349,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     }
     savedata("clear", "code_product", $product['code_product']);
     step("get_new_name", $from_id);
-    sendmessage($from_id, "📌  نام خود را ارسال کنید", $backadmin, 'HTML');
+    sendmessage($from_id, "📌  نام خود را ارسال کنید", $keyboardadmin, 'HTML');
 } elseif ($user['step'] == "get_new_name") {
     $userdata = json_decode($user['Processing_value'], true);
     $product = select("product", "*", "code_product", $userdata['code_product'], "select");
