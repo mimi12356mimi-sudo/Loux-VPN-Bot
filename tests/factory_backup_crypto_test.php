@@ -2,6 +2,17 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/panel/factory_backup_lib.php';
+require_once dirname(__DIR__) . '/panel/factory_bridge_contract.php';
+
+$downloadContract = yazid_bridge_validate_payload([
+    'action' => 'backup_download',
+    'bot_id' => '123456789',
+    'customer_telegram_id' => '987654321',
+    'backup_id' => str_repeat('a', 32),
+]);
+if ($downloadContract !== null) {
+    throw new RuntimeException('Authenticated backup download payload was rejected: ' . $downloadContract);
+}
 
 $key = 'factory-backup-ci-secret';
 $payload = random_bytes(4096) . "YAZID BACKUP\n";
