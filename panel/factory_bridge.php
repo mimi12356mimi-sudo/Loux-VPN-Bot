@@ -422,11 +422,15 @@ try {
                 $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
                 $exists = $childPdo->prepare('SELECT COUNT(*) FROM admin WHERE id_admin = ?');
                 $exists->execute([(int) $newAdmin]);
-                if ((int) $exists->fetchColumn() > 0) throw new RuntimeException('این شناسه از قبل در فهرست مدیران ربات وجود دارد.');
-                $change = $childPdo->prepare('UPDATE admin SET id_admin = ? WHERE id_admin = ?');
+                if ((int) $exists->fetchColumn() > 0) {
+                    // Recovery may be retried with the manager ID already configured.
+                    $result = ['bot_id' => $validatedBotId, 'new_admin_telegram_id' => $newAdmin, 'admin_changed' => false, 'already_configured' => true];
+                } else {
+                    $change = $childPdo->prepare('UPDATE admin SET id_admin = ? WHERE id_admin = ?');
                 $change->execute([(int) $newAdmin, (int) $customerId]);
-                if ($change->rowCount() !== 1) throw new RuntimeException('مدیر فعلی در دیتابیس اختصاصی ربات پیدا نشد؛ تغییری اعمال نشد.');
-                $result = ['bot_id' => $validatedBotId, 'new_admin_telegram_id' => $newAdmin, 'admin_changed' => true];
+                    if ($change->rowCount() !== 1) throw new RuntimeException('مدیر فعلی در دیتابیس اختصاصی ربات پیدا نشد؛ تغییری اعمال نشد.');
+                    $result = ['bot_id' => $validatedBotId, 'new_admin_telegram_id' => $newAdmin, 'admin_changed' => true];
+                }
             } else {
                 $newOwner = (string) $decoded['new_owner_telegram_id'];
                 $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
