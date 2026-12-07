@@ -15,7 +15,7 @@ $buttonLabel = static function (string $key, string $fallback) use ($buttonTexts
 };
 $keyboarddate = [
     'text_sell' => ['text' => $buttonLabel('buy', '🛍 خرید اشتراک'), 'callback_data' => 'buy', 'style' => 'success'],
-    'text_usertest' => ['text' => $buttonLabel('test', '🔑 سرویس تست'), 'callback_data' => 'test', 'style' => 'primary'],
+    'text_usertest' => ['text' => $buttonLabel('test', 'سرویس تست'), 'callback_data' => 'test', 'style' => 'primary'],
     'text_Purchased_services' => ['text' => $buttonLabel('my_service', '🛒 سرویس‌های من'), 'callback_data' => 'backorder', 'style' => 'primary'],
     'accountwallet' => ['text' => $buttonLabel('wallet', '👤 حساب کاربری و کیف پول'), 'callback_data' => 'account', 'style' => 'primary'],
     'text_support' => ['text' => $buttonLabel('support', '☎️ پشتیبانی'), 'callback_data' => 'support', 'style' => 'danger'],
