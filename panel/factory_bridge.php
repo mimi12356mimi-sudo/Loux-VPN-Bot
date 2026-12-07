@@ -179,16 +179,16 @@ try {
             $query = trim((string) $decoded['query']);
             $items = [];
             $flatten = static function (array $node, string $prefix = '') use (&$flatten, &$items, $query, $overrides): void {
-                if (count($items) >= 15) return;
+                if (count($items) >= 100) return;
                 foreach ($node as $key => $value) {
-                    if (count($items) >= 15) return;
+                    if (count($items) >= 100) return;
                     $path = $prefix === '' ? (string) $key : $prefix . '.' . (string) $key;
                     if ($path === 'bottext.items' || str_starts_with($path, 'bottext.items.')) continue;
                     if (is_array($value)) {
                         $flatten($value, $path);
                         continue;
                     }
-                    if (!is_string($value) || (mb_stripos($path . "\n" . $value, $query) === false)) continue;
+                    if (!is_string($value) || ($query !== '*' && mb_stripos($path . "\n" . $value, $query) === false)) continue;
                     $current = $overrides;
                     foreach (explode('.', $path) as $segment) {
                         if (!is_array($current) || !array_key_exists($segment, $current)) {
@@ -198,11 +198,11 @@ try {
                         $current = $current[$segment];
                     }
                     $items[] = ['key' => $path, 'text' => mb_substr(is_string($current) ? $current : $value, 0, 350)];
-                    if (count($items) >= 15) return;
+                    if (count($items) >= 100) return;
                 }
             };
             $flatten($language);
-            $result = ['bot_id' => $validatedBotId, 'items' => $items, 'limited' => count($items) >= 15];
+            $result = ['bot_id' => $validatedBotId, 'items' => $items, 'limited' => count($items) >= 100];
         } elseif ($action === 'settings_get') {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
