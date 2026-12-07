@@ -261,31 +261,6 @@ try {
                 'next_offset' => $nextOffset,
                 'truncated' => count($allItems) >= 2000,
             ];
-        } elseif ($action === 'web_password_change') {
-            $botId = (string) $decoded['bot_id'];
-            $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
-            $find->execute([(int) $botId, $customerId]);
-            $instance = $find->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
-            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
-            if ($runtimeType !== 'standalone' || !in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
-                throw new RuntimeException('تغییر رمز فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
-            }
-            $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
-            $passwordHash = password_hash((string) $decoded['new_password'], PASSWORD_BCRYPT, ['cost' => 12]);
-            if (!is_string($passwordHash) || $passwordHash === '') {
-                throw new RuntimeException('ساخت هش رمز جدید ناموفق بود.');
-            }
-            $change = $childPdo->prepare("UPDATE admin SET password = ? WHERE rule = 'administrator' LIMIT 1");
-            $change->execute([$passwordHash]);
-            if ($change->rowCount() !== 1) {
-                throw new RuntimeException('حساب مدیر پنل تحت وب پیدا نشد؛ رمز قبلی تغییر نکرد.');
-            }
-            $result = [
-                'bot_id' => $validatedBotId,
-                'web_password_changed' => true,
-                'web_panel_url' => 'https://' . (string) $domainhosts . '/' . $folder . '/panel/login.php',
-            ];
         } elseif ($action === 'source_update') {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
