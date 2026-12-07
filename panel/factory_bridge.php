@@ -276,6 +276,42 @@ try {
                 'bot_id' => $validatedBotId,
                 'web_panel_url' => 'https://' . (string) $domainhosts . '/' . $folder . '/panel/login.php',
             ] + yazid_factory_issue_web_credentials($childPdo, $customerId);
+        } elseif ($action === 'source_update') {
+            $botId = (string) $decoded['bot_id'];
+            $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find->execute([(int) $botId, $customerId]);
+            $instance = $find->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
+            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            if ($runtimeType !== 'standalone' || !in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
+                throw new RuntimeException('آپدیت سورس فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
+            }
+            $root = dirname(__DIR__);
+            $target = $root . '/' . $folder;
+            if (is_link($target) || !is_dir($target) || realpath($target) !== realpath($root . '/' . $folder)) {
+                throw new RuntimeException('مسیر فایل‌های ربات معتبر نیست؛ آپدیت متوقف شد.');
+            }
+            // Back up the current code (not the private config or external MySQL data),
+            // then use the exact same source-copy rules as a fresh standalone install.
+            $backup = sys_get_temp_dir() . '/yazid-source-update-' . $validatedBotId . '-' . bin2hex(random_bytes(6));
+            ybf_copy_tree($target, $backup);
+            try {
+                ybf_copy_tree($root, $target);
+            } catch (Throwable $updateError) {
+                try { ybf_copy_tree($backup, $target); }
+                catch (Throwable $restoreError) {
+                    error_log('YAZID child source rollback failed bot=' . $validatedBotId . ': ' . $restoreError->getMessage());
+                }
+                throw $updateError;
+            } finally {
+                ybf_remove_tree($backup);
+            }
+            $result = [
+                'bot_id' => $validatedBotId,
+                'updated' => true,
+                'status' => (string) $instance['status'],
+                'source_updated_at' => gmdate('c'),
+            ];
         } elseif ($action === 'settings_get') {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
