@@ -24,6 +24,7 @@ expectValid($base + ['action' => 'token_rotate', 'bot_token' => '987654321:abcde
 expectValid($base + ['action' => 'admin_change', 'new_admin_telegram_id' => '1234567890'], 'admin_change');
 expectValid($base + ['action' => 'transfer', 'new_owner_telegram_id' => '1234567890'], 'transfer');
 expectValid($base + ['action' => 'settings_get'], 'settings_get');
+expectValid($base + ['action' => 'web_password_change', 'new_password' => 'SecurePassword-123'], 'web_password_change');
 expectValid($base + ['action' => 'text_catalog', 'query' => 'خرید', 'offset' => 0], 'text_catalog');
 expectValid($base + ['action' => 'text_catalog', 'query' => '*', 'offset' => 20], 'text_catalog paginated');
 expectValid($base + ['action' => 'settings_update', 'settings' => ['text_edit' => ['fa' => ['users' => ['text_start' => 'سلام']]]]], 'settings_update text');
@@ -32,6 +33,9 @@ expectValid($base + ['action' => 'settings_update', 'settings' => ['premium_emoj
 
 
 expectInvalid($base + ['action' => 'token_rotate', 'bot_token' => 'wrong'], 'invalid token rotation');
+expectInvalid($base + ['action' => 'web_password_change', 'new_password' => 'short'], 'short web password');
+expectInvalid($base + ['action' => 'web_password_change', 'new_password' => 'has spaces 123'], 'web password with whitespace');
+expectInvalid($base + ['action' => 'web_credentials_reset'], 'removed web credential reset action');
 expectInvalid($base + ['action' => 'transfer', 'new_owner_telegram_id' => '123456789'], 'transfer to same owner');
 expectInvalid($base + ['action' => 'backup_create', 'backup_id' => 'unexpected_id'], 'unexpected backup_create field');
 expectInvalid($base + ['action' => 'backup_restore'], 'restore without backup id');
