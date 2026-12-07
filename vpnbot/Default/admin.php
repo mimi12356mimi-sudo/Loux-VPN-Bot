@@ -9,6 +9,20 @@ use Endroid\QrCode\Writer\PngWriter;
 
 $textadmin = ["panel", "/panel", "پنل مدیریت", "ادمین", "👨‍💼 پنل مدیریت", "🛠 پنل مدیریت"];
 $callbackChatId = (int) ($update['callback_query']['message']['chat']['id'] ?? $from_id);
+$editReceiptStatus = static function (string $statusText) use ($callbackChatId, $message_id, $update, $APIKEY): void {
+    $callbackMessage = $update['callback_query']['message'] ?? [];
+    if (!empty($callbackMessage['photo'])) {
+        telegram('editMessageCaption', [
+            'chat_id' => $callbackChatId,
+            'message_id' => $message_id,
+            'caption' => $statusText,
+            'parse_mode' => 'HTML',
+            'reply_markup' => json_encode(['inline_keyboard' => []]),
+        ], $APIKEY);
+    } else {
+        Editmessagetext($callbackChatId, $message_id, $statusText, null);
+    }
+};
 if ($datain === "admin") $text = "پنل مدیریت";
 if (!in_array($from_id, $admin_idsmain) and !in_array($from_id, $admin_ids) and (int) $from_id !== (int) ($dataBase['id_user'] ?? 0)) {
     return;
@@ -678,7 +692,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 ⚜️ نام کاربری: @{$Balance_id['username']}
     💸 مبلغ پرداختی: $format_price_cart تومان
 ";
-        Editmessagetext($callbackChatId, $message_id, $textconfrom, null);
+        $editReceiptStatus($textconfrom);
         return;
     }
     DirectPaymentbot($order_id);
@@ -713,6 +727,9 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
         ]);
     }
     update("payment_report", "payment_Status", "paid", "id_order", $Payment_report['id_order']);
+    $editReceiptStatus(
+        "✅ پرداخت تأیید شد.\nکاربر: {$Payment_report['id_user']}\nکد پیگیری: {$Payment_report['id_order']}\nمبلغ: " . number_format((int) $Payment_report['price']) . " تومان"
+    );
     update("user", "Processing_value_one", "none", "id", $Balance_id['id']);
     update("user", "Processing_value_tow", "none", "id", $Balance_id['id']);
     update("user", "Processing_value_four", "none", "id", $Balance_id['id']);
@@ -745,7 +762,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 
     sendmessage($from_id, $textbotlang['Admin']['Payment']['reasonRejecting'], $keyboardadmin, 'HTML');
     step('reject-dec', $from_id);
-    Editmessagetext($callbackChatId, $message_id, $text_inline, null);
+    $editReceiptStatus("❌ رسید در حال رد شدن است؛ دلیل را ارسال کنید.");
 } elseif ($user['step'] == "reject-dec") {
     $Payment_report = select("payment_report", "*", "id_order", $user['Processing_value_one'], "select");
     update("payment_report", "dec_not_confirmed", $text, "id_order", $user['Processing_value_one']);
