@@ -457,6 +457,13 @@ if ($user['bottype'] != $ApiToken) {
 if ($user['username'] != $username) {
     update("user", "username", $username, "id", $from_id);
 }
+if (in_array(strtolower((string) ($user['User_Status'] ?? 'active')), ['block', 'blocked', 'banned'], true)
+    && !in_array($from_id, $admin_ids)
+    && !in_array($from_id, $admin_idsmain)
+    && (int) $from_id !== (int) ($dataBase['id_user'] ?? 0)) {
+    sendmessage($from_id, '🚫 دسترسی شما به این ربات توسط مدیر مسدود شده است.', null, 'HTML');
+    return;
+}
 if ($text == "/start") {
     if (intval($from_id) > 0 && $Chat_type === 'private') {
         telegram('setMessageReaction', ['chat_id' => $from_id, 'message_id' => $message_id, 'reaction' => json_encode([['type' => 'emoji', 'emoji' => '❤']], JSON_UNESCAPED_UNICODE)]);
@@ -670,16 +677,42 @@ if ($text == "/start") {
     $keyboard_json = json_encode($keyboardlists);
     update("user", "pagenumber", $previous_page, "id", $from_id);
     Editmessagetext($from_id, $message_id, "🛍 برای مشاهده اطلاعات سرویس خود از لیست زیر سرویس خود را انتخاب نمایید", $keyboard_json);
+} elseif ($user['step'] == 'support_message') {
+    $supportText = trim((string) $text);
+    if ($supportText === '' || mb_strlen($supportText, 'UTF-8') > 3500) {
+        sendmessage($from_id, 'لطفاً پیام متنی پشتیبانی را با حداکثر ۳۵۰۰ کاراکتر ارسال کنید.', $backuser, 'HTML');
+        return;
+    }
+    $tracking = 'SUP' . strtoupper(bin2hex(random_bytes(5)));
+    $insertSupport = $pdo->prepare(
+        "INSERT INTO support_message (Tracking,idsupport,iduser,name_departman,text,result,time,status) VALUES (?,?,?,?,?,?,?,?)"
+    );
+    $insertSupport->execute([$tracking, '0', (string) $from_id, 'پشتیبانی', $supportText, '0', date('Y-m-d H:i:s'), 'Pending']);
+    $safeSupportText = htmlspecialchars($supportText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $supportCaption = "🎧 پیام جدید پشتیبانی\nکد پیگیری: <code>{$tracking}</code>\nکاربر: <a href=\"tg://user?id={$from_id}\">{$from_id}</a>\n\n{$safeSupportText}";
+    $supportKeyboard = json_encode(['inline_keyboard' => [
+        [['text' => '↩️ پاسخ به کاربر', 'callback_data' => 'supportreply_' . $tracking, 'style' => 'success']],
+        [['text' => '👤 مدیریت کاربر', 'callback_data' => 'manageuser_' . $from_id]],
+        [['text' => '🚫 مسدود کردن', 'callback_data' => 'blockuser_' . $from_id, 'style' => 'danger']],
+    ]], JSON_UNESCAPED_UNICODE);
+    foreach ($admin_ids as $supportAdmin) {
+        sendmessage($supportAdmin, $supportCaption, $supportKeyboard, 'HTML');
+    }
+    if (!empty($settingmain['Channel_Report'])) {
+        telegram('sendmessage', [
+            'chat_id' => $settingmain['Channel_Report'],
+            'message_thread_id' => (int) config_get('topic', 'supportreport', 0) ?: null,
+            'text' => $supportCaption,
+            'parse_mode' => 'HTML',
+            'reply_markup' => $supportKeyboard,
+        ], $APIKEY);
+    }
+    sendmessage($from_id, "✅ پیام شما ثبت شد. کد پیگیری: <code>{$tracking}</code>\nپاسخ پشتیبانی از همین ربات برایتان ارسال می‌شود.", $keyboard, 'HTML');
+    step('home', $from_id);
 } elseif ($text == $text_bot_var['btn_keyboard']['support'] || $datain == 'support') {
-    $textsupport = (string) ($text_bot_var['messages']['support_prompt'] ?? "🎧 برای ارتباط با پشتیبانی از دکمه زیر استفاده کن.");
-    $Keyboardsupport = json_encode([
-        'inline_keyboard' => [
-            [
-                ['text' => "📞 ارتباط با پشتیبانی", 'url' => 'https://t.me/' . $setting['support_username']],
-            ],
-        ]
-    ]);
-    sendmessage($from_id, $textsupport, $Keyboardsupport, 'html');
+    $textsupport = (string) ($text_bot_var['messages']['support_prompt'] ?? "🎧 پیام خود را برای پشتیبانی ارسال کنید.");
+    sendmessage($from_id, $textsupport . "\n\nپیام خود را همین‌جا ارسال کنید:", $backuser, 'HTML');
+    step('support_message', $from_id);
 } elseif ($text == $text_bot_var['btn_keyboard']['test'] || $datain == 'test') {
     $locationproduct = select("marzban_panel", "*", "TestAccount", "ONTestAccount", "count");
     if ($locationproduct == 0) {
