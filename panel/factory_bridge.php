@@ -331,6 +331,49 @@ try {
                 if (is_array($decodedValue)) $settings[(string) $setting['name']] = $decodedValue;
             }
             $result = ['bot_id' => $validatedBotId, 'settings' => $settings];
+        } elseif ($action === 'recover') {
+            // Re-attach a Suite bot that still belongs to this customer but whose
+            // Factory-side SQLite record was removed. Never provision a duplicate.
+            $token = (string) $decoded['bot_token'];
+            $identity = ybf_telegram('getMe', [], $token);
+            if (empty($identity['ok']) || empty($identity['result']['id'])) {
+                throw new RuntimeException('توکن جدید توسط تلگرام تأیید نشد.');
+            }
+            $botId = (string) $identity['result']['id'];
+            $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find->execute([(int) $botId, $customerId]);
+            $instance = $find->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($instance)) {
+                throw new RuntimeException('رباتی با این توکن برای حساب شما در Suite پیدا نشد؛ مالکیت یا شناسه مدیر را بررسی کنید.');
+            }
+            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            if ($runtimeType !== 'standalone' || !in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
+                throw new RuntimeException('این ربات قابل بازیابی نیست یا از نوع اختصاصی پشتیبانی‌شده نیست.');
+            }
+            $username = preg_replace('/[^A-Za-z0-9_]/', '', (string) ($identity['result']['username'] ?? ''));
+            if ($username === '') throw new RuntimeException('نام کاربری ربات از تلگرام دریافت نشد.');
+            $encryptedToken = ybf_encrypt($token);
+            $pdo->beginTransaction();
+            try {
+                $save = $pdo->prepare('UPDATE yazid_bot_instances SET token_cipher = ?, bot_username = ? WHERE bot_id = ? AND admin_id = ?');
+                $save->execute([$encryptedToken, $username, (int) $validatedBotId, $customerId]);
+                if ($save->rowCount() !== 1) throw new RuntimeException('ذخیره توکن جدید ناموفق بود.');
+                $hookUrl = 'https://' . $domainhosts . '/' . $folder . '/index.php?secret=' . (string) $instance['webhook_secret'];
+                if ((string) $instance['status'] === 'active') {
+                    $hook = ybf_telegram('setWebhook', ['url' => $hookUrl], $token);
+                    if (empty($hook['ok'])) throw new RuntimeException('راه‌اندازی وب‌هوک با توکن جدید ناموفق بود.');
+                } else {
+                    $hook = ybf_telegram('deleteWebhook', ['drop_pending_updates' => false], $token);
+                    if (empty($hook['ok']) && stripos((string) ($hook['description'] ?? ''), 'webhook is not set') === false) {
+                        throw new RuntimeException('تأیید وضعیت توقف با توکن جدید ناموفق بود.');
+                    }
+                }
+                $pdo->commit();
+            } catch (Throwable $recoverError) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $recoverError;
+            }
+            $result = ['bot_id' => $validatedBotId, 'username' => $username, 'status' => (string) $instance['status'], 'recovered' => true];
         } elseif ($action === 'provision') {
             $result = yazid_factory_standalone_create($pdo, (string) $decoded['bot_token'], $customerId);
         } elseif (in_array($action, ['token_rotate', 'admin_change', 'transfer'], true)) {
