@@ -21,6 +21,7 @@ expectValid($base + ['action' => 'backup_delete', 'backup_id' => 'backup_1234567
 expectValid(['action' => 'provision', 'customer_telegram_id' => '123456789', 'bot_token' => '123456:abcdefghijklmnopqrstuvwxyz_ABC-123'], 'provision');
 expectValid(['action' => 'lifecycle', 'customer_telegram_id' => '123456789', 'bot_id' => '987654321', 'operation' => 'pause'], 'lifecycle');
 expectValid($base + ['action' => 'settings_get'], 'settings_get');
+expectValid($base + ['action' => 'text_catalog', 'query' => 'خرید'], 'text_catalog');
 expectValid($base + ['action' => 'settings_update', 'settings' => ['text_edit' => ['fa' => ['users' => ['text_start' => 'سلام']]]]], 'settings_update text');
 expectValid($base + ['action' => 'settings_update', 'settings' => ['button_styles' => ['callback:buy' => 'success']]], 'settings_update button style');
 expectValid($base + ['action' => 'settings_update', 'settings' => ['premium_emoji_map' => [['emoji' => '🛒', 'id' => '123456789012345']]]], 'settings_update premium emoji');
@@ -32,6 +33,7 @@ expectInvalid($base + ['action' => 'backup_delete', 'backup_id' => '../escape'],
 expectInvalid($base + ['action' => 'backup_list', 'extra' => 'field'], 'unexpected backup_list field');
 expectInvalid(['action' => 'unknown', 'customer_telegram_id' => '123456789'], 'unknown action');
 expectInvalid(['action' => 'provision', 'customer_telegram_id' => '123456789', 'bot_token' => 'not-a-token'], 'malformed token');
+expectInvalid($base + ['action' => 'text_catalog', 'query' => ''], 'empty text catalog query');
 expectInvalid($base + ['action' => 'settings_update', 'settings' => ['unknown_setting' => ['x' => 'y']]], 'unknown settings key');
 expectInvalid($base + ['action' => 'settings_update', 'settings' => ['button_styles' => ['callback:buy' => 'purple']]], 'unsupported button style');
 
