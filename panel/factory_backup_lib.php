@@ -14,9 +14,12 @@ function yazid_factory_backup_table(PDO $pdo): void
         file_name VARCHAR(96) NOT NULL UNIQUE,
         sha256 CHAR(64) NOT NULL,
         file_size BIGINT UNSIGNED NOT NULL,
+        file_blob LONGBLOB NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         KEY idx_factory_backup_owner (admin_id, bot_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $column = $pdo->query("SHOW COLUMNS FROM yazid_factory_backups LIKE 'file_blob'")->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($column)) $pdo->exec('ALTER TABLE yazid_factory_backups ADD COLUMN file_blob LONGBLOB NULL AFTER file_size');
 }
 
 function yazid_factory_backup_storage(): string
@@ -145,8 +148,8 @@ function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey): arra
     yazid_factory_backup_table($pdo);
     $storage = yazid_factory_backup_storage();
     [$botId, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
-    if ($type !== 'standalone' || (string) $row['status'] !== 'paused') {
-        throw new RuntimeException('برای تهیه بکاپ مطمئن، ابتدا ربات را متوقف کن.');
+    if ($type !== 'standalone' || !in_array((string) $row['status'], ['active', 'paused'], true)) {
+        throw new RuntimeException('وضعیت ربات اجازه تهیه بکاپ را نمی‌دهد.');
     }
     $count = $pdo->prepare('SELECT COUNT(*) FROM yazid_factory_backups WHERE bot_id = ? AND admin_id = ?');
     $count->execute([(int) $botId, (int) $row['admin_id']]);
@@ -186,14 +189,10 @@ function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey): arra
             throw new RuntimeException('حجم آرشیو بکاپ از سقف ۲۵۶ مگابایت بیشتر است.');
         }
         $encrypted = yazid_factory_backup_encrypt($plain, $apiKey);
-        if (file_put_contents($finalPath, $encrypted, LOCK_EX) !== strlen($encrypted)) {
-            throw new RuntimeException('ذخیره فایل رمزنگاری‌شده بکاپ ناموفق بود.');
-        }
-        chmod($finalPath, 0600);
         $hash = hash('sha256', $encrypted);
         $size = strlen($encrypted);
-        $insert = $pdo->prepare('INSERT INTO yazid_factory_backups (id, bot_id, admin_id, file_name, sha256, file_size) VALUES (?, ?, ?, ?, ?, ?)');
-        $insert->execute([$id, (int) $botId, (int) $row['admin_id'], $finalName, $hash, $size]);
+        $insert = $pdo->prepare('INSERT INTO yazid_factory_backups (id, bot_id, admin_id, file_name, sha256, file_size, file_blob) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $insert->execute([$id, (int) $botId, (int) $row['admin_id'], $finalName, $hash, $size, $encrypted]);
         return ['backup_id' => $id, 'bot_id' => $botId, 'file_size' => $size, 'sha256' => $hash, 'created_at' => date(DATE_ATOM)];
     } catch (Throwable $error) {
         if (is_file($finalPath)) @unlink($finalPath);
@@ -212,6 +211,28 @@ function yazid_factory_backup_list(PDO $pdo, string $botId, string $adminId): ar
     return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 }
 
+function yazid_factory_backup_download(PDO $pdo, string $botId, string $adminId, string $backupId): array
+{
+    if (!preg_match('/^[a-f0-9]{32}$/', $backupId)) throw new InvalidArgumentException('شناسه بکاپ معتبر نیست.');
+    $stmt = $pdo->prepare('SELECT file_name, sha256, file_blob FROM yazid_factory_backups WHERE id = ? AND bot_id = ? AND admin_id = ? LIMIT 1');
+    $stmt->execute([$backupId, (int) $botId, $adminId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($row) || $row['file_name'] !== 'backup-' . $botId . '-' . $backupId . '.ybk') {
+        throw new RuntimeException('بکاپ موردنظر پیدا نشد.');
+    }
+    $blob = is_string($row['file_blob'] ?? null) && $row['file_blob'] !== ''
+        ? $row['file_blob']
+        : (function () use ($botId, $backupId, $row) {
+            $path = yazid_factory_backup_storage() . '/backup-' . $botId . '-' . $backupId . '.ybk';
+            if (is_link($path) || !is_file($path)) return false;
+            return file_get_contents($path);
+        })();
+    if (!is_string($blob) || !hash_equals((string) $row['sha256'], hash('sha256', $blob))) {
+        throw new RuntimeException('فایل بکاپ در SQL موجود نیست یا هش آن معتبر نیست.');
+    }
+    return ['backup_id' => $backupId, 'file_name' => (string) $row['file_name'], 'file_size' => strlen($blob), 'file_base64' => base64_encode($blob)];
+}
+
 function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, string $apiKey): array
 {
     yazid_factory_backup_table($pdo);
@@ -226,10 +247,12 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
     if (!is_array($record)) throw new RuntimeException('این بکاپ برای این ربات پیدا نشد.');
     $storage = yazid_factory_backup_storage();
     $file = $storage . '/backup-' . $botId . '-' . $backupId . '.ybk';
-    if ((string) $record['file_name'] !== basename($file) || is_link($file) || !is_file($file)) {
-        throw new RuntimeException('فایل بکاپ وجود ندارد یا مسیر آن معتبر نیست.');
+    if ((string) $record['file_name'] !== basename($file)) {
+        throw new RuntimeException('نام فایل بکاپ معتبر نیست.');
     }
-    $blob = file_get_contents($file);
+    $blob = is_string($record['file_blob'] ?? null) && $record['file_blob'] !== ''
+        ? $record['file_blob']
+        : ((!is_link($file) && is_file($file)) ? file_get_contents($file) : false);
     if (!is_string($blob) || !hash_equals((string) $record['sha256'], hash('sha256', $blob))) {
         throw new RuntimeException('هش فایل بکاپ با رکورد امن آن مطابقت ندارد.');
     }
@@ -319,7 +342,7 @@ function yazid_factory_backup_delete(PDO $pdo, string $botId, string $adminId, s
     }
     $path = yazid_factory_backup_storage() . '/' . $name;
     if (is_link($path)) throw new RuntimeException('مسیر فایل بکاپ امن نیست.');
-    if (is_file($path) && !unlink($path)) throw new RuntimeException('حذف فایل بکاپ ناموفق بود.');
+    if (is_file($path) && !unlink($path)) throw new RuntimeException('حذف فایل بکاپ قدیمی ناموفق بود.');
     $pdo->prepare('DELETE FROM yazid_factory_backups WHERE id = ? AND bot_id = ? AND admin_id = ?')
         ->execute([$backupId, (int) $botId, $adminId]);
 }
