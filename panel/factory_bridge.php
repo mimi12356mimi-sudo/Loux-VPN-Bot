@@ -104,8 +104,13 @@ try {
             yazid_bridge_fail(409, 'idempotency_conflict', 'This idempotency key was already used for a different request.');
         }
         if ($row['status'] === 'completed' && is_string($row['response_json'])) {
+            $cached = json_decode($row['response_json'], true);
+            if (is_array($cached) && isset($cached['instance']['web_password_cipher'])) {
+                $cached['instance']['web_password'] = ybf_decrypt((string) $cached['instance']['web_password_cipher']);
+                unset($cached['instance']['web_password_cipher']);
+            }
             $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
-            yazid_bridge_reply(200, json_decode($row['response_json'], true) ?: ['ok' => false, 'error' => 'invalid_cached_response']);
+            yazid_bridge_reply(200, is_array($cached) ? $cached : ['ok' => false, 'error' => 'invalid_cached_response']);
         }
         // GET_LOCK guarantees no concurrent request with this key is still running.
         // Re-run pending/failed work with the exact same body and idempotency key;
@@ -256,6 +261,21 @@ try {
                 'next_offset' => $nextOffset,
                 'truncated' => count($allItems) >= 2000,
             ];
+        } elseif ($action === 'web_credentials_reset') {
+            $botId = (string) $decoded['bot_id'];
+            $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find->execute([(int) $botId, $customerId]);
+            $instance = $find->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
+            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            if ($runtimeType !== 'standalone' || !in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
+                throw new RuntimeException('بازنشانی ورود فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
+            }
+            $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+            $result = [
+                'bot_id' => $validatedBotId,
+                'web_panel_url' => 'https://' . (string) $domainhosts . '/' . $folder . '/panel/login.php',
+            ] + yazid_factory_issue_web_credentials($childPdo, $customerId);
         } elseif ($action === 'settings_get') {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
@@ -482,8 +502,13 @@ try {
         }
 
         $response = ['ok' => true, 'instance' => $result];
+        $cachedResponse = $response;
+        if (isset($cachedResponse['instance']['web_password'])) {
+            $cachedResponse['instance']['web_password_cipher'] = ybf_encrypt((string) $cachedResponse['instance']['web_password']);
+            unset($cachedResponse['instance']['web_password']);
+        }
         $save = $pdo->prepare("UPDATE yazid_factory_bridge_requests SET status = 'completed', response_json = ? WHERE idempotency_key = ?");
-        $save->execute([json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $idempotencyKey]);
+        $save->execute([json_encode($cachedResponse, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $idempotencyKey]);
         if ($backupLockHeld) $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$backupLockName]);
         $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
         yazid_bridge_reply(201, $response);
