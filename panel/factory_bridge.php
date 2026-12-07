@@ -613,7 +613,18 @@ try {
         yazid_bridge_reply(201, $response);
     } catch (Throwable $error) {
         error_log('YAZID Factory bridge action failed: ' . $error->getMessage());
-        $safe = ['ok' => false, 'error' => 'operation_failed', 'message' => mb_substr($error->getMessage(), 0, 400, 'UTF-8')];
+        // Expose only the known missing-instance signal so Factory can safely
+        // fall back from archived-instance recovery to fresh provisioning.
+        // Keep every other internal exception behind the generic public message.
+        $recoverMissing = ($action === 'recover'
+            && str_contains($error->getMessage(), 'رباتی با این توکن برای حساب شما در Suite پیدا نشد'));
+        $safe = [
+            'ok' => false,
+            'error' => $recoverMissing ? 'instance_not_found' : 'operation_failed',
+            'message' => $recoverMissing
+                ? $error->getMessage()
+                : 'عملیات انجام نشد؛ گزارش خطا در سرور ثبت شد.',
+        ];
         $save = $pdo->prepare("UPDATE yazid_factory_bridge_requests SET status = 'failed', response_json = ? WHERE idempotency_key = ?");
         $save->execute([json_encode($safe, JSON_UNESCAPED_UNICODE), $idempotencyKey]);
         if ($backupLockHeld) $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$backupLockName]);
