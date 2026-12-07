@@ -269,6 +269,7 @@ try {
             } else {
                 $newOwner = (string) $decoded['new_owner_telegram_id'];
                 $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+                $pdo->beginTransaction();
                 $childPdo->beginTransaction();
                 try {
                     $exists = $childPdo->prepare('SELECT COUNT(*) FROM admin WHERE id_admin = ?');
@@ -281,8 +282,10 @@ try {
                     $change->execute([$newOwner, (int) $validatedBotId, $customerId]);
                     if ($change->rowCount() !== 1) throw new RuntimeException('انتقال مالکیت در Suite ثبت نشد.');
                     $childPdo->commit();
+                    $pdo->commit();
                 } catch (Throwable $transferError) {
                     if ($childPdo->inTransaction()) $childPdo->rollBack();
+                    if ($pdo->inTransaction()) $pdo->rollBack();
                     throw $transferError;
                 }
                 $result = ['bot_id' => $validatedBotId, 'new_owner_telegram_id' => $newOwner, 'transferred' => true];
