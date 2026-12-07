@@ -57,19 +57,16 @@ function yazid_factory_standalone_existing_result(
         throw new RuntimeException('نمونه ثبت‌شده کامل یا امن نیست؛ بازیابی خودکار انجام نشد.');
     }
 
-    $childPdo = yazid_factory_open_child_pdo($target . '/config.php');
-    $credentials = yazid_factory_issue_web_credentials($childPdo, $customerTelegramId);
     return [
         'instance_id' => (int) $row['id'],
         'bot_id' => $botId,
         'username' => $username,
         'customer_telegram_id' => $customerTelegramId,
         'url' => 'https://t.me/' . $username,
-        'web_panel_url' => 'https://' . (string) $GLOBALS['domainhosts'] . '/' . $folder . '/panel/login.php',
         'status' => $status,
         'runtime' => 'standalone',
         'reconciled' => true,
-    ] + $credentials;
+    ];
 }
 
 /**
