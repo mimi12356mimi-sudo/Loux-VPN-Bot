@@ -276,8 +276,8 @@ try {
             if (!is_string($passwordHash) || $passwordHash === '') {
                 throw new RuntimeException('ساخت هش رمز جدید ناموفق بود.');
             }
-            $change = $childPdo->prepare("UPDATE admin SET password = ? WHERE id_admin = ? AND rule = 'administrator'");
-            $change->execute([$passwordHash, $customerId]);
+            $change = $childPdo->prepare("UPDATE admin SET password = ? WHERE rule = 'administrator' LIMIT 1");
+            $change->execute([$passwordHash]);
             if ($change->rowCount() !== 1) {
                 throw new RuntimeException('حساب مدیر پنل تحت وب پیدا نشد؛ رمز قبلی تغییر نکرد.');
             }
