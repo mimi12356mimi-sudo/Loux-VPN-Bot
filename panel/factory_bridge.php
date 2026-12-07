@@ -62,7 +62,7 @@ if ($payloadError !== null) {
 $action = (string) $decoded['action'];
 if (str_starts_with($action, 'backup_')) {
     @set_time_limit(0);
-    @ini_set('memory_limit', '256M');
+    @ini_set('memory_limit', '512M');
 }
 $customerId = (string) $decoded['customer_telegram_id'];
 
@@ -82,10 +82,14 @@ try {
         idempotency_key VARCHAR(128) NOT NULL UNIQUE,
         request_hash CHAR(64) NOT NULL,
         status VARCHAR(16) NOT NULL DEFAULT 'pending',
-        response_json MEDIUMTEXT NULL,
+        response_json LONGTEXT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $responseColumn = $pdo->query("SHOW COLUMNS FROM yazid_factory_bridge_requests LIKE 'response_json'")->fetch(PDO::FETCH_ASSOC);
+    if (is_array($responseColumn) && stripos((string) ($responseColumn['Type'] ?? ''), 'longtext') !== 0) {
+        $pdo->exec('ALTER TABLE yazid_factory_bridge_requests MODIFY response_json LONGTEXT NULL');
+    }
 
     $lockName = 'yazid_bridge_' . substr(hash('sha256', $idempotencyKey), 0, 40);
     $lock = $pdo->prepare('SELECT GET_LOCK(?, 10)');
