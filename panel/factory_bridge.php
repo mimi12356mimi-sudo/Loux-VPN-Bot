@@ -179,6 +179,82 @@ try {
                 yazid_factory_backup_delete($pdo, $botId, $customerId, (string) $decoded['backup_id']);
                 $result = ['backup_id' => (string) $decoded['backup_id'], 'deleted' => true];
             }
+        } elseif ($action === 'settings_update') {
+            $botId = (string) $decoded['bot_id'];
+            $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find->execute([(int) $botId, $customerId]);
+            $instance = $find->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
+            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            if ($runtimeType !== 'standalone' || $validatedBotId !== $botId) {
+                throw new RuntimeException('تنظیمات فقط برای ربات اختصاصی مجاز است.');
+            }
+            if (!in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
+                throw new RuntimeException('وضعیت فعلی ربات اجازه ویرایش تنظیمات را نمی‌دهد.');
+            }
+            $childConfig = dirname(__DIR__) . '/' . $folder . '/config.php';
+            $childPdo = yazid_factory_open_child_pdo($childConfig);
+            $allowedSettings = ['text_edit', 'button_styles', 'premium_emoji_map'];
+            $saved = [];
+            $childPdo->beginTransaction();
+            try {
+                foreach ($decoded['settings'] as $name => $incoming) {
+                    if (!in_array($name, $allowedSettings, true) || !is_array($incoming)) {
+                        throw new RuntimeException('کلید تنظیمات مجاز نیست.');
+                    }
+                    $read = $childPdo->prepare("SELECT value FROM config WHERE scope = 'setting' AND name = ? LIMIT 1");
+                    $read->execute([$name]);
+                    $rawCurrent = $read->fetchColumn();
+                    $current = is_string($rawCurrent) ? json_decode($rawCurrent, true) : [];
+                    if (!is_array($current)) $current = [];
+                    if ($name === 'premium_emoji_map') {
+                        foreach ($incoming as $item) {
+                            if (!is_array($item)
+                                || !is_string($item['emoji'] ?? null)
+                                || !is_string($item['id'] ?? null)
+                                || !preg_match('/^[0-9]{5,30}$/', $item['id'])
+                                || mb_strlen($item['emoji'], 'UTF-8') > 12) {
+                                throw new RuntimeException('قالب ایموجی پرمیوم معتبر نیست.');
+                            }
+                        }
+                        $next = $incoming;
+                    } elseif ($name === 'button_styles') {
+                        foreach ($incoming as $buttonKey => $style) {
+                            if (!is_string($buttonKey) || strlen($buttonKey) > 191
+                                || !in_array($style, ['default', 'primary', 'success', 'danger'], true)) {
+                                throw new RuntimeException('رنگ یکی از دکمه‌ها معتبر نیست.');
+                            }
+                        }
+                        $next = array_replace($current, $incoming);
+                    } else {
+                        $merge = static function (array $base, array $patch) use (&$merge): array {
+                            foreach ($patch as $key => $value) {
+                                if (!is_string($key) || $key === '' || strlen($key) > 100) {
+                                    throw new RuntimeException('مسیر یکی از متن‌ها معتبر نیست.');
+                                }
+                                if (is_array($value) && isset($base[$key]) && is_array($base[$key])) {
+                                    $base[$key] = $merge($base[$key], $value);
+                                } elseif (is_string($value) && mb_strlen($value, 'UTF-8') <= 3500) {
+                                    $base[$key] = $value;
+                                } else {
+                                    throw new RuntimeException('مقدار یکی از متن‌ها معتبر نیست.');
+                                }
+                            }
+                            return $base;
+                        };
+                        $next = $merge($current, $incoming);
+                    }
+                    $encoded = json_encode($next, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+                    $write = $childPdo->prepare("INSERT INTO config (scope, name, value) VALUES ('setting', ?, ?) ON DUPLICATE KEY UPDATE value = VALUES(value)");
+                    $write->execute([$name, $encoded]);
+                    $saved[] = $name;
+                }
+                $childPdo->commit();
+            } catch (Throwable $error) {
+                if ($childPdo->inTransaction()) $childPdo->rollBack();
+                throw $error;
+            }
+            $result = ['bot_id' => $validatedBotId, 'settings_saved' => $saved, 'status' => (string) $instance['status']];
         } else {
             $botId = (string) $decoded['bot_id'];
             $operation = (string) $decoded['operation'];
