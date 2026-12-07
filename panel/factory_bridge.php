@@ -160,6 +160,47 @@ try {
                 'runtime' => 'central_suite',
                 'managed_existing_installation' => true,
             ];
+        } elseif ($action === 'text_catalog') {
+            $botId = (string) $decoded['bot_id'];
+            $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find->execute([(int) $botId, $customerId]);
+            $instance = $find->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
+            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            if ($runtimeType !== 'standalone' || $validatedBotId !== $botId) {
+                throw new RuntimeException('جستجوی متن فقط برای ربات اختصاصی مجاز است.');
+            }
+            $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+            $language = require dirname(__DIR__) . '/lang/fa.php';
+            $textRead = $childPdo->prepare("SELECT value FROM config WHERE scope = 'setting' AND name = 'text_edit' LIMIT 1");
+            $textRead->execute();
+            $allOverrides = json_decode((string) $textRead->fetchColumn(), true);
+            $overrides = is_array($allOverrides['fa'] ?? null) ? $allOverrides['fa'] : [];
+            $query = trim((string) $decoded['query']);
+            $items = [];
+            $flatten = static function (array $node, string $prefix = '') use (&$flatten, &$items, $query, $overrides): void {
+                foreach ($node as $key => $value) {
+                    $path = $prefix === '' ? (string) $key : $prefix . '.' . (string) $key;
+                    if ($path === 'bottext.items' || str_starts_with($path, 'bottext.items.')) continue;
+                    if (is_array($value)) {
+                        $flatten($value, $path);
+                        continue;
+                    }
+                    if (!is_string($value) || (mb_stripos($path . "\n" . $value, $query) === false)) continue;
+                    $current = $overrides;
+                    foreach (explode('.', $path) as $segment) {
+                        if (!is_array($current) || !array_key_exists($segment, $current)) {
+                            $current = null;
+                            break;
+                        }
+                        $current = $current[$segment];
+                    }
+                    $items[] = ['key' => $path, 'text' => mb_substr(is_string($current) ? $current : $value, 0, 350)];
+                    if (count($items) >= 15) return;
+                }
+            };
+            $flatten($language);
+            $result = ['bot_id' => $validatedBotId, 'items' => $items, 'limited' => count($items) >= 15];
         } elseif ($action === 'settings_get') {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
