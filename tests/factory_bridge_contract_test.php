@@ -20,6 +20,7 @@ expectValid($base + ['action' => 'backup_restore', 'backup_id' => 'backup_123456
 expectValid($base + ['action' => 'backup_delete', 'backup_id' => 'backup_12345678'], 'backup_delete');
 expectValid(['action' => 'provision', 'customer_telegram_id' => '123456789', 'bot_token' => '123456:abcdefghijklmnopqrstuvwxyz_ABC-123'], 'provision');
 expectValid(['action' => 'lifecycle', 'customer_telegram_id' => '123456789', 'bot_id' => '987654321', 'operation' => 'pause'], 'lifecycle');
+expectValid($base + ['action' => 'settings_get'], 'settings_get');
 expectValid($base + ['action' => 'settings_update', 'settings' => ['text_edit' => ['fa' => ['users' => ['text_start' => 'سلام']]]]], 'settings_update text');
 expectValid($base + ['action' => 'settings_update', 'settings' => ['button_styles' => ['callback:buy' => 'success']]], 'settings_update button style');
 expectValid($base + ['action' => 'settings_update', 'settings' => ['premium_emoji_map' => [['emoji' => '🛒', 'id' => '123456789012345']]]], 'settings_update premium emoji');
