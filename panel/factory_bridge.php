@@ -224,6 +224,55 @@ try {
             $result = ['bot_id' => $validatedBotId, 'settings' => $settings];
         } elseif ($action === 'provision') {
             $result = yazid_factory_standalone_create($pdo, (string) $decoded['bot_token'], $customerId);
+        } elseif (in_array($action, ['token_rotate', 'admin_change', 'transfer'], true)) {
+            $botId = (string) $decoded['bot_id'];
+            $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find->execute([(int) $botId, $customerId]);
+            $instance = $find->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
+            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            if ($runtimeType !== 'standalone' || !in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
+                throw new RuntimeException('این عملیات فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
+            }
+
+            if ($action === 'token_rotate') {
+                $newToken = (string) $decoded['bot_token'];
+                $identity = ybf_telegram('getMe', [], $newToken);
+                if (empty($identity['ok']) || (string) ($identity['result']['id'] ?? '') !== $validatedBotId) {
+                    throw new RuntimeException('توکن جدید متعلق به همین ربات نیست یا توسط تلگرام تأیید نشد.');
+                }
+                $newUsername = preg_replace('/[^A-Za-z0-9_]/', '', (string) ($identity['result']['username'] ?? ''));
+                if ($newUsername === '') throw new RuntimeException('نام کاربری ربات از تلگرام دریافت نشد.');
+                $hookUrl = 'https://' . $domainhosts . '/' . $folder . '/index.php?secret=' . (string) $instance['webhook_secret'];
+                if ((string) $instance['status'] === 'active') {
+                    $hook = ybf_telegram('setWebhook', ['url' => $hookUrl], $newToken);
+                    if (empty($hook['ok'])) throw new RuntimeException('ثبت وب‌هوک با توکن جدید ناموفق بود.');
+                } else {
+                    $hook = ybf_telegram('deleteWebhook', ['drop_pending_updates' => false], $newToken);
+                    if (empty($hook['ok']) && stripos((string) ($hook['description'] ?? ''), 'webhook is not set') === false) {
+                        throw new RuntimeException('تأیید وضعیت توقف با توکن جدید ناموفق بود.');
+                    }
+                }
+                $pdo->prepare('UPDATE yazid_bot_instances SET token_cipher = ?, bot_username = ? WHERE bot_id = ? AND admin_id = ?')
+                    ->execute([ybf_encrypt($newToken), $newUsername, (int) $validatedBotId, $customerId]);
+                $result = ['bot_id' => $validatedBotId, 'username' => $newUsername, 'status' => (string) $instance['status'], 'token_rotated' => true];
+            } elseif ($action === 'admin_change') {
+                $newAdmin = (string) $decoded['new_admin_telegram_id'];
+                $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+                $exists = $childPdo->prepare('SELECT COUNT(*) FROM admin WHERE id_admin = ?');
+                $exists->execute([(int) $newAdmin]);
+                if ((int) $exists->fetchColumn() > 0) throw new RuntimeException('این شناسه از قبل در فهرست مدیران ربات وجود دارد.');
+                $change = $childPdo->prepare('UPDATE admin SET id_admin = ? WHERE id_admin = ?');
+                $change->execute([(int) $newAdmin, (int) $customerId]);
+                if ($change->rowCount() !== 1) throw new RuntimeException('مدیر فعلی در دیتابیس اختصاصی ربات پیدا نشد؛ تغییری اعمال نشد.');
+                $result = ['bot_id' => $validatedBotId, 'new_admin_telegram_id' => $newAdmin, 'admin_changed' => true];
+            } else {
+                $newOwner = (string) $decoded['new_owner_telegram_id'];
+                $change = $pdo->prepare('UPDATE yazid_bot_instances SET admin_id = ? WHERE bot_id = ? AND admin_id = ?');
+                $change->execute([$newOwner, (int) $validatedBotId, $customerId]);
+                if ($change->rowCount() !== 1) throw new RuntimeException('انتقال مالکیت در Suite ثبت نشد.');
+                $result = ['bot_id' => $validatedBotId, 'new_owner_telegram_id' => $newOwner, 'transferred' => true];
+            }
         } elseif (str_starts_with($action, 'backup_')) {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
