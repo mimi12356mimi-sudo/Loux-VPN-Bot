@@ -20,6 +20,9 @@ expectValid($base + ['action' => 'backup_restore', 'backup_id' => 'backup_123456
 expectValid($base + ['action' => 'backup_delete', 'backup_id' => 'backup_12345678'], 'backup_delete');
 expectValid(['action' => 'provision', 'customer_telegram_id' => '123456789', 'bot_token' => '123456:abcdefghijklmnopqrstuvwxyz_ABC-123'], 'provision');
 expectValid(['action' => 'lifecycle', 'customer_telegram_id' => '123456789', 'bot_id' => '987654321', 'operation' => 'pause'], 'lifecycle');
+expectValid($base + ['action' => 'token_rotate', 'bot_token' => '987654321:abcdefghijklmnopqrstuvwxyz_ABC-123'], 'token_rotate');
+expectValid($base + ['action' => 'admin_change', 'new_admin_telegram_id' => '1234567890'], 'admin_change');
+expectValid($base + ['action' => 'transfer', 'new_owner_telegram_id' => '1234567890'], 'transfer');
 expectValid($base + ['action' => 'settings_get'], 'settings_get');
 expectValid($base + ['action' => 'text_catalog', 'query' => 'خرید'], 'text_catalog');
 expectValid($base + ['action' => 'settings_update', 'settings' => ['text_edit' => ['fa' => ['users' => ['text_start' => 'سلام']]]]], 'settings_update text');
@@ -27,6 +30,8 @@ expectValid($base + ['action' => 'settings_update', 'settings' => ['button_style
 expectValid($base + ['action' => 'settings_update', 'settings' => ['premium_emoji_map' => [['emoji' => '🛒', 'id' => '123456789012345']]]], 'settings_update premium emoji');
 
 
+expectInvalid($base + ['action' => 'token_rotate', 'bot_token' => 'wrong'], 'invalid token rotation');
+expectInvalid($base + ['action' => 'transfer', 'new_owner_telegram_id' => '123456789'], 'transfer to same owner');
 expectInvalid($base + ['action' => 'backup_create', 'backup_id' => 'unexpected_id'], 'unexpected backup_create field');
 expectInvalid($base + ['action' => 'backup_restore'], 'restore without backup id');
 expectInvalid($base + ['action' => 'backup_delete', 'backup_id' => '../escape'], 'unsafe backup id');

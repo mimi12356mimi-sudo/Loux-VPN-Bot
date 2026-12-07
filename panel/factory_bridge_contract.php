@@ -48,6 +48,34 @@ function yazid_bridge_validate_payload(array $payload): ?string
         return null;
     }
 
+    if ($action === 'token_rotate') {
+        $expected = ['action', 'bot_id', 'bot_token', 'customer_telegram_id'];
+        sort($expected);
+        if ($keys !== $expected
+            || !is_string($payload['bot_id'] ?? null)
+            || !preg_match('/^[1-9]\\d{4,14}$/', $payload['bot_id'])
+            || !is_string($payload['bot_token'] ?? null)
+            || !preg_match('/^[0-9]{5,15}:[A-Za-z0-9_-]{20,}$/', $payload['bot_token'])) {
+            return 'Token rotation request fields are invalid.';
+        }
+        return null;
+    }
+
+    foreach (['admin_change' => 'new_admin_telegram_id', 'transfer' => 'new_owner_telegram_id'] as $ownerAction => $idField) {
+        if ($action !== $ownerAction) continue;
+        $expected = ['action', 'bot_id', 'customer_telegram_id', $idField];
+        sort($expected);
+        if ($keys !== $expected
+            || !is_string($payload['bot_id'] ?? null)
+            || !preg_match('/^[1-9]\\d{4,14}$/', $payload['bot_id'])
+            || !is_string($payload[$idField] ?? null)
+            || !preg_match('/^[1-9]\\d{4,19}$/', $payload[$idField])
+            || $payload[$idField] === $customerId) {
+            return 'Ownership or admin change request fields are invalid.';
+        }
+        return null;
+    }
+
     if ($action === 'text_catalog') {
         $expected = ['action', 'bot_id', 'customer_telegram_id', 'query'];
         sort($expected);
