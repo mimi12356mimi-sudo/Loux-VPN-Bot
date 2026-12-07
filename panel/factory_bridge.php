@@ -179,7 +179,9 @@ try {
             $query = trim((string) $decoded['query']);
             $items = [];
             $flatten = static function (array $node, string $prefix = '') use (&$flatten, &$items, $query, $overrides): void {
+                if (count($items) >= 15) return;
                 foreach ($node as $key => $value) {
+                    if (count($items) >= 15) return;
                     $path = $prefix === '' ? (string) $key : $prefix . '.' . (string) $key;
                     if ($path === 'bottext.items' || str_starts_with($path, 'bottext.items.')) continue;
                     if (is_array($value)) {
