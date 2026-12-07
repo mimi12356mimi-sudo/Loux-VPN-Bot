@@ -213,6 +213,7 @@ function yazid_factory_backup_list(PDO $pdo, string $botId, string $adminId): ar
 
 function yazid_factory_backup_download(PDO $pdo, string $botId, string $adminId, string $backupId): array
 {
+    yazid_factory_backup_table($pdo);
     if (!preg_match('/^[a-f0-9]{32}$/', $backupId)) throw new InvalidArgumentException('شناسه بکاپ معتبر نیست.');
     $stmt = $pdo->prepare('SELECT file_name, sha256, file_blob FROM yazid_factory_backups WHERE id = ? AND bot_id = ? AND admin_id = ? LIMIT 1');
     $stmt->execute([$backupId, (int) $botId, $adminId]);
