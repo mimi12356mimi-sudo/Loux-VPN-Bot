@@ -1,0 +1,27 @@
+name: YAZID Suite Factory Bridge CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: curl, openssl, pdo_mysql
+      - name: PHP syntax
+        run: |
+          php -l panel/factory_bridge.php
+          php -l panel/factory_bridge_contract.php
+          php -l panel/factory_backup_lib.php
+          php -l panel/factory_bot_admin_lib.php
+      - name: Backup encryption and bridge contract tests
+        run: php tests/factory_backup_crypto_test.php
