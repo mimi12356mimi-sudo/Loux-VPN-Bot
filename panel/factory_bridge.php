@@ -568,7 +568,9 @@ try {
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
             [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
             if ($runtimeType !== 'standalone') throw new RuntimeException('این عملیات فقط برای ربات اختصاصی مجاز است.');
-            if (!in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
+            $instanceStatus = (string) ($instance['status'] ?? '');
+            if (!in_array($instanceStatus, ['active', 'paused'], true)
+                && !($operation === 'delete' && $instanceStatus === 'deleting')) {
                 throw new RuntimeException('وضعیت فعلی ربات اجازه این عملیات را نمی‌دهد.');
             }
             $botToken = yazid_factory_admin_decrypt_token((string) $instance['token_cipher'], (string) $APIKEY);
