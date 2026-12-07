@@ -92,6 +92,17 @@ function yazid_bridge_validate_payload(array $payload): ?string
         return null;
     }
 
+    if ($action === 'web_credentials_reset') {
+        $expected = ['action', 'bot_id', 'customer_telegram_id'];
+        sort($expected);
+        if ($keys !== $expected
+            || !is_string($payload['bot_id'] ?? null)
+            || !preg_match('/^[1-9]\\d{4,14}$/', $payload['bot_id'])) {
+            return 'Web credential reset fields are invalid.';
+        }
+        return null;
+    }
+
     if ($action === 'settings_get') {
         $expected = ['action', 'bot_id', 'customer_telegram_id'];
         sort($expected);
