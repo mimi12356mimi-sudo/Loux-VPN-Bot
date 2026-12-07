@@ -125,6 +125,12 @@ $keyboardadmin = json_encode([
     'one_time_keyboard' => true
 ]);
 
+$adminKeyboardDecoded = json_decode($keyboardadmin, true);
+if (is_array($adminKeyboardDecoded) && in_array($from_id, $admin_idsmain, true)) {
+    $adminKeyboardDecoded['keyboard'][] = [['text' => 'تغییر رمز پنل تحت وب']];
+    $keyboardadmin = json_encode($adminKeyboardDecoded, JSON_UNESCAPED_UNICODE);
+}
+
 $keyboardprice = json_encode([
     'keyboard' => [
         [
