@@ -48,6 +48,20 @@ function yazid_bridge_validate_payload(array $payload): ?string
         return null;
     }
 
+    if ($action === 'text_catalog') {
+        $expected = ['action', 'bot_id', 'customer_telegram_id', 'query'];
+        sort($expected);
+        if ($keys !== $expected
+            || !is_string($payload['bot_id'] ?? null)
+            || !preg_match('/^[1-9]\\d{4,14}$/', $payload['bot_id'])
+            || !is_string($payload['query'] ?? null)
+            || mb_strlen(trim($payload['query']), 'UTF-8') < 1
+            || mb_strlen($payload['query'], 'UTF-8') > 128) {
+            return 'Text catalog request fields are invalid.';
+        }
+        return null;
+    }
+
     if ($action === 'settings_get') {
         $expected = ['action', 'bot_id', 'customer_telegram_id'];
         sort($expected);
