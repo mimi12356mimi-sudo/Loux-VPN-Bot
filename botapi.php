@@ -24,7 +24,7 @@ function walkKeyboardButtons($replyMarkup, callable $handler)
         return $replyMarkup;
     }
     $changed = false;
-    // Telegram button styles and custom-emoji icons are applied only to supported inline buttons.
+    // Bot API 9.4 supports button styles and custom-emoji icons on both reply and inline keyboards.
     foreach (['keyboard', 'inline_keyboard'] as $markupKey) {
         $keyboardType = $markupKey === 'inline_keyboard' ? 'inline' : 'reply';
         if (!isset($markup[$markupKey]) || !is_array($markup[$markupKey])) {
@@ -91,59 +91,62 @@ function yazidPremiumEmojiTag(string $emoji): string
 
 function yazid_apply_global_premium_emoji_map(array $datas): array
 {
-    if (strtolower((string) ($datas['parse_mode'] ?? '')) !== 'html') {
-        return $datas;
-    }
+    $isHtml = strtolower((string) ($datas['parse_mode'] ?? '')) === 'html';
     $raw = function_exists('config_get') ? config_get('setting', 'premium_emoji_map', '[]') : '[]';
     $rules = is_array($raw) ? $raw : json_decode((string) $raw, true);
     if (!is_array($rules) || !$rules) return $datas;
 
-    foreach (['text', 'caption'] as $field) {
-        if (!isset($datas[$field]) || !is_string($datas[$field]) || $datas[$field] === '') continue;
-        // Preserve explicitly authored custom-emoji tags, but still apply the
-        // global map to ordinary emoji elsewhere in the same message.
-        $parts = preg_split('/(<tg-emoji\\b[^>]*>.*?<\\/tg-emoji>)/isu', $datas[$field], -1, PREG_SPLIT_DELIM_CAPTURE);
-        if (!is_array($parts)) continue;
-        foreach ($parts as $partIndex => $part) {
-            if (preg_match('/^<tg-emoji\\b/i', $part)) continue;
-            foreach ($rules as $rule) {
-                if (!is_array($rule)) continue;
-                $emoji = (string) ($rule['emoji'] ?? '');
-                $id = (string) ($rule['id'] ?? '');
-                if ($emoji === '' || !preg_match('/^[0-9]{5,30}$/', $id)) continue;
-                $pattern = '/' . preg_quote($emoji, '/') . '/u';
-                $replacement = '<tg-emoji emoji-id="' . $id . '">' . htmlspecialchars($emoji, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</tg-emoji>';
-                $updated = preg_replace_callback($pattern, static fn() => $replacement, $part);
-                if (is_string($updated)) $part = $updated;
+    // Message bodies/captions need HTML mode for <tg-emoji>. Keyboard icons
+    // are Bot API icon_custom_emoji_id fields and must be mapped independently
+    // of parse_mode, for both ReplyKeyboard and InlineKeyboard.
+    if ($isHtml) {
+        foreach (['text', 'caption'] as $field) {
+            if (!isset($datas[$field]) || !is_string($datas[$field]) || $datas[$field] === '') continue;
+            $parts = preg_split('/(<tg-emoji\\b[^>]*>.*?<\\/tg-emoji>)/isu', $datas[$field], -1, PREG_SPLIT_DELIM_CAPTURE);
+            if (!is_array($parts)) continue;
+            foreach ($parts as $partIndex => $part) {
+                if (preg_match('/^<tg-emoji\\b/i', $part)) continue;
+                foreach ($rules as $rule) {
+                    if (!is_array($rule)) continue;
+                    $emoji = (string) ($rule['emoji'] ?? '');
+                    $id = (string) ($rule['id'] ?? '');
+                    if ($emoji === '' || !preg_match('/^[0-9]{5,30}$/', $id)) continue;
+                    $pattern = '/' . preg_quote($emoji, '/') . '/u';
+                    $replacement = '<tg-emoji emoji-id="' . $id . '">' . htmlspecialchars($emoji, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</tg-emoji>';
+                    $updated = preg_replace_callback($pattern, static fn() => $replacement, $part);
+                    if (is_string($updated)) $part = $updated;
+                }
+                $parts[$partIndex] = $part;
             }
-            $parts[$partIndex] = $part;
+            $datas[$field] = implode('', $parts);
         }
-        $datas[$field] = implode('', $parts);
     }
 
-    // Apply the same owner-managed emoji map to keyboard labels. Telegram
-    // buttons use icon_custom_emoji_id rather than HTML entities.
     if (!empty($datas['reply_markup']) && is_string($datas['reply_markup'])) {
         $markup = json_decode($datas['reply_markup'], true);
         if (is_array($markup)) {
-            $rules = is_array($rules) ? $rules : [];
             foreach (['keyboard', 'inline_keyboard'] as $keyboardKey) {
                 foreach (($markup[$keyboardKey] ?? []) as $rowIndex => $row) {
                     foreach (is_array($row) ? $row : [] as $buttonIndex => $button) {
                         if (!is_array($button) || !isset($button['text']) || !is_string($button['text'])) continue;
-                        if (stripos($button['text'], '<tg-emoji') !== false) continue;
+                        if (stripos($button['text'], '<tg-emoji') !== false || !empty($button['icon_custom_emoji_id'])) continue;
+                        $selectedId = '';
                         foreach ($rules as $rule) {
                             if (!is_array($rule)) continue;
                             $emoji = (string) ($rule['emoji'] ?? '');
                             $id = (string) ($rule['id'] ?? '');
                             if ($emoji === '' || !preg_match('/^[0-9]{5,30}$/', $id)) continue;
                             if (mb_strpos($button['text'], $emoji) === false) continue;
-                            $button['text'] = preg_replace('/' . preg_quote($emoji, '/') . '/u', '', $button['text'], 1) ?? $button['text'];
-                            $button['text'] = trim($button['text']);
-                            $button['icon_custom_emoji_id'] = $id;
-                            break;
+                            if ($selectedId === '') $selectedId = $id;
                         }
-                        $markup[$keyboardKey][$rowIndex][$buttonIndex] = $button;
+                        if ($selectedId !== '') {
+                            // One icon per button: remove every ordinary emoji glyph
+                            // from its label so no fallback appears beside the Premium icon.
+                            $button['text'] = preg_replace('/[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{FE0E}\\x{200D}\\x{1F1E6}-\\x{1F1FF}\\x{20E3}]/u', '', $button['text']) ?? $button['text'];
+                            $button['text'] = preg_replace('/\\s{2,}/u', ' ', trim($button['text'])) ?? trim($button['text']);
+                            $button['icon_custom_emoji_id'] = $selectedId;
+                            $markup[$keyboardKey][$rowIndex][$buttonIndex] = $button;
+                        }
                     }
                 }
             }
@@ -153,7 +156,6 @@ function yazid_apply_global_premium_emoji_map(array $datas): array
     }
     return $datas;
 }
-
 function applyCustomEmojiToMarkup($replyMarkup)
 {
     $icons = yazid_button_icon_map();
