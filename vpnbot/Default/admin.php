@@ -579,7 +579,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 } elseif (preg_match('/^blockuser_(\d+)$/', (string) $datain, $blockMatch)) {
     $targetUserId = $blockMatch[1];
     if (in_array($targetUserId, array_map('strval', $admin_ids), true)
-        || in_array((int) $targetUserId, array_map('intval', $admin_idsmain), true)
+        || in_array((int) $targetUserId, array_map('intval', (is_array($admin_idsmain ?? null) ? $admin_idsmain : [])), true)
         || (int) $targetUserId === (int) ($dataBase['id_user'] ?? 0)) {
         sendmessage($from_id, "❌ مسدود کردن مدیر یا مالک مجاز نیست.", null, 'HTML');
         return;
