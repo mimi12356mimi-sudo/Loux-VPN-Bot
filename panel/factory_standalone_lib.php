@@ -57,16 +57,38 @@ function yazid_factory_standalone_existing_result(
         throw new RuntimeException('نمونه ثبت‌شده کامل یا امن نیست؛ بازیابی خودکار انجام نشد.');
     }
 
+    $childPdo = yazid_factory_open_child_pdo($target . '/config.php');
+    $credentials = yazid_factory_issue_web_credentials($childPdo, $customerTelegramId);
     return [
         'instance_id' => (int) $row['id'],
         'bot_id' => $botId,
         'username' => $username,
         'customer_telegram_id' => $customerTelegramId,
         'url' => 'https://t.me/' . $username,
+        'web_panel_url' => 'https://' . (string) $GLOBALS['domainhosts'] . '/' . $folder . '/panel/login.php',
         'status' => $status,
         'runtime' => 'standalone',
         'reconciled' => true,
-    ];
+    ] + $credentials;
+}
+
+/**
+ * Issue a fresh one-time web-panel password for the standalone bot admin.
+ * Only the password hash is persisted in the child database.
+ */
+function yazid_factory_issue_web_credentials(PDO $childPdo, string $adminId): array
+{
+    if (!preg_match('/^[1-9]\\d{4,19}$/', $adminId)) {
+        throw new InvalidArgumentException('شناسه مدیر ربات معتبر نیست.');
+    }
+    $password = bin2hex(random_bytes(16));
+    $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
+    $update = $childPdo->prepare("UPDATE admin SET username = 'admin', password = ?, rule = 'administrator' WHERE id_admin = ?");
+    $update->execute([$hash, (int) $adminId]);
+    if ($update->rowCount() !== 1) {
+        throw new RuntimeException('حساب مدیر پنل تحت وب در دیتابیس ربات پیدا نشد؛ ورود ساخته نشد.');
+    }
+    return ['web_username' => 'admin', 'web_password' => $password];
 }
 
 /**
@@ -193,6 +215,7 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
         }
 
         $childPdo = yazid_factory_open_child_pdo($target . '/config.php');
+        $webCredentials = yazid_factory_issue_web_credentials($childPdo, $customerTelegramId);
         yazid_factory_copy_customizations($parentPdo, $childPdo);
         $secretStmt = $childPdo->prepare("SELECT value FROM config WHERE scope = 'setting' AND name = 'webhook_secret' LIMIT 1");
         $secretStmt->execute();
@@ -215,9 +238,10 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
             'username' => $username,
             'customer_telegram_id' => $customerTelegramId,
             'url' => 'https://t.me/' . $username,
+            'web_panel_url' => 'https://' . (string) $domainhosts . '/' . $folder . '/panel/login.php',
             'status' => 'paused',
             'runtime' => 'standalone',
-        ];
+        ] + $webCredentials;
     } catch (Throwable $error) {
         try {
             $parentPdo->prepare("UPDATE yazid_bot_instances SET status = 'provisioning' WHERE bot_id = ?")
