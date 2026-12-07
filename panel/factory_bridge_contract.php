@@ -71,6 +71,15 @@ function yazid_bridge_validate_payload(array $payload): ?string
             if ($name !== 'premium_emoji_map' && array_is_list($value)) {
                 return 'Text and button settings must be objects.';
             }
+            if ($name === 'button_styles') {
+                foreach ($value as $buttonKey => $style) {
+                    if (!is_string($buttonKey) || $buttonKey === '' || strlen($buttonKey) > 191
+                        || !is_string($style)
+                        || !in_array($style, ['default', 'primary', 'success', 'danger'], true)) {
+                        return 'Button style settings are invalid.';
+                    }
+                }
+            }
         }
         return null;
     }
