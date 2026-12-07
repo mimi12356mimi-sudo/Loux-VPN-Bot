@@ -451,6 +451,8 @@ try {
                 $result = yazid_factory_backup_create($pdo, $instance, (string) $APIKEY);
             } elseif ($action === 'backup_list') {
                 $result = ['items' => yazid_factory_backup_list($pdo, $botId, $customerId)];
+            } elseif ($action === 'backup_download') {
+                $result = yazid_factory_backup_download($pdo, $botId, $customerId, (string) $decoded['backup_id']);
             } elseif ($action === 'backup_restore') {
                 $result = yazid_factory_backup_restore($pdo, $instance, (string) $decoded['backup_id'], (string) $APIKEY);
             } else {
@@ -602,7 +604,7 @@ try {
         yazid_bridge_reply(201, $response);
     } catch (Throwable $error) {
         error_log('YAZID Factory bridge action failed: ' . $error->getMessage());
-        $safe = ['ok' => false, 'error' => 'operation_failed', 'message' => 'عملیات انجام نشد؛ گزارش خطا در سرور ثبت شد.'];
+        $safe = ['ok' => false, 'error' => 'operation_failed', 'message' => mb_substr($error->getMessage(), 0, 400, 'UTF-8')];
         $save = $pdo->prepare("UPDATE yazid_factory_bridge_requests SET status = 'failed', response_json = ? WHERE idempotency_key = ?");
         $save->execute([json_encode($safe, JSON_UNESCAPED_UNICODE), $idempotencyKey]);
         if ($backupLockHeld) $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$backupLockName]);
