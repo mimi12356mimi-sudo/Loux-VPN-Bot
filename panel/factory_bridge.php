@@ -557,6 +557,12 @@ try {
                 if ($childPdo->inTransaction()) $childPdo->rollBack();
                 throw $error;
             }
+            if (in_array('premium_emoji_map', $saved, true)) {
+                // A previous permission failure is cached per child bot. A new
+                // owner-supplied emoji map must be retried immediately.
+                $emojiCache = dirname(__DIR__) . '/' . $folder . '/storage/cache/custom_emoji_v3.json';
+                if (is_file($emojiCache)) @unlink($emojiCache);
+            }
             $result = ['bot_id' => $validatedBotId, 'settings_saved' => $saved, 'status' => (string) $instance['status']];
         } else {
             $botId = (string) $decoded['bot_id'];
