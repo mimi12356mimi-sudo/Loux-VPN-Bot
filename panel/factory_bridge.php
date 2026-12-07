@@ -62,7 +62,7 @@ if ($payloadError !== null) {
 $action = (string) $decoded['action'];
 if (str_starts_with($action, 'backup_')) {
     @set_time_limit(0);
-    @ini_set('memory_limit', '256M');
+    @ini_set('memory_limit', '512M');
 }
 $customerId = (string) $decoded['customer_telegram_id'];
 
@@ -82,10 +82,14 @@ try {
         idempotency_key VARCHAR(128) NOT NULL UNIQUE,
         request_hash CHAR(64) NOT NULL,
         status VARCHAR(16) NOT NULL DEFAULT 'pending',
-        response_json MEDIUMTEXT NULL,
+        response_json LONGTEXT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $responseColumn = $pdo->query("SHOW COLUMNS FROM yazid_factory_bridge_requests LIKE 'response_json'")->fetch(PDO::FETCH_ASSOC);
+    if (is_array($responseColumn) && stripos((string) ($responseColumn['Type'] ?? ''), 'longtext') !== 0) {
+        $pdo->exec('ALTER TABLE yazid_factory_bridge_requests MODIFY response_json LONGTEXT NULL');
+    }
 
     $lockName = 'yazid_bridge_' . substr(hash('sha256', $idempotencyKey), 0, 40);
     $lock = $pdo->prepare('SELECT GET_LOCK(?, 10)');
@@ -451,6 +455,8 @@ try {
                 $result = yazid_factory_backup_create($pdo, $instance, (string) $APIKEY);
             } elseif ($action === 'backup_list') {
                 $result = ['items' => yazid_factory_backup_list($pdo, $botId, $customerId)];
+            } elseif ($action === 'backup_download') {
+                $result = yazid_factory_backup_download($pdo, $botId, $customerId, (string) $decoded['backup_id']);
             } elseif ($action === 'backup_restore') {
                 $result = yazid_factory_backup_restore($pdo, $instance, (string) $decoded['backup_id'], (string) $APIKEY);
             } else {
@@ -562,7 +568,9 @@ try {
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
             [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
             if ($runtimeType !== 'standalone') throw new RuntimeException('این عملیات فقط برای ربات اختصاصی مجاز است.');
-            if (!in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
+            $instanceStatus = (string) ($instance['status'] ?? '');
+            if (!in_array($instanceStatus, ['active', 'paused'], true)
+                && !($operation === 'delete' && $instanceStatus === 'deleting')) {
                 throw new RuntimeException('وضعیت فعلی ربات اجازه این عملیات را نمی‌دهد.');
             }
             $botToken = yazid_factory_admin_decrypt_token((string) $instance['token_cipher'], (string) $APIKEY);
@@ -602,7 +610,7 @@ try {
         yazid_bridge_reply(201, $response);
     } catch (Throwable $error) {
         error_log('YAZID Factory bridge action failed: ' . $error->getMessage());
-        $safe = ['ok' => false, 'error' => 'operation_failed', 'message' => 'عملیات انجام نشد؛ گزارش خطا در سرور ثبت شد.'];
+        $safe = ['ok' => false, 'error' => 'operation_failed', 'message' => mb_substr($error->getMessage(), 0, 400, 'UTF-8')];
         $save = $pdo->prepare("UPDATE yazid_factory_bridge_requests SET status = 'failed', response_json = ? WHERE idempotency_key = ?");
         $save->execute([json_encode($safe, JSON_UNESCAPED_UNICODE), $idempotencyKey]);
         if ($backupLockHeld) $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$backupLockName]);

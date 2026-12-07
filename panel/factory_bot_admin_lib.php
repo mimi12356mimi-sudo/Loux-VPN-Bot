@@ -75,7 +75,7 @@ function yazid_factory_admin_delete(PDO $pdo, array $row, string $apiKey): void
 
     $pdo->prepare("UPDATE yazid_bot_instances SET status = 'deleting' WHERE id = ? AND admin_id = ?")
         ->execute([(int) $row['id'], (string) $row['admin_id']]);
-    $hookDelete = telegram('deleteWebhook', ['drop_pending_updates' => true], $token);
+    $hookDelete = ybf_telegram('deleteWebhook', ['drop_pending_updates' => true], $token);
     if (empty($hookDelete['ok']) && stripos((string) ($hookDelete['description'] ?? ''), 'webhook is not set') === false) {
         throw new RuntimeException('وب‌هوک ربات حذف نشد: ' . (string) ($hookDelete['description'] ?? 'خطای تلگرام'));
     }
