@@ -268,9 +268,23 @@ try {
                 $result = ['bot_id' => $validatedBotId, 'new_admin_telegram_id' => $newAdmin, 'admin_changed' => true];
             } else {
                 $newOwner = (string) $decoded['new_owner_telegram_id'];
-                $change = $pdo->prepare('UPDATE yazid_bot_instances SET admin_id = ? WHERE bot_id = ? AND admin_id = ?');
-                $change->execute([$newOwner, (int) $validatedBotId, $customerId]);
-                if ($change->rowCount() !== 1) throw new RuntimeException('انتقال مالکیت در Suite ثبت نشد.');
+                $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+                $childPdo->beginTransaction();
+                try {
+                    $exists = $childPdo->prepare('SELECT COUNT(*) FROM admin WHERE id_admin = ?');
+                    $exists->execute([(int) $newOwner]);
+                    if ((int) $exists->fetchColumn() > 0) throw new RuntimeException('مالک جدید از قبل در فهرست مدیران ربات وجود دارد.');
+                    $adminChange = $childPdo->prepare('UPDATE admin SET id_admin = ? WHERE id_admin = ?');
+                    $adminChange->execute([(int) $newOwner, (int) $customerId]);
+                    if ($adminChange->rowCount() !== 1) throw new RuntimeException('مدیر فعلی در دیتابیس اختصاصی ربات پیدا نشد.');
+                    $change = $pdo->prepare('UPDATE yazid_bot_instances SET admin_id = ? WHERE bot_id = ? AND admin_id = ?');
+                    $change->execute([$newOwner, (int) $validatedBotId, $customerId]);
+                    if ($change->rowCount() !== 1) throw new RuntimeException('انتقال مالکیت در Suite ثبت نشد.');
+                    $childPdo->commit();
+                } catch (Throwable $transferError) {
+                    if ($childPdo->inTransaction()) $childPdo->rollBack();
+                    throw $transferError;
+                }
                 $result = ['bot_id' => $validatedBotId, 'new_owner_telegram_id' => $newOwner, 'transferred' => true];
             }
         } elseif (str_starts_with($action, 'backup_')) {
