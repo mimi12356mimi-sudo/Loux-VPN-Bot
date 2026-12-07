@@ -336,7 +336,8 @@ try {
                 throw new RuntimeException('رباتی با این توکن برای حساب شما در Suite پیدا نشد؛ مالکیت یا شناسه مدیر را بررسی کنید.');
             }
             [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
-            if ($runtimeType !== 'standalone' || !in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
+            $instanceStatus = (string) ($instance['status'] ?? '');
+            if ($runtimeType !== 'standalone' || !in_array($instanceStatus, ['active', 'paused', 'deleting'], true)) {
                 throw new RuntimeException('این ربات قابل بازیابی نیست یا از نوع اختصاصی پشتیبانی‌شده نیست.');
             }
             $username = preg_replace('/[^A-Za-z0-9_]/', '', (string) ($identity['result']['username'] ?? ''));
@@ -347,14 +348,16 @@ try {
                 $save = $pdo->prepare('UPDATE yazid_bot_instances SET token_cipher = ?, bot_username = ? WHERE bot_id = ? AND admin_id = ?');
                 $save->execute([$encryptedToken, $username, (int) $validatedBotId, $customerId]);
                 if ($save->rowCount() !== 1) throw new RuntimeException('ذخیره توکن جدید ناموفق بود.');
-                $hookUrl = 'https://' . $domainhosts . '/' . $folder . '/index.php?secret=' . (string) $instance['webhook_secret'];
-                if ((string) $instance['status'] === 'active') {
-                    $hook = ybf_telegram('setWebhook', ['url' => $hookUrl], $token);
-                    if (empty($hook['ok'])) throw new RuntimeException('راه‌اندازی وب‌هوک با توکن جدید ناموفق بود.');
-                } else {
-                    $hook = ybf_telegram('deleteWebhook', ['drop_pending_updates' => false], $token);
-                    if (empty($hook['ok']) && stripos((string) ($hook['description'] ?? ''), 'webhook is not set') === false) {
-                        throw new RuntimeException('تأیید وضعیت توقف با توکن جدید ناموفق بود.');
+                if ($instanceStatus !== 'deleting') {
+                    $hookUrl = 'https://' . $domainhosts . '/' . $folder . '/index.php?secret=' . (string) $instance['webhook_secret'];
+                    if ($instanceStatus === 'active') {
+                        $hook = ybf_telegram('setWebhook', ['url' => $hookUrl], $token);
+                        if (empty($hook['ok'])) throw new RuntimeException('راه‌اندازی وب‌هوک با توکن جدید ناموفق بود.');
+                    } else {
+                        $hook = ybf_telegram('deleteWebhook', ['drop_pending_updates' => false], $token);
+                        if (empty($hook['ok']) && stripos((string) ($hook['description'] ?? ''), 'webhook is not set') === false) {
+                            throw new RuntimeException('تأیید وضعیت توقف با توکن جدید ناموفق بود.');
+                        }
                     }
                 }
                 $pdo->commit();
@@ -362,7 +365,7 @@ try {
                 if ($pdo->inTransaction()) $pdo->rollBack();
                 throw $recoverError;
             }
-            $result = ['bot_id' => $validatedBotId, 'username' => $username, 'status' => (string) $instance['status'], 'recovered' => true];
+            $result = ['bot_id' => $validatedBotId, 'username' => $username, 'status' => $instanceStatus, 'recovered' => true, 'deletion_retry_required' => $instanceStatus === 'deleting'];
         } elseif ($action === 'provision') {
             $result = yazid_factory_standalone_create($pdo, (string) $decoded['bot_token'], $customerId);
         } elseif (in_array($action, ['token_rotate', 'admin_change', 'transfer'], true)) {
