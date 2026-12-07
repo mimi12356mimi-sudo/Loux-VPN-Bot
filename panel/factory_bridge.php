@@ -160,6 +160,25 @@ try {
                 'runtime' => 'central_suite',
                 'managed_existing_installation' => true,
             ];
+        } elseif ($action === 'settings_get') {
+            $botId = (string) $decoded['bot_id'];
+            $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find->execute([(int) $botId, $customerId]);
+            $instance = $find->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
+            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            if ($runtimeType !== 'standalone' || $validatedBotId !== $botId) {
+                throw new RuntimeException('خواندن تنظیمات فقط برای ربات اختصاصی مجاز است.');
+            }
+            $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+            $settings = [];
+            $read = $childPdo->prepare("SELECT name, value FROM config WHERE scope = 'setting' AND name IN ('button_catalog','button_styles','premium_emoji_map','text_edit')");
+            $read->execute();
+            foreach ($read->fetchAll(PDO::FETCH_ASSOC) as $setting) {
+                $decodedValue = json_decode((string) $setting['value'], true);
+                if (is_array($decodedValue)) $settings[(string) $setting['name']] = $decodedValue;
+            }
+            $result = ['bot_id' => $validatedBotId, 'settings' => $settings];
         } elseif ($action === 'provision') {
             $result = yazid_factory_standalone_create($pdo, (string) $decoded['bot_token'], $customerId);
         } elseif (str_starts_with($action, 'backup_')) {
