@@ -244,17 +244,26 @@ try {
                 $newUsername = preg_replace('/[^A-Za-z0-9_]/', '', (string) ($identity['result']['username'] ?? ''));
                 if ($newUsername === '') throw new RuntimeException('نام کاربری ربات از تلگرام دریافت نشد.');
                 $hookUrl = 'https://' . $domainhosts . '/' . $folder . '/index.php?secret=' . (string) $instance['webhook_secret'];
-                if ((string) $instance['status'] === 'active') {
-                    $hook = ybf_telegram('setWebhook', ['url' => $hookUrl], $newToken);
-                    if (empty($hook['ok'])) throw new RuntimeException('ثبت وب‌هوک با توکن جدید ناموفق بود.');
-                } else {
-                    $hook = ybf_telegram('deleteWebhook', ['drop_pending_updates' => false], $newToken);
-                    if (empty($hook['ok']) && stripos((string) ($hook['description'] ?? ''), 'webhook is not set') === false) {
-                        throw new RuntimeException('تأیید وضعیت توقف با توکن جدید ناموفق بود.');
+                $encryptedNewToken = ybf_encrypt($newToken);
+                $pdo->beginTransaction();
+                try {
+                    $saveToken = $pdo->prepare('UPDATE yazid_bot_instances SET token_cipher = ?, bot_username = ? WHERE bot_id = ? AND admin_id = ?');
+                    $saveToken->execute([$encryptedNewToken, $newUsername, (int) $validatedBotId, $customerId]);
+                    if ($saveToken->rowCount() !== 1) throw new RuntimeException('ذخیره توکن جدید در Suite ناموفق بود.');
+                    if ((string) $instance['status'] === 'active') {
+                        $hook = ybf_telegram('setWebhook', ['url' => $hookUrl], $newToken);
+                        if (empty($hook['ok'])) throw new RuntimeException('ثبت وب‌هوک با توکن جدید ناموفق بود.');
+                    } else {
+                        $hook = ybf_telegram('deleteWebhook', ['drop_pending_updates' => false], $newToken);
+                        if (empty($hook['ok']) && stripos((string) ($hook['description'] ?? ''), 'webhook is not set') === false) {
+                            throw new RuntimeException('تأیید وضعیت توقف با توکن جدید ناموفق بود.');
+                        }
                     }
+                    $pdo->commit();
+                } catch (Throwable $tokenError) {
+                    if ($pdo->inTransaction()) $pdo->rollBack();
+                    throw $tokenError;
                 }
-                $pdo->prepare('UPDATE yazid_bot_instances SET token_cipher = ?, bot_username = ? WHERE bot_id = ? AND admin_id = ?')
-                    ->execute([ybf_encrypt($newToken), $newUsername, (int) $validatedBotId, $customerId]);
                 $result = ['bot_id' => $validatedBotId, 'username' => $newUsername, 'status' => (string) $instance['status'], 'token_rotated' => true];
             } elseif ($action === 'admin_change') {
                 $newAdmin = (string) $decoded['new_admin_telegram_id'];
