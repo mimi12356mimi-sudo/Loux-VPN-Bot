@@ -25,6 +25,17 @@ function yazid_bridge_validate_payload(array $payload): ?string
         return null;
     }
 
+    if ($action === 'recover') {
+        $expected = ['action', 'bot_token', 'customer_telegram_id'];
+        sort($expected);
+        if ($keys !== $expected
+            || !is_string($payload['bot_token'] ?? null)
+            || !preg_match('/^[0-9]{5,15}:[A-Za-z0-9_-]{20,}$/', $payload['bot_token'])) {
+            return 'Recover request fields are invalid.';
+        }
+        return null;
+    }
+
     if ($action === 'provision') {
         $expected = ['action', 'bot_token', 'customer_telegram_id'];
         sort($expected);
