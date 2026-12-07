@@ -8,6 +8,7 @@ use Endroid\QrCode\Writer\PngWriter;
 #----------------[  admin section  ]------------------#
 
 $textadmin = ["panel", "/panel", "پنل مدیریت", "ادمین", "👨‍💼 پنل مدیریت", "🛠 پنل مدیریت"];
+$callbackChatId = (int) ($update['callback_query']['message']['chat']['id'] ?? $from_id);
 if ($datain === "admin") $text = "پنل مدیریت";
 if (!in_array($from_id, $admin_idsmain) and !in_array($from_id, $admin_ids) and (int) $from_id !== (int) ($dataBase['id_user'] ?? 0)) {
     return;
@@ -577,7 +578,9 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     return;
 } elseif (preg_match('/^blockuser_(\d+)$/', (string) $datain, $blockMatch)) {
     $targetUserId = $blockMatch[1];
-    if (in_array($targetUserId, array_map('strval', $admin_ids), true) || (int) $targetUserId === (int) ($dataBase['id_user'] ?? 0)) {
+    if (in_array($targetUserId, array_map('strval', $admin_ids), true)
+        || in_array((int) $targetUserId, array_map('intval', $admin_idsmain), true)
+        || (int) $targetUserId === (int) ($dataBase['id_user'] ?? 0)) {
         sendmessage($from_id, "❌ مسدود کردن مدیر یا مالک مجاز نیست.", null, 'HTML');
         return;
     }
@@ -638,7 +641,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 ⚜️ نام کاربری: @{$Balance_id['username']}
     💸 مبلغ پرداختی: $format_price_cart تومان
 ";
-        Editmessagetext($from_id, $message_id, $textconfrom, $Confirm_pay);
+        Editmessagetext($callbackChatId, $message_id, $textconfrom, null);
         return;
     }
     DirectPaymentbot($order_id);
@@ -705,7 +708,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 
     sendmessage($from_id, $textbotlang['Admin']['Payment']['reasonRejecting'], $backadmin, 'HTML');
     step('reject-dec', $from_id);
-    Editmessagetext($from_id, $message_id, $text_inline, null);
+    Editmessagetext($callbackChatId, $message_id, $text_inline, null);
 } elseif ($user['step'] == "reject-dec") {
     $Payment_report = select("payment_report", "*", "id_order", $user['Processing_value_one'], "select");
     update("payment_report", "dec_not_confirmed", $text, "id_order", $user['Processing_value_one']);
