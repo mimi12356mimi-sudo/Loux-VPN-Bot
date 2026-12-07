@@ -261,7 +261,7 @@ try {
                 'next_offset' => $nextOffset,
                 'truncated' => count($allItems) >= 2000,
             ];
-        } elseif ($action === 'web_credentials_reset') {
+        } elseif ($action === 'web_password_change') {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
             $find->execute([(int) $botId, $customerId]);
@@ -269,13 +269,23 @@ try {
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
             [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
             if ($runtimeType !== 'standalone' || !in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
-                throw new RuntimeException('بازنشانی ورود فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
+                throw new RuntimeException('تغییر رمز فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
             }
             $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+            $passwordHash = password_hash((string) $decoded['new_password'], PASSWORD_BCRYPT, ['cost' => 12]);
+            if (!is_string($passwordHash) || $passwordHash === '') {
+                throw new RuntimeException('ساخت هش رمز جدید ناموفق بود.');
+            }
+            $change = $childPdo->prepare("UPDATE admin SET password = ? WHERE rule = 'administrator' LIMIT 1");
+            $change->execute([$passwordHash]);
+            if ($change->rowCount() !== 1) {
+                throw new RuntimeException('حساب مدیر پنل تحت وب پیدا نشد؛ رمز قبلی تغییر نکرد.');
+            }
             $result = [
                 'bot_id' => $validatedBotId,
+                'web_password_changed' => true,
                 'web_panel_url' => 'https://' . (string) $domainhosts . '/' . $folder . '/panel/login.php',
-            ] + yazid_factory_issue_web_credentials($childPdo, $customerId);
+            ];
         } elseif ($action === 'source_update') {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
@@ -546,6 +556,12 @@ try {
             } catch (Throwable $error) {
                 if ($childPdo->inTransaction()) $childPdo->rollBack();
                 throw $error;
+            }
+            if (in_array('premium_emoji_map', $saved, true)) {
+                // A previous permission failure is cached per child bot. A new
+                // owner-supplied emoji map must be retried immediately.
+                $emojiCache = dirname(__DIR__) . '/' . $folder . '/storage/cache/custom_emoji_v3.json';
+                if (is_file($emojiCache)) @unlink($emojiCache);
             }
             $result = ['bot_id' => $validatedBotId, 'settings_saved' => $saved, 'status' => (string) $instance['status']];
         } else {

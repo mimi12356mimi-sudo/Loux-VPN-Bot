@@ -8,6 +8,7 @@ use Endroid\QrCode\Writer\PngWriter;
 #----------------[  admin section  ]------------------#
 
 $textadmin = ["panel", "/panel", "پنل مدیریت", "ادمین", "👨‍💼 پنل مدیریت", "🛠 پنل مدیریت"];
+$callbackChatId = (int) ($update['callback_query']['message']['chat']['id'] ?? $from_id);
 if ($datain === "admin") $text = "پنل مدیریت";
 if (!in_array($from_id, $admin_idsmain) and !in_array($from_id, $admin_ids) and (int) $from_id !== (int) ($dataBase['id_user'] ?? 0)) {
     return;
@@ -515,6 +516,94 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     step("home", $from_id);
     $setting['pricetime'] = $text;
     update("botsaz", "setting", json_encode($setting), "bot_token", $ApiToken);
+} elseif (preg_match('/^supportreply_([A-Za-z0-9_-]+)$/', (string) $datain, $supportMatch)) {
+    $tracking = $supportMatch[1];
+    $ticket = select("support_message", "*", "Tracking", $tracking, "select");
+    if (!$ticket || ($ticket['status'] ?? '') !== 'Pending') {
+        sendmessage($from_id, "❌ این پیام پشتیبانی قبلاً پاسخ داده شده یا پیدا نشد.", null, 'HTML');
+        return;
+    }
+    update("user", "Processing_value", $tracking, "id", $from_id);
+    step("support_reply", $from_id);
+    sendmessage($from_id, "✍️ پاسخ خود را برای کاربر ارسال کنید.\nکد تیکت: <code>{$tracking}</code>", $backadmin, 'HTML');
+    return;
+} elseif ($user['step'] == "support_reply") {
+    $tracking = (string) ($user['Processing_value'] ?? '');
+    $ticket = select("support_message", "*", "Tracking", $tracking, "select");
+    if (!$ticket || ($ticket['status'] ?? '') !== 'Pending') {
+        sendmessage($from_id, "❌ تیکت معتبر یا باز نیست.", $keyboardadmin, 'HTML');
+        step("home", $from_id);
+        return;
+    }
+    $replyText = trim((string) $text);
+    if ($replyText === '' || mb_strlen($replyText, 'UTF-8') > 3500) {
+        sendmessage($from_id, "پاسخ باید بین ۱ تا ۳۵۰۰ کاراکتر باشد.", $backadmin, 'HTML');
+        return;
+    }
+    $customerId = (string) $ticket['iduser'];
+    $replyMessage = "🎧 <b>پاسخ پشتیبانی</b>\nکد پیگیری: <code>{$tracking}</code>\n\n{$replyText}";
+    $sendResult = sendmessage($customerId, $replyMessage, null, 'HTML');
+    if (is_array($sendResult) && array_key_exists('ok', $sendResult) && !$sendResult['ok']) {
+        sendmessage($from_id, "❌ ارسال پاسخ به کاربر ناموفق بود؛ تیکت باز باقی ماند.", $keyboardadmin, 'HTML');
+        step("home", $from_id);
+        return;
+    }
+    update("support_message", "result", $replyText, "Tracking", $tracking);
+    update("support_message", "idsupport", (string) $from_id, "Tracking", $tracking);
+    update("support_message", "status", "Answered", "Tracking", $tracking);
+    sendmessage($from_id, "✅ پاسخ تیکت {$tracking} برای کاربر ارسال شد.", $keyboardadmin, 'HTML');
+    step("home", $from_id);
+    return;
+} elseif (preg_match('/^manageuser_(\d+)$/', (string) $datain, $manageMatch)) {
+    $targetUserId = $manageMatch[1];
+    $targetUser = select("user", "*", "id", $targetUserId, "select");
+    if (!$targetUser || ($targetUser['bottype'] ?? '') !== $ApiToken) {
+        sendmessage($from_id, "❌ کاربر در این ربات پیدا نشد.", null, 'HTML');
+        return;
+    }
+    $balanceData = json_decode((string) @file_get_contents("data/{$targetUserId}/{$targetUserId}.json"), true);
+    $balanceValue = number_format((int) ($balanceData['Balance'] ?? $targetUser['Balance'] ?? 0));
+    $blocked = in_array(strtolower((string) ($targetUser['User_Status'] ?? 'active')), ['block', 'blocked', 'banned'], true);
+    $userManageKeyboard = ['inline_keyboard' => [
+        [
+            ['text' => '➕ افزایش موجودی', 'callback_data' => 'addbalanceuser_' . $targetUserId],
+            ['text' => '➖ کاهش موجودی', 'callback_data' => 'lowbalanceuser_' . $targetUserId],
+        ],
+        [
+            ['text' => $blocked ? '🔓 رفع مسدودی' : '🚫 مسدود کردن', 'callback_data' => ($blocked ? 'unblockuser_' : 'blockuser_') . $targetUserId],
+        ],
+    ]];
+    $userInfo = "👤 <b>مدیریت کاربر</b>\nشناسه: <code>{$targetUserId}</code>\nنام‌کاربری: @" . htmlspecialchars((string) ($targetUser['username'] ?? ''), ENT_QUOTES, 'UTF-8') . "\nوضعیت: " . ($blocked ? 'مسدود' : 'فعال') . "\nموجودی: {$balanceValue} تومان";
+    sendmessage($from_id, $userInfo, json_encode($userManageKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
+    return;
+} elseif (preg_match('/^blockuser_(\d+)$/', (string) $datain, $blockMatch)) {
+    $targetUserId = $blockMatch[1];
+    if (in_array($targetUserId, array_map('strval', $admin_ids), true)
+        || in_array((int) $targetUserId, array_map('intval', (is_array($admin_idsmain ?? null) ? $admin_idsmain : [])), true)
+        || (int) $targetUserId === (int) ($dataBase['id_user'] ?? 0)) {
+        sendmessage($from_id, "❌ مسدود کردن مدیر یا مالک مجاز نیست.", null, 'HTML');
+        return;
+    }
+    $targetUser = select("user", "*", "id", $targetUserId, "select");
+    if (!$targetUser || ($targetUser['bottype'] ?? '') !== $ApiToken) {
+        sendmessage($from_id, "❌ کاربر پیدا نشد.", null, 'HTML');
+        return;
+    }
+    update("user", "User_Status", "Blocked", "id", $targetUserId);
+    sendmessage($targetUserId, "🚫 دسترسی شما به این ربات توسط مدیر مسدود شد.", null, 'HTML');
+    sendmessage($from_id, "✅ کاربر {$targetUserId} مسدود شد.", null, 'HTML');
+    return;
+} elseif (preg_match('/^unblockuser_(\d+)$/', (string) $datain, $unblockMatch)) {
+    $targetUserId = $unblockMatch[1];
+    $targetUser = select("user", "*", "id", $targetUserId, "select");
+    if (!$targetUser || ($targetUser['bottype'] ?? '') !== $ApiToken) {
+        sendmessage($from_id, "❌ کاربر پیدا نشد.", null, 'HTML');
+        return;
+    }
+    update("user", "User_Status", "Active", "id", $targetUserId);
+    sendmessage($targetUserId, "✅ دسترسی شما دوباره فعال شد.", null, 'HTML');
+    sendmessage($from_id, "✅ مسدودی کاربر {$targetUserId} برداشته شد.", null, 'HTML');
+    return;
 } elseif (preg_match('/Confirm_pay_(\w+)/', $datain, $dataget)) {
     $order_id = $dataget[1];
     $Confirm_pay = json_encode([
@@ -552,7 +641,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 ⚜️ نام کاربری: @{$Balance_id['username']}
     💸 مبلغ پرداختی: $format_price_cart تومان
 ";
-        Editmessagetext($from_id, $message_id, $textconfrom, $Confirm_pay);
+        Editmessagetext($callbackChatId, $message_id, $textconfrom, null);
         return;
     }
     DirectPaymentbot($order_id);
@@ -619,7 +708,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 
     sendmessage($from_id, $textbotlang['Admin']['Payment']['reasonRejecting'], $backadmin, 'HTML');
     step('reject-dec', $from_id);
-    Editmessagetext($from_id, $message_id, $text_inline, null);
+    Editmessagetext($callbackChatId, $message_id, $text_inline, null);
 } elseif ($user['step'] == "reject-dec") {
     $Payment_report = select("payment_report", "*", "id_order", $user['Processing_value_one'], "select");
     update("payment_report", "dec_not_confirmed", $text, "id_order", $user['Processing_value_one']);
