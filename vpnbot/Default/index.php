@@ -1733,18 +1733,47 @@ $textonebuy
         return;
     }
     $Confirm_pay = json_encode([
-        'inline_keyboard' => [[
-            ['text' => 'تأیید پرداخت', 'callback_data' => "Confirm_pay_{$userdate['id_order']}", 'style' => 'success'],
-            ['text' => 'رد پرداخت', 'callback_data' => "reject_pay_{$userdate['id_order']}", 'style' => 'danger'],
-        ]]
-    ]);
+        'inline_keyboard' => [
+            [
+                ['text' => 'تأیید پرداخت', 'callback_data' => "Confirm_pay_{$userdate['id_order']}", 'style' => 'success'],
+                ['text' => 'رد پرداخت', 'callback_data' => "reject_pay_{$userdate['id_order']}", 'style' => 'danger'],
+            ],
+            [
+                ['text' => '👤 مدیریت کاربر', 'callback_data' => 'manageuser_' . $from_id],
+                ['text' => '🚫 مسدود کردن', 'callback_data' => 'blockuser_' . $from_id, 'style' => 'danger'],
+            ],
+        ]
+    ], JSON_UNESCAPED_UNICODE);
     $format_price_cart = number_format($PaymentReport['price']);
     $textsendrasid = "\n⭕️ رسید پرداخت جدید\n👤 شناسه کاربر: <a href=\"tg://user?id=$from_id\">$from_id</a>\n🧾 کد پیگیری: {$PaymentReport['id_order']}\n💸 مبلغ: $format_price_cart تومان\nروش: " . htmlspecialchars((string) $PaymentReport['Payment_Method'], ENT_QUOTES, 'UTF-8') . "\nتوضیحات: " . htmlspecialchars("$caption $text", ENT_QUOTES, 'UTF-8');
     foreach ($admin_ids as $id_admin) {
         if ($photo) {
-            telegram('sendphoto', ['chat_id' => $id_admin, 'photo' => $photoid, 'caption' => '🖼 تصویر رسید پرداخت', 'parse_mode' => 'HTML']);
+            telegram('sendphoto', [
+                'chat_id' => $id_admin,
+                'photo' => $photoid,
+                'caption' => $textsendrasid,
+                'parse_mode' => 'HTML',
+                'reply_markup' => $Confirm_pay,
+            ], $APIKEY);
+        } else {
+            sendmessage($id_admin, $textsendrasid, $Confirm_pay, 'HTML');
         }
-        sendmessage($id_admin, $textsendrasid, $Confirm_pay, 'HTML');
+    }
+    if (!empty($settingmain['Channel_Report'])) {
+        $groupReceipt = [
+            'chat_id' => $settingmain['Channel_Report'],
+            'message_thread_id' => $paymentreports,
+            'parse_mode' => 'HTML',
+            'reply_markup' => $Confirm_pay,
+        ];
+        if ($photo) {
+            $groupReceipt['photo'] = $photoid;
+            $groupReceipt['caption'] = $textsendrasid;
+            telegram('sendphoto', $groupReceipt, $APIKEY);
+        } else {
+            $groupReceipt['text'] = $textsendrasid;
+            telegram('sendmessage', $groupReceipt, $APIKEY);
+        }
     }
     step('home', $from_id);
     sendmessage($from_id, '💎 رسید شما ارسال شد و پس از بررسی مدیر، حساب شارژ خواهد شد.', $keyboard, 'HTML');
