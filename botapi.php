@@ -168,9 +168,16 @@ function applyCustomEmojiToMarkup($replyMarkup)
         // Bot API 9.4 supports custom emoji icons on both reply and inline buttons.
         // Inline tags in the label take precedence over the separately saved icon.
         if ($iconId !== '' && preg_match('/^[0-9]{5,30}$/', $iconId)) {
-            if ($label['icon'] !== '') {
-                $button['text'] = $label['text'];
-            }
+            // A Premium icon replaces every ordinary emoji in the button
+            // label, whether the icon came from an inline tag, a per-button
+            // setting or the global map. This prevents doubled/fallback glyphs.
+            $plainLabel = $label['icon'] !== '' ? $label['text'] : $button['text'];
+            $button['text'] = preg_replace(
+                '/[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{FE0E}\\x{200D}\\x{1F1E6}-\\x{1F1FF}\\x{20E3}]/u',
+                '',
+                $plainLabel
+            ) ?? $plainLabel;
+            $button['text'] = preg_replace('/\\s{2,}/u', ' ', trim($button['text'])) ?? trim($button['text']);
             $button['icon_custom_emoji_id'] = $iconId;
         }
         return $button;
