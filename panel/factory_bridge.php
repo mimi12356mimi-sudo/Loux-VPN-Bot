@@ -177,18 +177,19 @@ try {
             $allOverrides = json_decode((string) $textRead->fetchColumn(), true);
             $overrides = is_array($allOverrides['fa'] ?? null) ? $allOverrides['fa'] : [];
             $query = trim((string) $decoded['query']);
-            $items = [];
-            $flatten = static function (array $node, string $prefix = '') use (&$flatten, &$items, $query, $overrides): void {
-                if (count($items) >= 100) return;
+            $allItems = [];
+            $flatten = static function (array $node, string $prefix = '') use (&$flatten, &$allItems, $overrides): void {
+                if (count($allItems) >= 2000) return;
                 foreach ($node as $key => $value) {
-                    if (count($items) >= 100) return;
+                    if (count($allItems) >= 2000) return;
                     $path = $prefix === '' ? (string) $key : $prefix . '.' . (string) $key;
+                    // bottext.items is a label-to-key index, not a text subtree; add its entries below.
                     if ($path === 'bottext.items' || str_starts_with($path, 'bottext.items.')) continue;
                     if (is_array($value)) {
                         $flatten($value, $path);
                         continue;
                     }
-                    if (!is_string($value) || ($query !== '*' && mb_stripos($path . "\n" . $value, $query) === false)) continue;
+                    if (!is_string($value)) continue;
                     $current = $overrides;
                     foreach (explode('.', $path) as $segment) {
                         if (!is_array($current) || !array_key_exists($segment, $current)) {
@@ -197,12 +198,64 @@ try {
                         }
                         $current = $current[$segment];
                     }
-                    $items[] = ['key' => $path, 'text' => mb_substr(is_string($current) ? $current : $value, 0, 350)];
-                    if (count($items) >= 100) return;
+                    $allItems[$path] = [
+                        'key' => $path,
+                        'label' => $path,
+                        'text' => mb_substr(is_string($current) ? $current : $value, 0, 350),
+                    ];
                 }
             };
             $flatten($language);
-            $result = ['bot_id' => $validatedBotId, 'items' => $items, 'limited' => count($items) >= 100];
+
+            // Include the explicit customer-facing menu button catalogue, which was
+            // previously skipped because bottext.items contains descriptors.
+            foreach (($language['bottext']['items'] ?? []) as $menuItem) {
+                if (!is_array($menuItem)) continue;
+                $path = (string) ($menuItem['key'] ?? '');
+                $label = (string) ($menuItem['label'] ?? $path);
+                if ($path === '' || !preg_match('/^[A-Za-z0-9_.]+$/', $path)) continue;
+                $default = $language;
+                foreach (explode('.', $path) as $segment) {
+                    if (!is_array($default) || !array_key_exists($segment, $default)) {
+                        $default = null;
+                        break;
+                    }
+                    $default = $default[$segment];
+                }
+                if (!is_string($default)) continue;
+                $current = $overrides;
+                foreach (explode('.', $path) as $segment) {
+                    if (!is_array($current) || !array_key_exists($segment, $current)) {
+                        $current = null;
+                        break;
+                    }
+                    $current = $current[$segment];
+                }
+                $allItems[$path] = [
+                    'key' => $path,
+                    'label' => $label,
+                    'text' => mb_substr(is_string($current) ? $current : $default, 0, 350),
+                ];
+            }
+
+            $filtered = [];
+            foreach ($allItems as $item) {
+                if ($query !== '*' && mb_stripos($item['key'] . "\n" . $item['label'] . "\n" . $item['text'], $query) === false) continue;
+                $filtered[] = $item;
+            }
+            $total = count($filtered);
+            $offset = (int) $decoded['offset'];
+            $pageSize = 20;
+            $page = array_slice($filtered, $offset, $pageSize);
+            $nextOffset = ($offset + count($page) < $total) ? $offset + count($page) : null;
+            $result = [
+                'bot_id' => $validatedBotId,
+                'items' => array_values($page),
+                'total' => $total,
+                'offset' => $offset,
+                'next_offset' => $nextOffset,
+                'truncated' => count($allItems) >= 2000,
+            ];
         } elseif ($action === 'settings_get') {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
