@@ -29,6 +29,8 @@ expectValid($base + ['action' => 'text_catalog', 'query' => '*', 'offset' => 20]
 expectValid($base + ['action' => 'settings_update', 'settings' => ['text_edit' => ['fa' => ['users' => ['text_start' => 'سلام']]]]], 'settings_update text');
 expectValid($base + ['action' => 'settings_update', 'settings' => ['button_styles' => ['callback:buy' => 'success']]], 'settings_update button style');
 expectValid($base + ['action' => 'settings_update', 'settings' => ['premium_emoji_map' => [['emoji' => '🛒', 'id' => '123456789012345']]]], 'settings_update premium emoji');
+expectValid($base + ['action' => 'settings_update', 'settings' => ['button_icons' => ['keyboard:text:سرویس تست' => '123456789012345']]], 'settings_update reply keyboard icon');
+expectValid($base + ['action' => 'settings_update', 'settings' => ['button_icons' => ['keyboard:text:سرویس تست' => null]]], 'settings_update remove reply keyboard icon');
 
 
 expectInvalid($base + ['action' => 'token_rotate', 'bot_token' => 'wrong'], 'invalid token rotation');
@@ -45,6 +47,8 @@ expectInvalid($base + ['action' => 'text_catalog', 'query' => '*'], 'missing tex
 expectInvalid($base + ['action' => 'text_catalog', 'query' => '*', 'offset' => -1], 'negative text catalog offset');
 expectInvalid($base + ['action' => 'settings_update', 'settings' => ['unknown_setting' => ['x' => 'y']]], 'unknown settings key');
 expectInvalid($base + ['action' => 'settings_update', 'settings' => ['button_styles' => ['callback:buy' => 'purple']]], 'unsupported button style');
+expectInvalid($base + ['action' => 'settings_update', 'settings' => ['button_icons' => ['invalid:key' => '123456789012345']]], 'invalid reply keyboard icon key');
+expectInvalid($base + ['action' => 'settings_update', 'settings' => ['button_icons' => ['keyboard:text:سرویس تست' => 'not-an-id']]], 'invalid reply keyboard emoji ID');
 
 
 echo "FACTORY_BRIDGE_PAYLOAD_CONTRACT_OK\n";

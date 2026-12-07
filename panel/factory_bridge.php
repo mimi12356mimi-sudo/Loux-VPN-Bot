@@ -309,7 +309,7 @@ try {
             }
             $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
             $settings = [];
-            $read = $childPdo->prepare("SELECT name, value FROM config WHERE scope = 'setting' AND name IN ('button_catalog','button_styles','premium_emoji_map','text_edit')");
+            $read = $childPdo->prepare("SELECT name, value FROM config WHERE scope = 'setting' AND name IN ('button_catalog','button_styles','premium_emoji_map','button_icons','text_edit')");
             $read->execute();
             foreach ($read->fetchAll(PDO::FETCH_ASSOC) as $setting) {
                 $decodedValue = json_decode((string) $setting['value'], true);
@@ -472,7 +472,7 @@ try {
             }
             $childConfig = dirname(__DIR__) . '/' . $folder . '/config.php';
             $childPdo = yazid_factory_open_child_pdo($childConfig);
-            $allowedSettings = ['text_edit', 'button_styles', 'premium_emoji_map'];
+            $allowedSettings = ['text_edit', 'button_styles', 'premium_emoji_map', 'button_icons'];
             $saved = [];
             $childPdo->beginTransaction();
             try {
@@ -496,6 +496,20 @@ try {
                             }
                         }
                         $next = $incoming;
+                    } elseif ($name === 'button_icons') {
+                        foreach ($incoming as $buttonKey => $emojiId) {
+                            if (!is_string($buttonKey) || $buttonKey === '' || strlen($buttonKey) > 191
+                                || !preg_match('/^(?:keyboard|inline_keyboard):text:|^callback:|^url:|^webapp:/', $buttonKey)
+                                || ($emojiId !== null && (!is_string($emojiId) || !preg_match('/^[0-9]{5,30}$/', $emojiId)))) {
+                                throw new RuntimeException('شناسه ایموجی یکی از دکمه‌ها معتبر نیست.');
+                            }
+                            if ($emojiId === null) {
+                                unset($current[$buttonKey]);
+                            } else {
+                                $current[$buttonKey] = $emojiId;
+                            }
+                        }
+                        $next = $current;
                     } elseif ($name === 'button_styles') {
                         foreach ($incoming as $buttonKey => $style) {
                             if (!is_string($buttonKey) || strlen($buttonKey) > 191
@@ -532,7 +546,7 @@ try {
                 if ($childPdo->inTransaction()) $childPdo->rollBack();
                 throw $error;
             }
-            if (in_array('premium_emoji_map', $saved, true)) {
+            if (array_intersect(['premium_emoji_map', 'button_icons'], $saved)) {
                 // A previous permission failure is cached per child bot. A new
                 // owner-supplied emoji map must be retried immediately.
                 $emojiCache = dirname(__DIR__) . '/' . $folder . '/storage/cache/custom_emoji_v3.json';

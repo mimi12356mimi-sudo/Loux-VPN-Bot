@@ -134,10 +134,10 @@ function yazid_bridge_validate_payload(array $payload): ?string
             || !is_array($payload['settings'] ?? null)
             || array_is_list($payload['settings'])
             || count($payload['settings']) < 1
-            || count($payload['settings']) > 3) {
+            || count($payload['settings']) > 4) {
             return 'Settings request fields are invalid.';
         }
-        $allowed = ['text_edit', 'button_styles', 'premium_emoji_map'];
+        $allowed = ['text_edit', 'button_styles', 'premium_emoji_map', 'button_icons'];
         foreach ($payload['settings'] as $name => $value) {
             if (!in_array($name, $allowed, true) || !is_array($value)) {
                 return 'A settings key or value is not supported.';
@@ -147,6 +147,15 @@ function yazid_bridge_validate_payload(array $payload): ?string
             }
             if ($name !== 'premium_emoji_map' && array_is_list($value)) {
                 return 'Text and button settings must be objects.';
+            }
+            if ($name === 'button_icons') {
+                foreach ($value as $buttonKey => $emojiId) {
+                    if (!is_string($buttonKey) || $buttonKey === '' || strlen($buttonKey) > 191
+                        || !preg_match('/^(?:keyboard|inline_keyboard):text:|^callback:|^url:|^webapp:/', $buttonKey)
+                        || ($emojiId !== null && (!is_string($emojiId) || !preg_match('/^[0-9]{5,30}$/', $emojiId)))) {
+                        return 'Button Premium emoji settings are invalid.';
+                    }
+                }
             }
             if ($name === 'button_styles') {
                 foreach ($value as $buttonKey => $style) {
