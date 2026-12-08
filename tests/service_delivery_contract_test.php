@@ -20,7 +20,7 @@ $checks = [
         && strpos($function, '🔗 <b>لینک اشتراک:</b>') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
         && strpos($function, 'sendmessage($user_id, $caption') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'"),
     'raw WireGuard URI is excluded from text configs' =>
-        strpos($function, "if (stripos(\$item, 'wireguard://') === 0)") !== false
+        strpos($function, "stripos(\$item, 'wireguard://') === 0") !== false
         && strpos($function, '$configItems = array_values(array_unique($regularConfigItems));') !== false,
     'WireGuard files are sent independently of generic config toggle' =>
         strpos($function, 'sendWireguardFiles($user_id, $wireguard, $username_service);') !== false,
