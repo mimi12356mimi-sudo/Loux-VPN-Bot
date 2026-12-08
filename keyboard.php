@@ -202,7 +202,7 @@ if ($adminrulecheck['rule'] == "administrator") {
     $adminMenuReportsKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['Admin']['Status']['btn']]],
         [['text' => $textbotlang['keyboard']['cronStatus']]],
-        [['text' => $textbotlang['keyboard']['botReports']]],
+        [['text' => $textbotlang['users']['aboutButton'] ?? 'ℹ️ درباره ربات']],
     ]);
     $adminMenuPanelsKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['Admin']['btnKeyboard']['managementPanel']], ['text' => $textbotlang['Admin']['btnKeyboard']['addPanel']]],
