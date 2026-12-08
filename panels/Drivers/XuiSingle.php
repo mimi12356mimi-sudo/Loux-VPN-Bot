@@ -249,30 +249,36 @@ class XuiSinglePanelDriver extends BasePanelDriver
         $username = $vars['username'];
         $Output = $vars['Output'];
         $UsernameData = removeClient($Get_Data_Panel, $username);
-        if (!empty($UsernameData['status']) && $UsernameData['status'] != 200) {
-            return array(
-                'status' => 'Unsuccessful',
-                'msg' => $UsernameData['status']
-            );
-        } elseif (!empty($UsernameData['error'])) {
-            return array(
+        if (!empty($UsernameData['error'])) {
+            return [
                 'status' => 'Unsuccessful',
                 'msg' => $UsernameData['error']
-            );
+            ];
         }
-        $UsernameData = json_decode($UsernameData['body'], true);
-        if (!$UsernameData['success']) {
-            $Output = array(
+        $httpStatus = (int) ($UsernameData['status'] ?? 0);
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            return [
                 'status' => 'Unsuccessful',
-                'msg' => $UsernameData['msg']
-            );
-        } else {
-            $Output = array(
-                'status' => 'successful',
-                'username' => $username,
-            );
+                'msg' => $UsernameData['status'] ?? '3x-ui delete request failed'
+            ];
         }
-        return $Output;
+        $deleteBody = json_decode((string) ($UsernameData['body'] ?? ''), true);
+        if (is_array($deleteBody) && array_key_exists('success', $deleteBody) && $deleteBody['success'] !== true) {
+            return [
+                'status' => 'Unsuccessful',
+                'msg' => $deleteBody['msg'] ?? $deleteBody['detail'] ?? '3x-ui rejected client deletion'
+            ];
+        }
+        if (is_array($deleteBody) && !empty($deleteBody['detail']) && empty($deleteBody['success'])) {
+            return [
+                'status' => 'Unsuccessful',
+                'msg' => $deleteBody['detail']
+            ];
+        }
+        return [
+            'status' => 'successful',
+            'username' => $username,
+        ];
     }
 
     public function modify(array $vars)
