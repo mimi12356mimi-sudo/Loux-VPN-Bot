@@ -27,6 +27,7 @@ jobs:
           php -l panel/factory_bot_admin_lib.php
           php -l function.php
           php -l api/panels.php
+          php -l keyboard.php
           php -l tests/product_limits_contract_test.php
           php -l tests/panel_custom_emoji_name_contract_test.php
           php -l panels/Drivers/WGDashboard.php
