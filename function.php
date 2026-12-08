@@ -2997,16 +2997,13 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
     }
     sendmessage($user_id, $caption, $receiptRows ? json_encode(['inline_keyboard' => $receiptRows], JSON_UNESCAPED_UNICODE) : null, 'HTML');
 
-    if ($isWireguardDashboard && $subscription !== '') {
-        $filePath = qrTempPath(bin2hex(random_bytes(8)) . '.conf');
-        if (@file_put_contents($filePath, $subscription, LOCK_EX) !== false) {
-            telegram('sendDocument', [
-                'chat_id' => $user_id,
-                'document' => new CURLFile($filePath, 'text/plain', (substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username_service), 0, 24) ?: 'YAZID') . '.conf'),
-                'caption' => '📥 فایل کانفیگ WireGuard',
-            ]);
+    if ($isWireguardDashboard) {
+        if ($subscription !== '' && !sendWireguardConfigFile($user_id, $subscription, (substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username_service), 0, 24) ?: 'YAZID') . '.conf', '📥 فایل کانفیگ WireGuard')) {
+            sendmessage($user_id, '⚠️ فایل کانفیگ WireGuard نامعتبر بود یا تلگرام ارسال آن را نپذیرفت. مدیر از خطا مطلع شد.', null, 'HTML');
+        } elseif ($subscription === '') {
+            error_log('[YAZID] WGDashboard returned an empty peer configuration for invoice ' . (string) $invoice_id);
+            sendmessage($user_id, '⚠️ پنل WireGuard فایل کانفیگ معتبری برنگرداند. لطفاً با پشتیبانی تماس بگیر.', null, 'HTML');
         }
-        @unlink($filePath);
     }
 
     // Separate config action/message is deliberately placed after the subscription button.
@@ -3082,13 +3079,40 @@ function sendOpenVpnFile($user_id, $openvpn, $protocol = null)
     }
     return $result;
 }
+function sendWireguardConfigFile($user_id, $content, $fileName, $caption = '📥 فایل کانفیگ WireGuard')
+{
+    $content = is_string($content) ? trim($content) : '';
+    if ($content === '' || !preg_match('/^\\s*\\[Interface\\]/mi', $content) || !preg_match('/^\\s*\\[Peer\\]/mi', $content)) {
+        error_log('[YAZID] Refusing to send empty/malformed WireGuard config to user ' . (string) $user_id);
+        return false;
+    }
+    $filePath = qrTempPath(bin2hex(random_bytes(8)) . '.conf');
+    if (@file_put_contents($filePath, rtrim($content) . "\\n", LOCK_EX) === false) {
+        error_log('[YAZID] Could not write temporary WireGuard file for user ' . (string) $user_id);
+        return false;
+    }
+    try {
+        $result = telegram('sendDocument', ['chat_id' => $user_id, 'document' => new CURLFile($filePath, 'text/plain', $fileName), 'caption' => $caption]);
+    } catch (Throwable $e) {
+        error_log('[YAZID] WireGuard document send exception for user ' . (string) $user_id . ': ' . $e->getMessage());
+        $result = ['ok' => false, 'description' => $e->getMessage()];
+    }
+    @unlink($filePath);
+    if (!is_array($result) || empty($result['ok'])) {
+        error_log('[YAZID] WireGuard document send failed for user ' . (string) $user_id . ': ' . (string) ($result['description'] ?? 'Telegram API returned no success'));
+        return false;
+    }
+    return true;
+}
+
 function sendWireguardFiles($user_id, $links, $username)
 {
     global $textbotlang;
-    if (!is_array($links)) {
-        return;
-    }
-    $wireguardLinks = array_values(array_filter($links, fn($link) => is_string($link) && stripos(trim($link), 'wireguard://') === 0));
+    if (is_string($links)) $links = [$links];
+    if (!is_array($links)) return false;
+    $wireguardLinks = array_values(array_filter($links, static fn($link) => is_string($link) && stripos(trim($link), 'wireguard://') === 0));
+    if (!$wireguardLinks) return false;
+    $sent = 0;
     foreach ($wireguardLinks as $index => $link) {
         [$main] = explode('#', substr(trim($link), strlen('wireguard://')), 2);
         [$auth, $queryString] = array_pad(explode('?', $main, 2), 2, '');
@@ -3096,36 +3120,30 @@ function sendWireguardFiles($user_id, $links, $username)
         $endpoint = rtrim(substr($auth, $at === false ? 0 : $at + 1), '/');
         parse_str(str_replace('+', '%2B', $queryString), $rawQuery);
         $query = [];
-        foreach ($rawQuery as $key => $value) {
-            $query[strtolower(str_replace(['_', '-'], '', $key))] = is_array($value) ? reset($value) : $value;
-        }
-        $privateKey = $at === false ? ($query['privatekey'] ?? '') : rawurldecode(substr($auth, 0, $at));
-        $publicKey = $query['publickey'] ?? ($query['peerpublickey'] ?? '');
+        foreach ($rawQuery as $key => $value) $query[strtolower(str_replace(['_', '-'], '', $key))] = is_array($value) ? reset($value) : $value;
+        $privateKey = $at === false ? ($query['privatekey'] ?? ($query['private'] ?? '')) : rawurldecode(substr($auth, 0, $at));
+        $publicKey = $query['publickey'] ?? ($query['peerpublickey'] ?? ($query['serverpublickey'] ?? ''));
         if ($endpoint === '' || $privateKey === '' || $publicKey === '') {
+            error_log('[YAZID] WireGuard URI missing endpoint/private/public key; user=' . (string) $user_id . ', item=' . ($index + 1));
             continue;
         }
-        $conf = "[Interface]\nPrivateKey = $privateKey\n";
-        $conf .= !empty($query['address']) ? "Address = {$query['address']}\n" : "";
-        $conf .= !empty($query['dns']) ? "DNS = {$query['dns']}\n" : "";
-        $conf .= !empty($query['mtu']) ? "MTU = {$query['mtu']}\n" : "";
-        $conf .= "\n[Peer]\nPublicKey = $publicKey\n";
-        $conf .= !empty($query['presharedkey']) ? "PresharedKey = {$query['presharedkey']}\n" : "";
-        $conf .= "AllowedIPs = " . ($query['allowedips'] ?? '0.0.0.0/0, ::/0') . "\n";
-        $conf .= "Endpoint = $endpoint\n";
-        $conf .= "PersistentKeepalive = " . ($query['keepalive'] ?? ($query['persistentkeepalive'] ?? '25')) . "\n";
-        $fileName = (substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username), 0, 12) ?: 'wireguard') . (count($wireguardLinks) > 1 ? "_" . ($index + 1) : "") . ".conf";
-        $filePath = qrTempPath(bin2hex(random_bytes(6)) . ".conf");
-        if (@file_put_contents($filePath, $conf) === false) {
-            continue;
-        }
-        telegram('sendDocument', [
-            'chat_id' => $user_id,
-            'document' => new CURLFile($filePath, 'text/plain', $fileName),
-            'caption' => $textbotlang['users']['status']['wireguardFile'],
-        ]);
-        @unlink($filePath);
+        $conf = "[Interface]\\nPrivateKey = $privateKey\\n";
+        $conf .= !empty($query['address']) ? "Address = {$query['address']}\\n" : '';
+        $conf .= !empty($query['dns']) ? "DNS = {$query['dns']}\\n" : '';
+        $conf .= !empty($query['mtu']) ? "MTU = {$query['mtu']}\\n" : '';
+        $conf .= "\\n[Peer]\\nPublicKey = $publicKey\\n";
+        $conf .= !empty($query['presharedkey']) ? "PresharedKey = {$query['presharedkey']}\\n" : '';
+        $conf .= "AllowedIPs = " . ($query['allowedips'] ?? '0.0.0.0/0, ::/0') . "\\n";
+        $conf .= "Endpoint = $endpoint\\n";
+        $conf .= "PersistentKeepalive = " . ($query['keepalive'] ?? ($query['persistentkeepalive'] ?? '25')) . "\\n";
+        $safeName = substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username), 0, 20) ?: 'wireguard';
+        $fileName = $safeName . (count($wireguardLinks) > 1 ? '_' . ($index + 1) : '') . '.conf';
+        if (sendWireguardConfigFile($user_id, $conf, $fileName, $textbotlang['users']['status']['wireguardFile'] ?? '📥 فایل کانفیگ WireGuard')) $sent++;
     }
+    if ($sent === 0) sendmessage($user_id, '⚠️ لینک WireGuard دریافت شد، اما فایل کانفیگ قابل ساخت/ارسال نبود. مدیر از خطا مطلع شد.', null, 'HTML');
+    return $sent > 0;
 }
+
 function isValidInvitationCode($setting, $fromId, $verfy_status)
 {
     global $textbotlang;
