@@ -201,7 +201,7 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="number" name="time_product" class="input" placeholder="<?= htmlspecialchars($textbotlang['panel']['productThirtyValue']) ?>" min="0">
           </div>
           <div class="field">
-            <label><?= $textbotlang['panel']['productFieldLocation'] ?></label>
+            <label>🗂 دسته‌بندی محصول</label>
             <select name="category_product" class="select">
               <option value=""><?= $textbotlang['panel']['productDetailLocation'] ?></option>
               <?php foreach ($categories as $cat): ?>
@@ -212,12 +212,12 @@ include __DIR__ . '/inc/layout_head.php';
             </select>
           </div>
           <div class="field">
-            <label><?= $textbotlang['panel']['productFieldCategory'] ?></label>
+            <label>🧩 پنل فروش / محل ارائه</label>
             <select name="namepanel" class="select">
               <option value=""><?= $textbotlang['panel']['productFieldNote'] ?></option>
               <?php foreach ($panels as $pl): ?>
                 <option value="<?= htmlspecialchars($pl['name_panel'] ?? $pl['id']) ?>">
-                  <?= htmlspecialchars($pl['name_panel'] ?? $pl['id']) ?>
+                  <?= htmlspecialchars(($pl['name_panel'] ?? $pl['id']) . (($pl['type'] ?? '') === 'Manualsale' ? ' · فروش دستی' : ''), ENT_QUOTES, 'UTF-8') ?>
                 </option><?php endforeach; ?>
             </select>
           </div>
@@ -286,7 +286,7 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="number" name="position" id="edit_position" class="input" min="1" max="<?= count($products) ?>" required>
           </div>
           <div class="field">
-            <label><?= $textbotlang['panel']['productDetailPrice'] ?></label>
+            <label>🗂 دسته‌بندی محصول</label>
             <select name="category_product" id="edit_cat" class="select">
               <option value=""><?= $textbotlang['panel']['productDetailLocation'] ?></option>
               <?php foreach ($categories as $cat): ?>
@@ -297,12 +297,12 @@ include __DIR__ . '/inc/layout_head.php';
             </select>
           </div>
           <div class="field">
-            <label><?= $textbotlang['panel']['productDetailType'] ?></label>
+            <label>🧩 پنل فروش / محل ارائه</label>
             <select name="namepanel" id="edit_panel" class="select">
               <option value=""><?= $textbotlang['panel']['productDetailLocation'] ?></option>
               <?php foreach ($panels as $pl): ?>
                 <option value="<?= htmlspecialchars($pl['name_panel'] ?? $pl['id']) ?>">
-                  <?= htmlspecialchars($pl['name_panel'] ?? $pl['id']) ?>
+                  <?= htmlspecialchars(($pl['name_panel'] ?? $pl['id']) . (($pl['type'] ?? '') === 'Manualsale' ? ' · فروش دستی' : ''), ENT_QUOTES, 'UTF-8') ?>
                 </option><?php endforeach; ?>
             </select>
           </div>
