@@ -17,6 +17,7 @@ return [
         delivery_payload MEDIUMBLOB NOT NULL,
         file_name VARCHAR(255) NULL,
         status VARCHAR(16) NOT NULL DEFAULT 'pending',
+        delivery_started_at TIMESTAMP NULL DEFAULT NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         delivered_at TIMESTAMP NULL DEFAULT NULL
         SQL,
