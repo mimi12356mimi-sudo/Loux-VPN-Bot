@@ -206,6 +206,9 @@ if ($adminrulecheck['rule'] == "administrator") {
             ['text' => '🛍 مدیریت فروشگاه دستی'],
         ],
         [
+            ['text' => '🧪 محدودیت سرویس تست'],
+        ],
+        [
             ['text' => $textbotlang['keyboard']['financial']],
             ['text' => $textbotlang['keyboard']['pendingReceipts']],
         ],
