@@ -26,6 +26,7 @@ return [
         discount_code varchar(200) NULL
         SQL,
     'columns' => [
+        ['is_test', 0, 'TINYINT(1) NOT NULL DEFAULT 0'],
         ['time_sell', null, 'VARCHAR(200)'],
         ['uuid', null, 'TEXT'],
         ['note', null, 'VARCHAR(700)'],
