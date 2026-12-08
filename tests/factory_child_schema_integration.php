@@ -91,6 +91,106 @@ try {
     require_once $root . '/botapi.php';
     require_once $root . '/panel/factory_customizations.php';
 
+    require_once $root . '/panel/manual_store_lib.php';
+
+    $createStoreTestUser = static function (string $id, int $balance, ?string $botType) use ($pdo): void {
+        $insert = $pdo->prepare('INSERT INTO user
+            (id, limit_usertest, roll_Status, username, Processing_value, Processing_value_one, Processing_value_tow,
+             Processing_value_four, step, number, Balance, User_Status, pagenumber, message_count, last_message_time,
+             agent, affiliatescount, affiliates, namecustom, number_username, register, verify, cardpayment, bottype)
+            VALUES (?, 1, 0, ?, \'0\', \'0\', \'0\', \'0\', \'none\', \'none\', ?, \'Active\', 1, \'0\', \'0\',
+                    \'f\', \'0\', \'0\', \'none\', \'100\', ?, \'1\', \'1\', ?)');
+        $insert->execute([$id, 'ci_' . $id, $balance, (string) time(), $botType]);
+    };
+
+    $mainStoreToken = 'ci-main-store-token';
+    $mainStoreUser = '9876543210';
+    $createStoreTestUser($mainStoreUser, 10000, null);
+    $categoryInsert = $pdo->prepare('INSERT INTO manual_store_categories (bot_token, title) VALUES (?, ?)');
+    $categoryInsert->execute([$mainStoreToken, 'CI Store']);
+    $mainCategoryId = (int) $pdo->lastInsertId();
+
+    $productInsert = $pdo->prepare('INSERT INTO manual_store_products (bot_token, category_id, title, description, price, currency, delivery_mode) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    $productInsert->execute([$mainStoreToken, $mainCategoryId, 'Single item', 'CI one-time stock', 1500, 'TOMAN', 'single']);
+    $singleProductId = (int) $pdo->lastInsertId();
+    $stockInsert = $pdo->prepare('INSERT INTO manual_store_inventory (bot_token, product_id, delivery_type, payload) VALUES (?, ?, ?, ?)');
+    $stockInsert->execute([$mainStoreToken, $singleProductId, 'text', 'ci-single-stock']);
+
+    $singlePurchase = yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $singleProductId, 910001, true);
+    if (!empty($singlePurchase['duplicate']) || (int) $pdo->query("SELECT Balance FROM user WHERE id = '{$mainStoreUser}'")->fetchColumn() !== 8500) {
+        throw new RuntimeException('Manual storefront SQL wallet debit or single-stock reservation failed.');
+    }
+    $singleDelivered = yazid_manual_store_finish_purchase($pdo, $mainStoreToken, (int) $singlePurchase['order_id'], static fn(array $order): array => ['ok' => true]);
+    if (empty($singleDelivered['ok'])
+        || (string) $pdo->query("SELECT status FROM manual_store_orders WHERE id = " . (int) $singlePurchase['order_id'])->fetchColumn() !== 'delivered'
+        || (string) $pdo->query("SELECT status FROM manual_store_inventory WHERE product_id = {$singleProductId}")->fetchColumn() !== 'sold') {
+        throw new RuntimeException('Manual storefront delivery did not finalize and consume single-use stock.');
+    }
+    $duplicatePurchase = yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $singleProductId, 910001, true);
+    if (empty($duplicatePurchase['duplicate']) || (int) $pdo->query("SELECT Balance FROM user WHERE id = '{$mainStoreUser}'")->fetchColumn() !== 8500) {
+        throw new RuntimeException('Manual storefront duplicate Telegram update was charged twice.');
+    }
+    try {
+        yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $singleProductId, 910002, true);
+        throw new RuntimeException('Manual storefront sold a single-use inventory item twice.');
+    } catch (RuntimeException $expectedOutOfStock) {
+        if (!str_contains($expectedOutOfStock->getMessage(), 'موجودی')) throw $expectedOutOfStock;
+    }
+
+    $productInsert->execute([$mainStoreToken, $mainCategoryId, 'Refund item', 'CI refund stock', 500, 'TOMAN', 'single']);
+    $refundProductId = (int) $pdo->lastInsertId();
+    $stockInsert->execute([$mainStoreToken, $refundProductId, 'text', 'ci-refund-stock']);
+    $refundPurchase = yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $refundProductId, 910003, true);
+    $refundResult = yazid_manual_store_finish_purchase($pdo, $mainStoreToken, (int) $refundPurchase['order_id'], static fn(array $order): array => ['ok' => false]);
+    if (!empty($refundResult['ok'])
+        || (int) $pdo->query("SELECT Balance FROM user WHERE id = '{$mainStoreUser}'")->fetchColumn() !== 8500
+        || (string) $pdo->query("SELECT status FROM manual_store_orders WHERE id = " . (int) $refundPurchase['order_id'])->fetchColumn() !== 'refunded'
+        || (string) $pdo->query("SELECT status FROM manual_store_inventory WHERE product_id = {$refundProductId}")->fetchColumn() !== 'available') {
+        throw new RuntimeException('Manual storefront delivery failure did not refund wallet and release stock.');
+    }
+
+    $resellerStoreToken = 'ci-reseller-store-token';
+    $resellerStoreUser = '9876543211';
+    $createStoreTestUser($resellerStoreUser, 0, $resellerStoreToken);
+    $dataRoot = $root . '/data';
+    $walletDir = $dataRoot . '/' . $resellerStoreUser;
+    if (!is_dir($dataRoot) && !mkdir($dataRoot, 0775, true) && !is_dir($dataRoot)) throw new RuntimeException('Unable to create CI wallet data directory.');
+    if (!mkdir($walletDir, 0775, true) && !is_dir($walletDir)) throw new RuntimeException('Unable to create CI reseller wallet directory.');
+    $walletPath = $walletDir . '/' . $resellerStoreUser . '.json';
+    file_put_contents($walletPath, json_encode(['Balance' => 5000]), LOCK_EX);
+    $categoryInsert->execute([$resellerStoreToken, 'Reseller CI Store']);
+    $resellerCategoryId = (int) $pdo->lastInsertId();
+    $sharedInsert = $pdo->prepare('INSERT INTO manual_store_products (bot_token, category_id, title, description, price, currency, delivery_mode, shared_delivery_type, shared_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $sharedInsert->execute([$resellerStoreToken, $resellerCategoryId, 'Shared RIAL item', 'CI shared delivery', 10000, 'RIAL', 'shared', 'text', 'ci-shared-payload']);
+    $sharedProductId = (int) $pdo->lastInsertId();
+
+    $jsonPurchase = yazid_manual_store_purchase($pdo, $resellerStoreToken, $resellerStoreUser, $sharedProductId, 910004);
+    $walletData = json_decode((string) file_get_contents($walletPath), true);
+    if ((int) ($walletData['Balance'] ?? -1) !== 4000) {
+        throw new RuntimeException('Reseller storefront did not debit the correct Toman equivalent for a RIAL product.');
+    }
+    $jsonRefund = yazid_manual_store_finish_purchase($pdo, $resellerStoreToken, (int) $jsonPurchase['order_id'], static fn(array $order): array => ['ok' => false]);
+    $walletData = json_decode((string) file_get_contents($walletPath), true);
+    if (!empty($jsonRefund['ok']) || (int) ($walletData['Balance'] ?? -1) !== 5000) {
+        throw new RuntimeException('Reseller JSON wallet refund did not restore the exact Toman debit.');
+    }
+    $sharedFirst = yazid_manual_store_purchase($pdo, $resellerStoreToken, $resellerStoreUser, $sharedProductId, 910005);
+    $sharedFirstDone = yazid_manual_store_finish_purchase($pdo, $resellerStoreToken, (int) $sharedFirst['order_id'], static fn(array $order): array => ['ok' => true]);
+    $sharedSecond = yazid_manual_store_purchase($pdo, $resellerStoreToken, $resellerStoreUser, $sharedProductId, 910006);
+    $sharedSecondDone = yazid_manual_store_finish_purchase($pdo, $resellerStoreToken, (int) $sharedSecond['order_id'], static fn(array $order): array => ['ok' => true]);
+    $walletData = json_decode((string) file_get_contents($walletPath), true);
+    if (empty($sharedFirstDone['ok']) || empty($sharedSecondDone['ok']) || (int) ($walletData['Balance'] ?? -1) !== 3000) {
+        throw new RuntimeException('Shared reseller storefront product could not be sold repeatedly.');
+    }
+    if (yazid_manual_store_categories($pdo, 'wrong-tenant') !== []) {
+        throw new RuntimeException('Manual storefront category query leaked another tenant\'s products.');
+    }
+    @unlink($walletPath);
+    @rmdir($walletDir);
+    @rmdir($dataRoot);
+    echo "MANUAL_STOREFRONT_TRANSACTION_INTEGRATION_OK\\n";
+
+
     // Legacy web-editor files must migrate into the shared DB map, then reset cleanly.
     $legacyDir = $root . '/lang/override';
     $legacyFile = $legacyDir . '/fa.php';
