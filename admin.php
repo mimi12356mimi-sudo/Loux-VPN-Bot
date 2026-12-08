@@ -472,6 +472,22 @@ if (($user['step'] ?? '') === 'get_location' && preg_match('/^product_panel_sele
     }
     $datain = '';
 }
+// Product categories in the add-product flow use immutable category IDs.
+// Telegram button labels are presentation only and are never used as identifiers.
+if (($user['step'] ?? '') === 'getcategory'
+    && preg_match('/^product_category_select_([1-9][0-9]*)$/', (string) $datain, $productCategorySelection)) {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    $productCategoryLookup = $pdo->prepare("SELECT id, remark FROM category WHERE id = :id LIMIT 1");
+    $productCategoryLookup->execute([':id' => (int) $productCategorySelection[1]]);
+    $productCategoryRow = $productCategoryLookup->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($productCategoryRow)) {
+        sendmessage($from_id, '❌ دسته‌بندی انتخاب‌شده دیگر وجود ندارد. دوباره از فهرست دسته‌بندی‌ها انتخاب کن.', $keyboardadmin, 'HTML');
+        return;
+    }
+    $selectedProductCategoryId = (int) $productCategoryRow['id'];
+    $text = (string) $productCategoryRow['remark'];
+    $datain = '';
+}
 $isGatewayOptionClick = preg_match('/^paygwopt-(\w+)$/', $datain, $gatewayOption);
 if ($isGatewayOptionClick) {
     $text = $textbotlang['keyboard'][$gatewayOption[1]] ?? '';
@@ -1971,7 +1987,19 @@ elseif ($datain == "systemsms") {
     }
     savedata("save", "Location", $text);
     if ($setting['statuscategorygenral'] == "oncategorys") {
-        sendmessage($from_id, $textbotlang['Admin']['category']['askName'], KeyboardCategoryadmin(), 'HTML');
+        $productCategoryKeyboard = ['inline_keyboard' => []];
+        $productCategoryRows = $pdo->query("SELECT id, remark FROM category ORDER BY display_order, id")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($productCategoryRows as $productCategoryRow) {
+            $productCategoryKeyboard['inline_keyboard'][] = [[
+                'text' => mb_substr(trim(stripCustomEmojiTags((string) $productCategoryRow['remark'])), 0, 60),
+                'callback_data' => 'product_category_select_' . (int) $productCategoryRow['id'],
+            ]];
+        }
+        $productCategoryKeyboard['inline_keyboard'][] = [[
+            'text' => $textbotlang['Admin']['backAdminBtn'],
+            'callback_data' => 'admin',
+        ]];
+        sendmessage($from_id, $textbotlang['Admin']['category']['askName'], json_encode($productCategoryKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
         step("getcategory", $from_id);
         return;
     }
@@ -1986,12 +2014,22 @@ elseif ($datain == "systemsms") {
     sendmessage($from_id, "حداکثر تعداد اتصال هم‌زمان (محدودیت کاربر/IP) را به عدد وارد کن.\n0 یعنی نامحدود.", $backadmin, 'HTML');
     step('get_product_ip_limit', $from_id);
 } elseif ($user['step'] == "getcategory") {
-    $category = select("category", "*", "remark", $text, "count");
-    if ($category == 0) {
+    $selectedCategoryId = (int) ($selectedProductCategoryId ?? 0);
+    if ($selectedCategoryId > 0) {
+        $categoryLookup = $pdo->prepare("SELECT id, remark FROM category WHERE id = :id LIMIT 1");
+        $categoryLookup->execute([':id' => $selectedCategoryId]);
+        $selectedCategory = $categoryLookup->fetch(PDO::FETCH_ASSOC);
+        $categoryName = is_array($selectedCategory) ? (string) $selectedCategory['remark'] : '';
+    } else {
+        // Backward compatibility for an in-progress legacy reply-keyboard selection.
+        $category = select("category", "*", "remark", $text, "count");
+        $categoryName = $category > 0 ? (string) $text : '';
+    }
+    if ($categoryName === '') {
         sendmessage($from_id, $textbotlang['Admin']['category']['notFoundAddFirst'], KeyboardCategoryadmin(), 'HTML');
         return;
     }
-    savedata("save", "category", $text);
+    savedata("save", "category", $categoryName);
     $userdata = json_decode($user['Processing_value'], true);
     $panel = select("marzban_panel", "*", "name_panel", $userdata['Location'], "select");
     if ($panel['type'] == "Manualsale") {
