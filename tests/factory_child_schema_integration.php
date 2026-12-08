@@ -121,6 +121,11 @@ try {
     if (!empty($singlePurchase['duplicate']) || (int) $pdo->query("SELECT Balance FROM user WHERE id = '{$mainStoreUser}'")->fetchColumn() !== 8500) {
         throw new RuntimeException('Manual storefront SQL wallet debit or single-stock reservation failed.');
     }
+    $pendingDuplicate = yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $singleProductId, 910009, true);
+    if (empty($pendingDuplicate['duplicate']) || (int) $pendingDuplicate['order_id'] !== (int) $singlePurchase['order_id']
+        || (int) $pdo->query("SELECT Balance FROM user WHERE id = '{$mainStoreUser}'")->fetchColumn() !== 8500) {
+        throw new RuntimeException('A pending storefront order was charged twice.');
+    }
     $singleDelivered = yazid_manual_store_finish_purchase($pdo, $mainStoreToken, (int) $singlePurchase['order_id'], static fn(array $order): array => ['ok' => true]);
     if (empty($singleDelivered['ok'])
         || (string) $pdo->query("SELECT status FROM manual_store_orders WHERE id = " . (int) $singlePurchase['order_id'])->fetchColumn() !== 'delivered'
