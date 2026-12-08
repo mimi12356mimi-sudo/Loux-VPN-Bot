@@ -48,6 +48,10 @@ $checks = [
     'duplicate Telegram updates and inventory reuse are constrained' =>
         str_contains($indexes, 'uniq_store_order_update')
         && str_contains($indexes, 'uniq_store_order_inventory'),
+    'pending orders cannot be charged twice and stale deliveries can be retried' =>
+        str_contains($lib, 'status IN (\'pending\', \'delivering\')')
+        && str_contains($lib, 'INTERVAL 120 SECOND')
+        && str_contains(file_get_contents($root . '/db/tables/manual_store_orders.php'), 'delivery_started_at TIMESTAMP'),
     'file delivery validates extension, basename and size' =>
         str_contains($lib, 'basename(')
         && str_contains($lib, '(conf|ovpn|txt)')
