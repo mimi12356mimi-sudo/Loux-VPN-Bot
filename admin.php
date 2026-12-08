@@ -3148,11 +3148,27 @@ elseif ($datain == "systemsms") {
     update("marzban_panel", "agent", $text, "name_panel", $user['Processing_value']);
     step('home', $from_id);
 } elseif ($text == $textbotlang['Admin']['managepanel']['btnSubLinkDomain'] && $adminrulecheck['rule'] == "administrator") {
-    $subPanel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
-    if (($subPanel['type'] ?? '') === 'x-ui_legacy') {
+    $subPanelKey = trim((string) ($user['Processing_value'] ?? ''));
+    $subPanel = $subPanelKey !== '' ? select("marzban_panel", "*", "name_panel", $subPanelKey, "select") : false;
+    if ((!$subPanel || !is_array($subPanel)) && ctype_digit($subPanelKey)) {
+        $subPanel = select("marzban_panel", "*", "id", $subPanelKey, "select");
+    }
+    if (!$subPanel || !is_array($subPanel)) {
+        sendmessage($from_id, '❌ پنل انتخاب‌شده پیدا نشد. از فهرست پنل‌ها دوباره وارد تنظیمات همان پنل شو.', $backadmin, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    $subPanelType = (string) ($subPanel['type'] ?? '');
+    if ($subPanelType === 'x-ui_legacy') {
         sendmessage($from_id, "🔗 <b>تنظیم لینک Subscription در 3x-ui قدیمی</b>\n\nاز همان کاربر آزمایشی که ساختی، لینک کامل Subscription را کپی و همین‌جا ارسال کن. ربات لینک را بررسی می‌کند و آدرس پایه را خودش استخراج می‌کند. لینک ورود پنل را نفرست.", $backadmin, 'HTML');
-    } else {
+    } elseif ($subPanelType === 'vpn_ui') {
+        sendmessage($from_id, "📌 <b>تنظیم لینک Subscription پنل VPN-UI / OpenVPN</b>\n\nیک کاربر آزمایشی در VPN-UI بساز و لینک کامل Subscription همان کاربر را بفرست. ربات پاسخ OpenVPN را بررسی می‌کند و فقط در صورت معتبر بودن، مسیر پایه را ذخیره می‌کند.", $backadmin, 'HTML');
+    } elseif (in_array($subPanelType, ['x-ui_single', 'hiddify'], true)) {
         sendmessage($from_id, $textbotlang['Admin']['managepanel']['askSubLinkSample'], $backadmin, 'HTML');
+    } else {
+        sendmessage($from_id, 'ℹ️ این نوع پنل لینک اشتراک را از طریق API خودش مدیریت می‌کند و به تنظیم دستی دامنه لینک ساب نیاز ندارد.', $backadmin, 'HTML');
+        step('home', $from_id);
+        return;
     }
     step('GeturlNewx', $from_id);
 } elseif ($user['step'] == "GeturlNewx") {
@@ -3160,7 +3176,16 @@ elseif ($datain == "systemsms") {
         sendmessage($from_id, $textbotlang['Admin']['managepanel']['invalidDomain'], $backadmin, 'HTML');
         return;
     }
-    $typepanel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
+    $subPanelKey = trim((string) ($user['Processing_value'] ?? ''));
+    $typepanel = $subPanelKey !== '' ? select("marzban_panel", "*", "name_panel", $subPanelKey, "select") : false;
+    if ((!$typepanel || !is_array($typepanel)) && ctype_digit($subPanelKey)) {
+        $typepanel = select("marzban_panel", "*", "id", $subPanelKey, "select");
+    }
+    if (!$typepanel || !is_array($typepanel)) {
+        sendmessage($from_id, '❌ پنل انتخاب‌شده پیدا نشد. تنظیم لینک لغو شد؛ دوباره از تنظیمات همان پنل شروع کن.', $backadmin, 'HTML');
+        step('home', $from_id);
+        return;
+    }
     if (($typepanel['type'] ?? '') === 'x-ui_legacy') {
         $sampleUrl = rtrim($text, '/');
         $panelUrl = rtrim((string) ($typepanel['url_panel'] ?? ''), '/');
@@ -3249,7 +3274,7 @@ elseif ($datain == "systemsms") {
         $text = rtrim((string) (parse_url($text, PHP_URL_SCHEME) . '://' . parse_url($text, PHP_URL_HOST) . (parse_url($text, PHP_URL_PORT) ? ':' . parse_url($text, PHP_URL_PORT) : '') . $basePath), '/');
     }
     outtypepanel($typepanel['type'], $textbotlang['Admin']['managepanel']['changedUrlPanel']);
-    update("marzban_panel", "linksubx", $text, "name_panel", $user['Processing_value']);
+    update("marzban_panel", "linksubx", $text, "name_panel", $typepanel['name_panel']);
     if (($typepanel['type'] ?? '') === 'x-ui_legacy') {
         update("marzban_panel", "sublink", "onsublink", "code_panel", $typepanel['code_panel']);
     }
@@ -10540,16 +10565,25 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     config_set('pay', "marchent_floypay", $text);
     step('home', $from_id);
 } elseif ($text == $textbotlang['keyboard']['subLinkDomain'] && $adminrulecheck['rule'] == "administrator") {
-    $panel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
-    if (!$panel || ($panel['type'] ?? '') !== 'vpn_ui') {
-        sendmessage($from_id, $textbotlang['Admin']['managepanel']['notFound'], null, 'HTML');
+    $panelKey = trim((string) ($user['Processing_value'] ?? ''));
+    $panel = $panelKey !== '' ? select("marzban_panel", "*", "name_panel", $panelKey, "select") : false;
+    if ((!$panel || !is_array($panel)) && ctype_digit($panelKey)) {
+        $panel = select("marzban_panel", "*", "id", $panelKey, "select");
+    }
+    if (!$panel || !is_array($panel)) {
+        sendmessage($from_id, '❌ پنل انتخاب‌شده پیدا نشد. از فهرست پنل‌ها دوباره وارد شو.', $backadmin, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    if (($panel['type'] ?? '') !== 'vpn_ui') {
+        sendmessage($from_id, 'ℹ️ راهنمای OpenVPN و تنظیم اختصاصی لینک ساب فقط برای VPN-UI است؛ این پنل به این تنظیم نیاز ندارد.', $backadmin, 'HTML');
+        step('home', $from_id);
         return;
     }
     $currentSubBase = trim((string) ($panel['linksubx'] ?? ''));
-    $prompt = $textbotlang['Admin']['managepanel']['askSubLinkSample']
-        . "\n\nپایه فعلی: <code>" . htmlspecialchars($currentSubBase !== '' ? $currentSubBase : 'تنظیم نشده', ENT_QUOTES, 'UTF-8') . "</code>";
+    $prompt = "📌 <b>تنظیم لینک Subscription پنل VPN-UI / OpenVPN</b>\n\nلینک کامل Subscription یک کاربر آزمایشی VPN-UI را ارسال کن.";
+    if ($currentSubBase !== '') $prompt .= "\n\nپایه فعلی: <code>" . htmlspecialchars($currentSubBase, ENT_QUOTES, 'UTF-8') . "</code>";
     sendmessage($from_id, $prompt, $backadmin, 'HTML');
-    // Reuse the shared GeturlNewx validator for VPN-UI subscription URLs.
     step('GeturlNewx', $from_id);
 } elseif ($text == $textbotlang['keyboard']['panelSetting']) {
     $panel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
