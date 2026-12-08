@@ -21,4 +21,10 @@ return [
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         delivered_at TIMESTAMP NULL DEFAULT NULL
         SQL,
+    'columns' => [
+        ['user_bottype', null, 'VARCHAR(200) NULL'],
+        ['wallet_type', 'sql', "VARCHAR(10) NOT NULL DEFAULT 'sql'"],
+        ['wallet_debit', 0, 'BIGINT UNSIGNED NOT NULL DEFAULT 0'],
+        ['delivery_started_at', null, 'TIMESTAMP NULL DEFAULT NULL'],
+    ],
 ];
