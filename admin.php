@@ -460,14 +460,15 @@ if (($user['step'] ?? '') === 'get_location' && preg_match('/^product_panel_sele
     if ($productPanelSelection[1] === 'all') {
         $text = '/all';
     } else {
-        $productPanelLookup = $pdo->prepare("SELECT name_panel FROM marzban_panel WHERE id = :id LIMIT 1");
+        $productPanelLookup = $pdo->prepare("SELECT id, name_panel FROM marzban_panel WHERE id = :id LIMIT 1");
         $productPanelLookup->execute([':id' => (int) $productPanelSelection[1]]);
-        $productPanelName = $productPanelLookup->fetchColumn();
-        if (!is_string($productPanelName) || $productPanelName === '') {
+        $productPanelRow = $productPanelLookup->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($productPanelRow) || empty($productPanelRow['id'])) {
             sendmessage($from_id, '❌ پنل انتخاب‌شده دیگر وجود ندارد. دوباره از فهرست پنل‌ها انتخاب کن.', $keyboardadmin, 'HTML');
             return;
         }
-        $text = $productPanelName;
+        $selectedProductPanelId = (int) $productPanelRow['id'];
+        $text = (string) $productPanelRow['name_panel'];
     }
     $datain = '';
 }
@@ -1951,10 +1952,17 @@ elseif ($datain == "systemsms") {
     step('get_location', $from_id);
 } elseif ($user['step'] == "get_location") {
     if ($text !== '/all') {
-        // The inline callback has already resolved the immutable panel ID.
-        // Validate that the selected canonical name still belongs to a panel.
-        $selectedPanel = select("marzban_panel", "*", "name_panel", $text, "select");
-        if (!is_array($selectedPanel) || empty($selectedPanel['id'])) {
+        // Continue with the exact row selected by callback ID, never by display name.
+        $selectedPanelId = (int) ($selectedProductPanelId ?? 0);
+        if ($selectedPanelId < 1) {
+            sendmessage($from_id, $textbotlang['Admin']['managepanel']['invalidSelection'], $keyboardadmin, 'HTML');
+            step('home', $from_id);
+            return;
+        }
+        $selectedPanelQuery = $pdo->prepare("SELECT * FROM marzban_panel WHERE id = :id LIMIT 1");
+        $selectedPanelQuery->execute([':id' => $selectedPanelId]);
+        $selectedPanel = $selectedPanelQuery->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($selectedPanel)) {
             sendmessage($from_id, $textbotlang['Admin']['managepanel']['invalidSelection'], $keyboardadmin, 'HTML');
             step('home', $from_id);
             return;
