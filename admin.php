@@ -188,7 +188,10 @@ if (!empty($callback_query_id)
             : "\n➕ امکان ساخت " . (3 - $count) . " ربات دیگر وجود دارد.";
         if ($count > 0) $message .= "\n\nبرای مدیریت هر ربات، دکمه مربوط به همان ربات را بزن.";
         if (!$factoryBots && !$legacyBots) $message .= "\n\nهنوز ربات نمایندگی برای این کاربر ساخته نشده است.";
-        if ($count < 3 && (!isset($factory_parent_dbname) || (string) $factory_parent_dbname === (string) $dbname)) {
+        // Do not block this flow based on the currently displayed ID: the admin
+        // enters the actual target ID after sending the bot token. ybf_create()
+        // enforces the three-bot quota against that entered ID.
+        if (!isset($factory_parent_dbname) || (string) $factory_parent_dbname === (string) $dbname) {
             $buttons[] = [['text' => '➕ افزودن ربات نماینده', 'callback_data' => 'factoryadd_' . $agentId]];
         }
         $backCallback = ($agent && ($agent['agent'] ?? 'f') !== 'f') ? 'manageuser_' . $agentId : 'agentlistusers';
