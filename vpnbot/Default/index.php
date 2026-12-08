@@ -16,6 +16,7 @@ require_once $Pathfiles . 'jdf.php';
 require_once $Pathfiles . 'panels.php';
 require_once 'func.php';
 require_once 'botapi.php';
+require_once $Pathfiles . 'panel/reseller_bot_commands.php';
 require_once __DIR__ . '/support_media.php';
 require_once 'keyboard.php';
 require_once $Pathfiles . 'vendor/autoload.php';
@@ -130,6 +131,15 @@ if (!is_array($admin_ids)) {
 $setting = json_decode($dataBase['setting'], true);
 if (!is_array($setting)) {
     $setting = [];
+}
+// Keep existing reseller bots' BotFather menu in sync when their customers start the bot.
+if (preg_match('/^\\/start(?:@\\w+)?(?:\\s|$)/i', trim((string) $text))) {
+    $commandMenuResult = telegram('setMyCommands', [
+        'commands' => json_encode(yazid_reseller_bot_commands(), JSON_UNESCAPED_UNICODE),
+    ], $ApiToken);
+    if (empty($commandMenuResult['ok'])) {
+        error_log('YAZID reseller command menu refresh failed: ' . (string) ($commandMenuResult['description'] ?? 'Telegram API error'));
+    }
 }
 $storedAgentMessages = is_array($setting['agent_bot_messages'] ?? null) ? $setting['agent_bot_messages'] : [];
 if (!is_array($text_bot_var['messages'] ?? null)) {
