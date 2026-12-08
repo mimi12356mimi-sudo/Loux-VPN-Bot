@@ -9,6 +9,7 @@ $agentKeyboard = file_get_contents($root . '/vpnbot/Default/keyboard.php');
 $agentAdmin = file_get_contents($root . '/vpnbot/Default/admin.php');
 $installer = file_get_contents($root . '/install.sh');
 $language = file_get_contents($root . '/lang/fa.php');
+$keyboard = file_get_contents($root . '/keyboard.php');
 $singleAdmin = file_get_contents($root . '/admin.php');
 $mainKeyboard = file_get_contents($root . '/index.php');
 $checks = [
@@ -82,6 +83,23 @@ $checks = [
         && strpos($admin, 'این شناسه در سیستم نماینده ثبت‌شده نیست') === false
         && strpos($admin, '$backCallback = ($agent &&') !== false
         && strpos($admin, 'enforces the three-bot quota against that entered ID') !== false,
+    'service QR images are delivered through the shared test and paid service path' =>
+        strpos($function, 'function sendServiceQrCodes(') !== false
+        && strpos($function, 'sendServiceQrCodes($user_id, $subscription, $configItems, $wireguard') !== false
+        && strpos($function, "telegram('sendphoto'") !== false,
+    'QR generation uses the actual subscription or supported config payload' =>
+        strpos($function, 'createqrcode($payload)') !== false
+        && strpos($function, 'vless://|vmess://|trojan://') !== false
+        && strpos($function, 'YAZID-Service-QR.png') !== false,
+    'main and reseller test receipts use the editable password-aware test template' =>
+        strpos($main, 'afterTextIbsng') !== false
+        && strpos($agent, 'afterTextIbsng') !== false
+        && strpos($language, "'afterTextIbsng' =>") !== false,
+    'main admin tools expose a manual database backup and use the shared backup sender' =>
+        strpos($keyboard, "['text' => \$textbotlang['keyboard']['manualMainBackup']]") !== false
+        && strpos($language, "'manualMainBackup' =>") !== false
+        && strpos($admin, "\$textbotlang['keyboard']['manualMainBackup']") !== false
+        && strpos($admin, "yazid_secure_backup_send(") !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
