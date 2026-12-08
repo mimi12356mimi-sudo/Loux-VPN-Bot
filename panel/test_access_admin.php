@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 function yazid_main_test_access_admin_handle(int $adminId, string $text, string $callbackData, int $messageId, array $update, array $user, string $keyboardAdmin): bool
 {
+    global $textbotlang;
     $stepName = (string) ($user['step'] ?? '');
     $settings = config_all('setting');
     $modes = [
@@ -34,7 +35,7 @@ function yazid_main_test_access_admin_handle(int $adminId, string $text, string 
         }
     };
 
-    if ($text === '🧪 محدودیت سرویس تست' || $callbackData === 'main_test_access') {
+    if ($text === ($textbotlang['keyboard']['setTestAccountLimitAll'] ?? '') || $text === '🧪 محدودیت سرویس تست' || $callbackData === 'main_test_access') {
         step('home', $adminId);
         $show();
         return true;
