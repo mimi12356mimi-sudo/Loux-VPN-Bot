@@ -7478,6 +7478,41 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     }
 } elseif ($text == $textbotlang['keyboard']['setProtocolInbound'] || $text == $textbotlang['Admin']['managepanel']['btnSetGroupName']) {
     $selectedPanelForProtocol = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
+    if (($selectedPanelForProtocol['type'] ?? '') === 'x-ui_legacy') {
+        require_once __DIR__ . '/panels/Api/x-ui_legacy.php';
+        $legacySession = yazidXuiLegacyLogin($selectedPanelForProtocol);
+        if (empty($legacySession['ok'])) {
+            sendmessage($from_id, "❌ اتصال به 3x-ui قدیمی ناموفق بود: " . htmlspecialchars((string) ($legacySession['msg'] ?? 'خطای نامشخص'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $panelOptions['x-ui_legacy'], 'HTML');
+            return;
+        }
+        try { $legacyList = yazidXuiLegacyInbounds($legacySession); }
+        finally { yazidXuiLegacyLogout($legacySession); }
+        if (empty($legacyList['ok']) || !is_array($legacyList['inbounds'] ?? null)) {
+            sendmessage($from_id, "❌ دریافت فهرست Inboundهای 3x-ui ناموفق بود: " . htmlspecialchars((string) ($legacyList['msg'] ?? 'پاسخ نامعتبر پنل'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $panelOptions['x-ui_legacy'], 'HTML');
+            return;
+        }
+        $legacyChoices = [];
+        $legacyKeyboard = ['keyboard' => [], 'resize_keyboard' => true];
+        foreach ($legacyList['inbounds'] as $legacyInbound) {
+            if (!is_array($legacyInbound) || empty($legacyInbound['enable'])) continue;
+            $legacyId = (int) ($legacyInbound['id'] ?? 0);
+            if ($legacyId < 1) continue;
+            $legacyProtocol = (string) ($legacyInbound['protocol'] ?? 'unknown');
+            $legacyRemark = (string) ($legacyInbound['remark'] ?? $legacyProtocol);
+            $legacyLabel = $legacyRemark . ' | ' . $legacyProtocol . ' | ID ' . $legacyId;
+            $legacyChoices[$legacyLabel] = $legacyId;
+            $legacyKeyboard['keyboard'][] = [['text' => $legacyLabel]];
+        }
+        if (!$legacyChoices) {
+            sendmessage($from_id, "❌ هیچ Inbound فعال در پنل پیدا نشد. ابتدا یک Inbound فعال بساز و دوباره تلاش کن.", $panelOptions['x-ui_legacy'], 'HTML');
+            return;
+        }
+        $legacyKeyboard['keyboard'][] = [['text' => $textbotlang['Admin']['backAdminBtn']]];
+        update("user", "Processing_value_one", json_encode($legacyChoices, JSON_UNESCAPED_UNICODE), "id", $from_id);
+        sendmessage($from_id, "⚙️ <b>انتخاب Inbound در 3x-ui قدیمی</b>\n\nInbound فعال موردنظر برای ساخت کانفیگ را انتخاب کن. شناسه به‌صورت خودکار ذخیره می‌شود.", json_encode($legacyKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
+        step("setinboundandprotocol", $from_id);
+        return;
+    }
     if (($selectedPanelForProtocol['type'] ?? '') === 'vpn_ui') {
         $vpnUiSession = yazidVpnUiLogin($selectedPanelForProtocol);
         if (empty($vpnUiSession['ok'])) {
@@ -7525,6 +7560,20 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     step("setinboundandprotocol", $from_id);
 } elseif ($user['step'] == "setinboundandprotocol") {
     $panel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
+    if (($panel['type'] ?? '') === 'x-ui_legacy') {
+        $legacyChoices = json_decode((string) ($user['Processing_value_one'] ?? ''), true);
+        $selectedInboundId = is_array($legacyChoices) ? (int) ($legacyChoices[(string) $text] ?? 0) : 0;
+        if ($selectedInboundId < 1) {
+            sendmessage($from_id, "❌ انتخاب Inbound معتبر نیست. از دکمه تنظیم پروتکل و Inbound دوباره وارد شو.", $panelOptions['x-ui_legacy'], 'HTML');
+            step("home", $from_id);
+            return;
+        }
+        update("marzban_panel", "inboundid", $selectedInboundId, "name_panel", $user['Processing_value']);
+        update("user", "Processing_value_one", "0", "id", $from_id);
+        step("home", $from_id);
+        sendmessage($from_id, "✅ Inbound فعال ذخیره شد. حالا از مدیریت پنل گزینه «تنظیم لینک ساب» را بزن و آدرس پایه Subscription را ثبت کن.", $panelOptions['x-ui_legacy'], 'HTML');
+        return;
+    }
     if (($panel['type'] ?? '') === 'vpn_ui') {
         $vpnUiChoices = json_decode((string) ($user['Processing_value_one'] ?? ''), true);
         $selectedInboundId = is_array($vpnUiChoices) ? (int) ($vpnUiChoices[(string) $text] ?? 0) : 0;
