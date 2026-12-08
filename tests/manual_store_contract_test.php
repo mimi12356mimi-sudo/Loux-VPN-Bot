@@ -41,6 +41,10 @@ $checks = [
         str_contains($lib, "status = 'refunded'")
         && str_contains($lib, 'Balance = Balance + ?')
         && str_contains($lib, "status = 'available', order_id = NULL"),
+    'rial price refunds use the exact toman wallet debit' =>
+        str_contains($lib, 'wallet_debit')
+        && str_contains($lib, 'ceil($price / 10)')
+        && str_contains(file_get_contents($root . '/db/tables/manual_store_orders.php'), 'wallet_debit BIGINT'),
     'duplicate Telegram updates and inventory reuse are constrained' =>
         str_contains($indexes, 'uniq_store_order_update')
         && str_contains($indexes, 'uniq_store_order_inventory'),
