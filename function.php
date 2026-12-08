@@ -1134,7 +1134,7 @@ function generateUsername($from_id, $Metode, $username, $randomString, $text, $n
             $generated = $namecustome . "_" . $setting['numbercount'];
             break;
         case 'numericIdSequential':
-            $generated = $from_id . "_" . $user['number_username'];
+            $generated = 'yzd_' . $randomString . "_" . $user['number_username'];
             break;
         case 'agentCustomTextSequential':
             if ($usernamecustom == "none")
