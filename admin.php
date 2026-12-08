@@ -2846,6 +2846,7 @@ elseif ($datain == "systemsms") {
     } else {
         $text_expie_agent = "";
     }
+    $user['limit_usertest'] = $user['test_limit_override'] ?? $user['limit_usertest'];
     $textinfouser = sprintf($textbotlang['Admin']['manageUser']['infoSummary'], $user['User_Status'], $user['username'], $id_user, $id_user, $user['codeInvitation'], $userjoin, $lastmessage, $user['limit_usertest'], $roll_Status, $user['number'], $user['agent'], $user['affiliatescount'], $user['affiliates'], $userverify, $showcart, $user['score'], $sumvolume['SUM(Volume)'], $text_expie_agent, $user['Balance'], $dayListSell['COUNT(*)'], $balanceall['SUM(price)'], $subbuyuser['SUM(price_product)'], $user['pricediscount'], $listhours, $suminvoicehours, $listmonth, $suminvoicemonth);
     if (isset($datain[0]) && $datain[0] == "u") {
         telegram('answerCallbackQuery', array(
