@@ -68,7 +68,8 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
 
         $price = (int) ($product['price'] ?? 0);
         $currency = (string) ($product['currency'] ?? 'TOMAN');
-        if ($price <= 0 || !in_array($currency, ['TOMAN', 'RIAL'], true)) {
+        $walletDebit = $currency === 'RIAL' ? (int) ceil($price / 10) : $price;
+        if ($price <= 0 || $walletDebit <= 0 || !in_array($currency, ['TOMAN', 'RIAL'], true)) {
             throw new RuntimeException('قیمت یا واحد پول محصول معتبر نیست.');
         }
 
@@ -107,7 +108,7 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
         if ($walletType === 'sql') {
             $debitSql = 'UPDATE user SET Balance = Balance - ? WHERE id = ? AND (bottype = ? OR bottype IS NULL) AND Balance - ? >= ?';
             $debit = $pdo->prepare($debitSql);
-            $debit->execute([$price, $userId, $botToken, $price, $minimumBalance]);
+            $debit->execute([$walletDebit, $userId, $botToken, $walletDebit, $minimumBalance]);
             if ($debit->rowCount() !== 1) throw new RuntimeException('موجودی کیف پول برای خرید این محصول کافی نیست.');
         } else {
             // Reseller customers use their established per-bot JSON wallet.
@@ -125,8 +126,8 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
                 throw new RuntimeException('ساختار کیف پول کاربر معتبر نیست.');
             }
             $walletBalance = (int) $walletData['Balance'];
-            if ($walletBalance - $price < $minimumBalance) throw new RuntimeException('موجودی کیف پول برای خرید این محصول کافی نیست.');
-            $walletData['Balance'] = $walletBalance - $price;
+            if ($walletBalance - $walletDebit < $minimumBalance) throw new RuntimeException('موجودی کیف پول برای خرید این محصول کافی نیست.');
+            $walletData['Balance'] = $walletBalance - $walletDebit;
             $walletEncoded = json_encode($walletData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if (!is_string($walletEncoded)) throw new RuntimeException('ذخیره موجودی کیف پول ناموفق بود.');
             rewind($walletHandle);
@@ -136,11 +137,11 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
         }
 
         $orderStmt = $pdo->prepare('INSERT INTO manual_store_orders
-            (bot_token, telegram_update_id, user_id, user_bottype, wallet_type, product_id, product_title, price, currency, inventory_id, delivery_type, delivery_payload, file_name, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'pending\')');
+            (bot_token, telegram_update_id, user_id, user_bottype, wallet_type, product_id, product_title, price, wallet_debit, currency, inventory_id, delivery_type, delivery_payload, file_name, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'pending\')');
         $orderStmt->execute([
             $botToken, $updateId > 0 ? $updateId : null, $userId, $user['bottype'] !== null ? (string) $user['bottype'] : null, $walletType, $productId,
-            (string) $product['title'], $price, $currency, $inventoryId, $deliveryType, $payload, $fileName,
+            (string) $product['title'], $price, $walletDebit, $currency, $inventoryId, $deliveryType, $payload, $fileName,
         ]);
         $orderId = (int) $pdo->lastInsertId();
 
@@ -236,7 +237,7 @@ function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $ord
                 if (!is_array($walletData) || !array_key_exists('Balance', $walletData)) {
                     throw new RuntimeException('فایل کیف پول برای بازپرداخت معتبر نیست.');
                 }
-                $walletData['Balance'] = (int) $walletData['Balance'] + (int) $order['price'];
+                $walletData['Balance'] = (int) $walletData['Balance'] + (int) ($order['wallet_debit'] ?? $order['price']);
                 $walletEncoded = json_encode($walletData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 rewind($walletHandle);
                 if (!is_string($walletEncoded) || !ftruncate($walletHandle, 0) || fwrite($walletHandle, $walletEncoded) === false || !fflush($walletHandle)) {
