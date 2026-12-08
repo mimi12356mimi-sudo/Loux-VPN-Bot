@@ -150,6 +150,53 @@ try {
         throw new RuntimeException('Manual storefront delivery failure did not refund wallet and release stock.');
     }
 
+
+    require_once $root . '/panel/reseller_test_access.php';
+    $pdo->prepare('UPDATE user SET register = ? WHERE id = ?')->execute([(string) (time() - 3600), $mainStoreUser]);
+    $testInvoiceInsert = $pdo->prepare('INSERT INTO invoice
+        (id_user, id_invoice, username, time_sell, Service_location, name_product, price_product, Volume, Service_time, Status, is_test, notifctions)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)');
+    $testInvoiceInsert->execute([$mainStoreUser, 'ci-test-main-' . bin2hex(random_bytes(3)), 'ci_test_main', time() - 600, 'CI', 'Renamed test product', '0', '1', '1', 'active', '{}']);
+    $mainPolicySettings = ['test_access_mode' => 'all', 'test_limit_per_user' => 2];
+    $mainPolicy = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    if (empty($mainPolicy['allowed']) || (int) $mainPolicy['used'] !== 1 || (int) $mainPolicy['remaining'] !== 1) {
+        throw new RuntimeException('Main bot lifetime test history was not counted using the stable test marker.');
+    }
+    $mainPolicySettings['test_access_mode'] = 'no_history';
+    $mainPolicySettings['test_access_cohort_cutoff_at'] = (string) (time() - 300);
+    $mainNoHistory = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    $mainPolicySettings['test_access_mode'] = 'has_history';
+    $mainHasHistory = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    if (!empty($mainNoHistory['allowed']) || empty($mainHasHistory['allowed'])) {
+        throw new RuntimeException('Main bot no-history and has-history test cohorts are incorrect.');
+    }
+    $mainPolicySettings['test_access_mode'] = 'new';
+    $mainPolicySettings['test_access_activated_at'] = (string) time();
+    $mainNewOnly = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    $mainPolicySettings['test_access_mode'] = 'disabled';
+    $mainDisabled = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    if (!empty($mainNewOnly['allowed']) || !empty($mainDisabled['allowed'])) {
+        throw new RuntimeException('Main bot new-only or disabled test access mode was not enforced.');
+    }
+    $pdo->prepare('UPDATE user SET test_limit_override = 0 WHERE id = ?')->execute([$mainStoreUser]);
+    $mainPolicySettings['test_access_mode'] = 'all';
+    $mainOverride = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    if (!empty($mainOverride['allowed'])) throw new RuntimeException('Per-user test quota override was ignored.');
+    $pdo->prepare('UPDATE user SET test_limit_override = NULL WHERE id = ?')->execute([$mainStoreUser]);
+
+    $pdo->prepare('INSERT INTO invoice
+        (id_user, id_invoice, username, time_sell, Service_location, name_product, price_product, Volume, Service_time, Status, is_test, bottype, notifctions)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')->execute([
+            $resellerStoreUser, 'ci-test-reseller-' . bin2hex(random_bytes(3)), 'ci_test_reseller', time() - 600,
+            'CI', 'سرویس تست', '0', '1', '1', 'active', $resellerStoreToken, '{}'
+        ]);
+    $resellerUserRow = $pdo->query("SELECT * FROM user WHERE id = '{$resellerStoreUser}'")->fetch(PDO::FETCH_ASSOC);
+    $resellerPolicy = yazid_reseller_test_access($pdo, $resellerUserRow, ['test_access_mode' => 'all', 'test_limit_per_user' => 2], $resellerStoreToken, 1);
+    $wrongTenantPolicy = yazid_reseller_test_access($pdo, $resellerUserRow, ['test_access_mode' => 'all', 'test_limit_per_user' => 2], 'wrong-token', 1);
+    if (empty($resellerPolicy['allowed']) || (int) $resellerPolicy['used'] !== 1 || (int) $wrongTenantPolicy['used'] !== 0) {
+        throw new RuntimeException('Reseller test quota history is not isolated by bot token.');
+    }
+
     $resellerStoreToken = 'ci-reseller-store-token';
     $resellerStoreUser = '9876543211';
     $createStoreTestUser($resellerStoreUser, 0, $resellerStoreToken);
