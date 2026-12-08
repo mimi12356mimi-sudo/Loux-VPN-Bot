@@ -1513,20 +1513,15 @@ if (($text == $text_bot_var['btn_keyboard']['buy'] || $datain == 'buy') && $sett
     $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard')
         ? (string) ($dataoutput['subscription_url'] ?? '')
         : '';
-    $textafterpay = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  روز
-🗜 حجم سرویس:  {volume} گیگابایت";
-    $textmanual = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-🇺🇳 لوکیشن: {location}";
-    if (($marzban_list_get['type'] ?? '') === 'Manualsale') $textafterpay = $textmanual;
-    if (($marzban_list_get['type'] ?? '') === 'ibsng' && !empty($datatextbot['textafterpayibsng'])) $textafterpay = $datatextbot['textafterpayibsng'];
+    // Keep reseller purchase receipts consistent with the editable YAZID message templates.
+    $textafterpay = $textbotlang['textbot']['afterPay'] ?? '🎉 سرویس شما با موفقیت فعال شد';
+    if (($marzban_list_get['type'] ?? '') === 'Manualsale') {
+        $textafterpay = $textbotlang['textbot']['manual'] ?? $textafterpay;
+    } elseif (($marzban_list_get['type'] ?? '') === 'WGDashboard') {
+        $textafterpay = $textbotlang['textbot']['wgDashboard'] ?? $textafterpay;
+    } elseif (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $textafterpay = $textbotlang['textbot']['afterPayIbsng'] ?? $textafterpay;
+    }
     if (intval($datafactor['Service_time']) === 0) $datafactor['Service_time'] = $textbotlang['users']['status']['unlimited'];
     if (intval($datafactor['Volume_constraint']) === 0) $datafactor['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
     $textcreatuser = str_replace('{username}', "<code>{$dataoutput['username']}</code>", $textafterpay);
