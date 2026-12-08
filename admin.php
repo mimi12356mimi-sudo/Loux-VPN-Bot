@@ -684,6 +684,7 @@ if ($datain == "paygwback") {
     sendmessage($from_id, $textbotlang['Admin']['getlimitusertest']['setLimit'], $keyboardadmin, 'HTML');
     step('home', $from_id);
     update("user", "limit_usertest", $text, "id", $user['Processing_value']);
+    update("user", "test_limit_override", (int) $text, "id", $user['Processing_value']);
 } elseif ($text == $textbotlang['Admin']['getlimitusertest']['setLimitBtn'] && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['Admin']['getlimitusertest']['limitAll'], $backadmin, 'HTML');
     step('limit_usertest_allusers', $from_id);
