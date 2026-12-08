@@ -3098,8 +3098,15 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
     )));
     $configItems = array_values(array_unique($regularConfigItems));
 
-    // Keep long subscription URLs out of the photo caption; the copy button
-    // below delivers the complete link without risking Telegram's 1024-char cap.
+    // Show a short subscription link in the same receipt when it fits Telegram's
+    // photo-caption limit. Longer links remain available through the copy button.
+    if (!$isWireguardDashboard && $subscription !== '' && ($panel_info['sublink'] ?? 'offsublink') === 'onsublink') {
+        $safeSubscription = htmlspecialchars($subscription, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $captionWithLink = rtrim($caption) . "\n\n🔗 <b>لینک اشتراک:</b>\n<code>" . $safeSubscription . "</code>";
+        if (mb_strlen($captionWithLink, 'UTF-8') <= 1024) {
+            $caption = $captionWithLink;
+        }
+    }
 
     // WGDashboard returns the actual .conf payload in subscription_url, not a URL.
     $receiptRows = [];
