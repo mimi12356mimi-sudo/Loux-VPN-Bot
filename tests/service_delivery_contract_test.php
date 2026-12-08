@@ -21,7 +21,7 @@ $checks = [
         && strpos($function, 'sendmessage($user_id, $caption') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'"),
     'raw WireGuard URI is excluded from text configs' =>
         strpos($function, "if (stripos(\$item, 'wireguard://') === 0)") !== false
-        && strpos($main, 'stripos(trim($link), \'wireguard://\') !== 0') !== false,
+        && strpos($function, '$configItems = array_values(array_unique($regularConfigItems));') !== false,
     'WireGuard files are sent independently of generic config toggle' =>
         strpos($function, 'sendWireguardFiles($user_id, $wireguard, $username_service);') !== false,
     'OpenVPN profiles are sent as files' =>
