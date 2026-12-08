@@ -59,6 +59,13 @@ try {
     $missing = array_values(array_diff($expectedTables, $actualTables));
     if ($missing) throw new RuntimeException('Missing tables after child init: ' . implode(', ', $missing));
 
+    $supportColumns = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = " . $pdo->quote($db) . " AND TABLE_NAME = 'support_message'")->fetchAll(PDO::FETCH_COLUMN);
+    foreach (['source_payload', 'reply_payload', 'media_group_id'] as $requiredSupportColumn) {
+        if (!in_array($requiredSupportColumn, $supportColumns, true)) {
+            throw new RuntimeException("Support media schema is missing {$requiredSupportColumn}");
+        }
+    }
+
     $adminCount = (int) $pdo->query('SELECT COUNT(*) FROM admin')->fetchColumn();
     if ($adminCount !== 1) throw new RuntimeException("Expected one seeded owner admin; got {$adminCount}");
 
