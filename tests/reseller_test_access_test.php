@@ -9,7 +9,7 @@ foreach (['all', 'new', 'no_history', 'has_history', 'disabled'] as $mode) {
         throw new RuntimeException('Missing reseller test access mode: ' . $mode);
     }
 }
-foreach (["bottype = ?", 'name_product = ?', "'Unsuccessful'", 'test_access_activated_at', 'test_access_cohort_cutoff_at'] as $required) {
+foreach (["bottype = ?", 'name_product = ?', "'Unsuccessful'", 'test_access_activated_at', 'test_access_cohort_cutoff_at', 'test_limit_override'] as $required) {
     if (!str_contains($source, $required)) {
         throw new RuntimeException('Reseller test access must preserve tenant-scoped lifetime history: ' . $required);
     }
