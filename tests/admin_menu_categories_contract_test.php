@@ -82,7 +82,7 @@ foreach ($requiredSubmenuActions as $category => $actions) {
 
 if (!str_contains($keyboard, "\$textbotlang['Admin']['backAdminBtn']"))
     exit(1);
-if (!str_contains($admin, '$backmenu_register(["addchannelid"], $adminMenuReportsKeyboard);'))
+if (!str_contains($admin, '$backmenu_register(["addchannelid"], $adminMenuReportsKeyboard);') || !str_contains($admin, 'if ($adminrulecheck[\'rule\'] == "administrator")'))
     exit(1);
 if (!str_contains($admin, "sendmessage(\$from_id, \$textbotlang['Admin']['Channel']['setChannelReport'], \$adminMenuReportsKeyboard"))
     exit(1);
