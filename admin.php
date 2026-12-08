@@ -1917,9 +1917,28 @@ elseif ($datain == "systemsms") {
     sendmessage($from_id, $textbotlang['Admin']['Product']['serviceLocation'], $json_list_marzban_panel, 'HTML');
     step('get_location', $from_id);
 } elseif ($user['step'] == "get_location") {
-    if ($text != '/all' && !rowExists("marzban_panel", "name_panel", $text)) {
-        sendmessage($from_id, $textbotlang['Admin']['managepanel']['invalidSelection'], null, 'HTML');
-        return;
+    if ($text !== '/all') {
+        // Telegram may return the visible fallback emoji text instead of the
+        // stored <tg-emoji> markup when a reply-keyboard button is tapped.
+        // Resolve both forms, then persist the canonical database panel name.
+        $inputPanelName = trim(htmlspecialchars_decode((string) $text, ENT_QUOTES));
+        $panelRows = $pdo->query("SELECT * FROM marzban_panel ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+        $matchingPanels = [];
+        foreach ($panelRows as $panelRow) {
+            $storedName = trim((string) $panelRow['name_panel']);
+            $plainName = trim(stripCustomEmojiTags($storedName));
+            if ($inputPanelName === $storedName || $inputPanelName === $plainName) {
+                $matchingPanels[] = $panelRow;
+            }
+        }
+        if (count($matchingPanels) !== 1) {
+            $errorText = count($matchingPanels) > 1
+                ? "❌ نام نمایشی این پنل با پنل دیگری یکسان است. نام یکی از پنل‌ها را تغییر بده."
+                : $textbotlang['Admin']['managepanel']['invalidSelection'];
+            sendmessage($from_id, $errorText, $json_list_marzban_panel, 'HTML');
+            return;
+        }
+        $text = (string) $matchingPanels[0]['name_panel'];
     }
     savedata("save", "Location", $text);
     if ($setting['statuscategorygenral'] == "oncategorys") {

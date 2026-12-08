@@ -5,7 +5,7 @@ $admin = file_get_contents($root . '/admin.php');
 $api = file_get_contents($root . '/api/panels.php');
 $checks = [
     'function.php' => [$function, 'function containsUnsafeHtmlMarkup', '<tg-emoji'],
-    'admin.php' => [$admin, 'containsUnsafeHtmlMarkup($text)', 'add_name_panel', 'GetNameNew'],
+    'admin.php' => [$admin, 'containsUnsafeHtmlMarkup($text)', 'add_name_panel', 'GetNameNew', '$inputPanelName = trim(htmlspecialchars_decode((string) $text, ENT_QUOTES));', '$plainName = trim(stripCustomEmojiTags($storedName));', '$inputPanelName === $storedName || $inputPanelName === $plainName', 'savedata("save", "Location", $text);'],
     'api/panels.php' => [$api, 'htmlspecialchars_decode((string) $data[\'name\'], ENT_QUOTES)', 'containsUnsafeHtmlMarkup($data[\'name\'])'],
 ];
 foreach ($checks as $path => $check) {
