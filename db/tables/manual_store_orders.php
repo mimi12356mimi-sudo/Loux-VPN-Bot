@@ -6,6 +6,7 @@ return [
         telegram_update_id BIGINT UNSIGNED NULL,
         user_id VARCHAR(64) NOT NULL,
         user_bottype VARCHAR(200) NULL,
+        wallet_type VARCHAR(10) NOT NULL DEFAULT 'sql',
         product_id BIGINT UNSIGNED NOT NULL,
         product_title VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
         price BIGINT UNSIGNED NOT NULL,
