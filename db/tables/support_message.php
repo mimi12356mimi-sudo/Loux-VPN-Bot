@@ -12,11 +12,13 @@ return [
         time VARCHAR(200) NOT NULL,
         status ENUM('Answered','Pending','Unseen','Customerresponse','close') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
         source_payload LONGTEXT NULL,
-        reply_payload LONGTEXT NULL
+        reply_payload LONGTEXT NULL,
+        media_group_id VARCHAR(128) NULL
         SQL,
     'columns' => [
         ['result', '0', 'TEXT'],
         ['source_payload', null, 'LONGTEXT'],
         ['reply_payload', null, 'LONGTEXT'],
+        ['media_group_id', null, 'VARCHAR(128)'],
     ],
 ];
