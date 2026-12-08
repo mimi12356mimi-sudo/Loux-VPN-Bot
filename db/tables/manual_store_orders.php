@@ -10,6 +10,7 @@ return [
         product_id BIGINT UNSIGNED NOT NULL,
         product_title VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
         price BIGINT UNSIGNED NOT NULL,
+        wallet_debit BIGINT UNSIGNED NOT NULL DEFAULT 0,
         currency VARCHAR(10) NOT NULL DEFAULT 'TOMAN',
         inventory_id BIGINT UNSIGNED NULL,
         delivery_type VARCHAR(12) NOT NULL,
