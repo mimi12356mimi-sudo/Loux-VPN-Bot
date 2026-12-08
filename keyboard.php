@@ -202,6 +202,7 @@ if ($adminrulecheck['rule'] == "administrator") {
     $adminMenuReportsKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['Admin']['Status']['btn']]],
         [['text' => $textbotlang['keyboard']['cronStatus']]],
+        [['text' => $textbotlang['keyboard']['botReports']]],
         [['text' => $textbotlang['users']['aboutButton'] ?? 'ℹ️ درباره ربات']],
     ]);
     $adminMenuPanelsKeyboard = $buildAdminCategoryKeyboard([
@@ -311,7 +312,7 @@ $NowPaymentsManage = json_encode([
 $setting_panel = json_encode([
     'keyboard' => [
         [['text' => $textbotlang['keyboard']['featureStatus']], ['text' => $textbotlang['keyboard']['adminSection']]],
-        [['text' => $textbotlang['keyboard']['channelSettings']], ['text' => $textbotlang['keyboard']['botReports']]],
+        [['text' => $textbotlang['keyboard']['channelSettings']],
         [['text' => $textbotlang['keyboard']['agentMembershipFee']], ['text' => $textbotlang['keyboard']['qrBackground']]],
         [['text' => $textbotlang['keyboard']['setTestAccountLimitAll']]],
         [['text' => $textbotlang['keyboard']['activateWebPanel']], ['text' => $textbotlang['keyboard']['optimizeBot']]],
