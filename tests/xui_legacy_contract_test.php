@@ -18,7 +18,7 @@ $checks = [
     'legacy management has inbound and subscription settings' => is_string($keyboard) && strpos($keyboard, "'x-ui_legacy' =>") !== false && strpos($keyboard, "'setProtocolInbound'") !== false && strpos($keyboard, "'subLinkDomain'") !== false,
     'legacy inbound selection is restricted to enabled inbounds' => is_string($admin) && strpos($admin, "empty(" . '$legacyInbound' . "['enable'])") !== false,
     'legacy panel creation never starts with deactivated inbound' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), "'inbound_deactive' => \"0\"") !== false,
-    'legacy setup note explains subscription base URL' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), 'noteSetLegacyInboundAndSubscription') !== false,
+    'legacy setup note explains subscription base URL' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), 'آدرس پایه Subscription') !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
