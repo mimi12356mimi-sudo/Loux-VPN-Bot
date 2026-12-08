@@ -59,6 +59,11 @@ try {
     $missing = array_values(array_diff($expectedTables, $actualTables));
     if ($missing) throw new RuntimeException('Missing tables after child init: ' . implode(', ', $missing));
 
+    $userColumns = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = " . $pdo->quote($db) . " AND TABLE_NAME = 'user'")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('test_limit_override', $userColumns, true)) {
+        throw new RuntimeException('Per-user lifetime test quota override column was not created.');
+    }
+
     $supportColumns = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = " . $pdo->quote($db) . " AND TABLE_NAME = 'support_message'")->fetchAll(PDO::FETCH_COLUMN);
     foreach (['source_payload', 'reply_payload', 'media_group_id'] as $requiredSupportColumn) {
         if (!in_array($requiredSupportColumn, $supportColumns, true)) {
