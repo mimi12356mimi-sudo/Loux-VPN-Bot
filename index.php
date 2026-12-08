@@ -1431,6 +1431,9 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     ]], JSON_UNESCAPED_UNICODE);
     sendmessage($from_id, '⚠️ حذف سرویس دائمی است و قابل بازگشت نیست. برای ادامه تأیید کن.', $confirmMarkup, 'HTML');
 } elseif (preg_match('/confirmremoveauto-(\\w+)/', $datain, $dataget)) {
+    if (!empty($callback_query_id)) {
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    }
     $id_invoice = $dataget[1];
     $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
     if (!invoiceBelongsToUser($nameloc, $from_id)) return;
@@ -1455,7 +1458,12 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             'parse_mode' => "HTML"
         ]);
     }
-    sendmessage($from_id, $textbotlang['users']['status']['deletedSuccess'], null, 'HTML');} elseif (preg_match('/vpnui_config_(\w+)_(udp|tcp)/', $datain, $dataget)) {
+    Editmessagetext(
+        $from_id,
+        $message_id,
+        $textbotlang['users']['status']['deletedSuccess'],
+        json_encode(['inline_keyboard' => []], JSON_UNESCAPED_UNICODE)
+    );} elseif (preg_match('/vpnui_config_(\w+)_(udp|tcp)/', $datain, $dataget)) {
     $id_invoice = $dataget[1];
     $protocol = strtolower($dataget[2]);
     $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
