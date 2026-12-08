@@ -13,13 +13,16 @@ $keyboard = file_get_contents($root . '/keyboard.php');
 $singleAdmin = file_get_contents($root . '/admin.php');
 $mainKeyboard = file_get_contents($root . '/index.php');
 $checks = [
-    'subscription URL is visible in the service message and has a separate copy button' =>
-        strpos($function, '🔗 <b>لینک اشتراک:</b>') !== false
-        && strpos($function, "'copy_text' => ['text' => \$subscription]") !== false,
-    'config message follows the subscription details as a separate message' =>
+    'subscription URL is provided through a dedicated copy button, not exposed as long raw text' =>
+        strpos($function, "'copy_text' => ['text' => \$subscription]") !== false
+        && strpos($function, 'Keep long subscription URLs out of the photo caption') !== false
+        && strpos($function, '🔗 <b>لینک اشتراک:</b>') === false,
+    'QR photo and full service receipt are sent together before separate config actions' =>
         strpos($function, "'📥 <b>کانفیگ اتصال</b>'") !== false
-        && strpos($function, '🔗 <b>لینک اشتراک:</b>') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
-        && strpos($function, 'sendmessage($user_id, $caption') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'"),
+        && strpos($function, 'sendServiceQrCodes(') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
+        && strpos($function, "'caption' => \$receiptCaption") !== false
+        && strpos($function, "'reply_markup' => \$replyMarkup") !== false
+        && strpos($function, 'sendmessage($user_id, $caption') === false,
     'raw WireGuard URI is excluded from text configs' =>
         strpos($function, "stripos(\$item, 'wireguard://') === 0") !== false
         && strpos($function, '$configItems = array_values(array_unique($regularConfigItems));') !== false,
@@ -87,9 +90,14 @@ $checks = [
         strpos($function, 'function sendServiceQrCodes(') !== false
         && strpos($function, 'sendServiceQrCodes($user_id, $subscription, $configItems, $wireguard') !== false
         && strpos($function, "telegram('sendphoto'") !== false,
-    'QR generation uses the actual subscription or supported config payload' =>
+    'new generated service usernames never include the Telegram user ID' =>
+        strpos($function, "$fallback = 'yzd_' . bin2hex(random_bytes(5));") !== false
+        && strpos($function, "$generated = 'yzd_' . \$randomString . \"_\" . \$user['number_username'];") !== false
+        && strpos($language, "'numericIdRandom' => 'شناسه تصادفی خصوصی (بدون آیدی تلگرام)'") !== false,
+    'QR generation prefers real importable service configs and falls back to subscription URLs' =>
         strpos($function, 'createqrcode($payload)') !== false
-        && strpos($function, 'vless://|vmess://|trojan://') !== false
+        && strpos($function, '(?:vless|vmess|trojan|ss|ssr|socks|wireguard)://') !== false
+        && strpos($function, 'FILTER_VALIDATE_URL') !== false
         && strpos($function, 'YAZID-Service-QR.png') !== false,
     'main and reseller test receipts use the editable password-aware test template' =>
         strpos($main, 'afterTextIbsng') !== false
