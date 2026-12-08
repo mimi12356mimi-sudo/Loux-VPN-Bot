@@ -148,7 +148,11 @@ function yazid_manual_store_handle_customer(
             }
         } catch (Throwable $e) {
             error_log('YAZID manual store purchase failed: ' . $e->getMessage());
-            $edit('❌ خرید انجام نشد: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+            if (isset($purchase['order_id'])) {
+                $edit('⚠️ سفارش ثبت شده اما تحویل/تسویه هنوز نهایی نشده است. دوباره پرداخت نکن؛ کمی بعد وضعیت سفارش را بررسی کن یا با پشتیبانی تماس بگیر.');
+            } else {
+                $edit('❌ خرید انجام نشد: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+            }
         }
         return true;
     }
