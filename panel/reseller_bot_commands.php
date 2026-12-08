@@ -15,7 +15,6 @@ function yazid_reseller_bot_commands(): array
         ['command' => 'services', 'description' => 'مشاهده سرویس‌های من'],
         ['command' => 'wallet', 'description' => 'حساب کاربری و کیف پول'],
         ['command' => 'support', 'description' => 'ارتباط با پشتیبانی'],
-        ['command' => 'store', 'description' => 'ورود به فروشگاه دستی'],
-        ['command' => 'orders', 'description' => 'مشاهده سفارش‌های فروشگاه'],
+        ['command' => 'help', 'description' => 'راهنمای اتصال و استفاده'],
     ];
 }
