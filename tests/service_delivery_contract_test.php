@@ -61,6 +61,10 @@ $checks = [
     'subscription setup validates selected panel before saving' =>
         strpos($admin, 'پنل انتخاب‌شده پیدا نشد. تنظیم لینک لغو شد') !== false
         && strpos($admin, '$typepanel[\'name_panel\']') !== false,
+    'OpenVPN profiles are auto-detected from every panel config payload' =>
+        strpos($function, '$isOpenVpnProfile = static function') !== false
+        && strpos($function, "\$openvpn['profiles'][\$protocol]") !== false
+        && strpos($function, 'sendOpenVpnFile($user_id, $openvpn, $protocol)') !== false,
     'WireGuard files contain real newlines and use a valid section matcher' =>
         strpos($function, '"[Interface]\\nPrivateKey') !== false
         && strpos($function, 'rtrim($content) . "\\n"') !== false
