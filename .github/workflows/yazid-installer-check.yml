@@ -9,6 +9,7 @@ on:
       - "install.sh"
       - "scripts/**"
       - "tests/installer_core_test.sh"
+      - "tests/installer_entrypoint_contract_test.sh"
       - ".github/workflows/yazid-installer-check.yml"
   pull_request:
     paths:

@@ -449,30 +449,65 @@ state_clear() {
     fi
 }
 
-# Load the separately maintained YAZID installer core. The first-install
-# bootstrap downloads only install.sh, so fetch the matching core on demand.
+# ── YAZID installer core ─────────────────────────────────────
+# The bootstrap script is self-contained; on a fresh VPS it fetches the
+# matching core. On an existing installation, prefer the core shipped with
+# the installed YAZID source and replace it atomically after syntax checking.
 ensure_installer_core() {
     local core_dir="/usr/local/lib/yazid-installer"
     local core_file="$core_dir/core.sh"
-    local tmp_file="${core_file}.download"
-    mkdir -p "$core_dir" || return 1
-    # Prefer the core bundled with the installed YAZID source. This keeps
-    # repair/removal usable when the VPS is temporarily offline.
-    if [ ! -s "$core_file" ] && [ -s "$BOT_DIR_DEFAULT/scripts/yazid-installer/core.sh" ]; then
-        install -m 0644 "$BOT_DIR_DEFAULT/scripts/yazid-installer/core.sh" "$core_file" || return 1
-    fi
-    if [ ! -s "$core_file" ]; then
+    local tmp_file="$core_file.download"
+    local bundled="$BOT_DIR_DEFAULT/scripts/yazid-installer/core.sh"
+    install -d -m 0755 "$core_dir" || return 1
+
+    if [ -s "$bundled" ]; then
+        if ! cmp -s "$bundled" "$core_file" 2>/dev/null; then
+            install -m 0644 "$bundled" "$tmp_file" || return 1
+            bash -n "$tmp_file" || { rm -f "$tmp_file"; return 1; }
+            mv -f "$tmp_file" "$core_file" || return 1
+        fi
+    elif [ ! -s "$core_file" ]; then
+        local url="https://raw.githubusercontent.com/\${GIT_REPO}/main/scripts/yazid-installer/core.sh"
         if command -v curl >/dev/null 2>&1; then
-            curl --fail --location --silent --show-error --retry 2 --connect-timeout 10 --max-time 60 \
-                "https://raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/scripts/yazid-installer/core.sh" -o "$tmp_file" || return 1
+            curl --fail --location --silent --show-error --retry 2 --connect-timeout 10 --max-time 60 "$url" -o "$tmp_file" || return 1
         elif command -v wget >/dev/null 2>&1; then
-            wget -q --timeout=60 -O "$tmp_file" \
-                "https://raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/scripts/yazid-installer/core.sh" || return 1
+            wget -q --timeout=60 -O "$tmp_file" "$url" || return 1
         else
             echo "curl or wget is required to retrieve the YAZID installer core." >&2
             return 1
         fi
-        if [ ! -s "$tmp_file" ] || ! head -n1 "$tmp_file" | grep -q '^#!/usr/bin/env bash
+        if [ ! -s "$tmp_file" ] || ! head -n1 "$tmp_file" | grep -q '^#!/usr/bin/env bash' \
+            || ! grep -q '^installer_lock()' "$tmp_file" \
+            || ! grep -q '^installer_set_phase()' "$tmp_file" \
+            || ! bash -n "$tmp_file"; then
+            rm -f "$tmp_file"
+            echo "Downloaded YAZID installer core failed integrity/syntax checks." >&2
+            return 1
+        fi
+        install -m 0644 "$tmp_file" "$core_file" || return 1
+        rm -f "$tmp_file"
+    fi
+
+    bash -n "$core_file" || return 1
+    # shellcheck source=/dev/null
+    source "$core_file"
+    installer_init
+}
+
+run_locked_installer() {
+    ensure_installer_core || {
+        echo -e "\${C_BAD}[ERROR]\${CR} Could not initialize the YAZID installer core." >&2
+        return 1
+    }
+    installer_require_root || return 1
+    installer_lock || return 1
+    "$@"
+    local rc=$?
+    flock -u 9 2>/dev/null || true
+    exec 9>&-
+    return "$rc"
+}
+
 
 # ── apt/dpkg recovery ────────────────────────────────────────
 # A previous interrupted apt run (or Ubuntu's background
@@ -1809,9 +1844,9 @@ function show_menu() {
         printf " ${C_PROMPT}YAZID ❯${CR} Select an option ${C_DIM}[0-9]${CR}  ${C_DIM}· 0 to exit${CR}: "
         read -r option || exit 0
         case "$option" in
-            1) run_locked_installer install_bot ;;
-            2) run_locked_installer update_bot ;;
-            3) run_locked_installer remove_bot ;;
+            1) install_bot ;;
+            2) update_bot ;;
+            3) remove_bot ;;
             4) update_php ;;
             5) renew_ssl ;;
             6) backup_bot ;;
@@ -3062,8 +3097,7 @@ PY
     chmod +x /root/install.sh
     ln -sf /root/install.sh /usr/local/bin/yazid
     rm -f /usr/local/bin/mirza
-    # The script already self-updated at startup; do not re-exec while the
-    # installer lock is held. The wrapper releases it after this function.
+    self_update_script
 }
 function update_bot() {
     clear
@@ -3649,7 +3683,7 @@ EOF
     chmod +x /root/install.sh
     rm -f /usr/local/bin/yazid /usr/local/bin/mirza
     ln -sf /root/install.sh /usr/local/bin/yazid
-     ln -sf /root/install.sh /usr/local/bin/mirza
+     rm -f /usr/local/bin/mirza
     clear
     echo -e "\033[32m====================================================\033[0m"
     echo -e "\033[32m       MIGRATION SUCCESSFUL (Free -> Pro)           \033[0m"
