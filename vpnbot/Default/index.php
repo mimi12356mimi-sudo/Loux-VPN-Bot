@@ -916,38 +916,21 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
             $config .= "\n" . $configs;
         }
     }
-    $datatextbot['textaftertext'] = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  ساعت
-🗜 حجم سرویس:  {volume} مگابایت
-
-لینک اتصال:
-{config}";
-    if ($marzban_list_get['type'] == "WGDashboard") {
-        $datatextbot['textaftertext'] = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  ساعت
-🗜 حجم سرویس:  {volume} مگابایت
-
-🧑‍🦯 شما میتوانید شیوه اتصال را  با فشردن دکمه زیر و انتخاب سیستم عامل خود را دریافت کنید";
+    // Use the same polished, editable Persian test receipt as the main YAZID bot.
+    $testReceiptTemplate = $textbotlang['textbot']['afterText'] ?? '🧪 دسترسی آزمایشی شما فعال شد';
+    if (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $testReceiptTemplate = $textbotlang['textbot']['afterTextIbsng'] ?? $testReceiptTemplate;
     }
-    if ($marzban_list_get['type'] == "ibsng") {
-        $datatextbot['textafterpay'] = $datatextbot['textafterpayibsng'];
-    }
-    $textcreatuser = str_replace('{username}', $dataoutput['username'], $datatextbot['textaftertext']);
+    $textcreatuser = str_replace('{username}', $dataoutput['username'], $testReceiptTemplate);
     $textcreatuser = str_replace('{name_service}', "تست", $textcreatuser);
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
     $textcreatuser = str_replace('{day}', $marzban_list_get['time_usertest'], $textcreatuser);
     $textcreatuser = str_replace('{volume}', $marzban_list_get['val_usertest'], $textcreatuser);
     $textcreatuser = str_replace('{config}', '', $textcreatuser);
-    if ($marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "ibsng") {
-        $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
+    $textcreatuser = str_replace('{links}', '', $textcreatuser);
+    $textcreatuser = str_replace('{links2}', '', $textcreatuser);
+    if (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $textcreatuser = str_replace('{password}', (string) ($dataoutput['subscription_url'] ?? ''), $textcreatuser);
         update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
     }
     sendMessageService(
@@ -1530,20 +1513,15 @@ if (($text == $text_bot_var['btn_keyboard']['buy'] || $datain == 'buy') && $sett
     $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard')
         ? (string) ($dataoutput['subscription_url'] ?? '')
         : '';
-    $textafterpay = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  روز
-🗜 حجم سرویس:  {volume} گیگابایت";
-    $textmanual = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-🇺🇳 لوکیشن: {location}";
-    if (($marzban_list_get['type'] ?? '') === 'Manualsale') $textafterpay = $textmanual;
-    if (($marzban_list_get['type'] ?? '') === 'ibsng' && !empty($datatextbot['textafterpayibsng'])) $textafterpay = $datatextbot['textafterpayibsng'];
+    // Keep reseller purchase receipts consistent with the editable YAZID message templates.
+    $textafterpay = $textbotlang['textbot']['afterPay'] ?? '🎉 سرویس شما با موفقیت فعال شد';
+    if (($marzban_list_get['type'] ?? '') === 'Manualsale') {
+        $textafterpay = $textbotlang['textbot']['manual'] ?? $textafterpay;
+    } elseif (($marzban_list_get['type'] ?? '') === 'WGDashboard') {
+        $textafterpay = $textbotlang['textbot']['wgDashboard'] ?? $textafterpay;
+    } elseif (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $textafterpay = $textbotlang['textbot']['afterPayIbsng'] ?? $textafterpay;
+    }
     if (intval($datafactor['Service_time']) === 0) $datafactor['Service_time'] = $textbotlang['users']['status']['unlimited'];
     if (intval($datafactor['Volume_constraint']) === 0) $datafactor['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
     $textcreatuser = str_replace('{username}', "<code>{$dataoutput['username']}</code>", $textafterpay);

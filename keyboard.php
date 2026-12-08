@@ -223,6 +223,7 @@ if ($adminrulecheck['rule'] == "administrator") {
         [['text' => $textbotlang['keyboard']['generalSettings']]],
     ]);
     $adminMenuToolsKeyboard = $buildAdminCategoryKeyboard([
+        [['text' => $textbotlang['keyboard']['manualMainBackup']]],
         [['text' => $textbotlang['keyboard']['activateWebPanel']]],
         [['text' => $textbotlang['keyboard']['optimizeBot']]],
         [['text' => $textbotlang['keyboard']['setBotCommands']]],

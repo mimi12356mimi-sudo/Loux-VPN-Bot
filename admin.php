@@ -562,6 +562,19 @@ if ($datain == "paygwback") {
     step('home', $from_id);
     sendmessage($from_id, $textbotlang['keyboard']['adminMenuToolsGuide'], $adminMenuToolsKeyboard, 'HTML');
     return;
+} elseif (($adminrulecheck['rule'] ?? '') === 'administrator' && $text === ($textbotlang['keyboard']['manualMainBackup'] ?? '📦 بکاپ فوری ربات اصلی')) {
+    step('home', $from_id);
+    require_once __DIR__ . '/cronbot/secure_backup_lib.php';
+    $backupSent = yazid_secure_backup_send(
+        'YAZID main bot manual backup',
+        'manual backup requested from main bot Telegram admin menu'
+    );
+    if ($backupSent) {
+        sendmessage($from_id, '✅ بکاپ دیتابیس ربات اصلی با موفقیت به گروه بکاپ ارسال شد.', $adminMenuToolsKeyboard, 'HTML');
+    } else {
+        sendmessage($from_id, '❌ بکاپ ارسال نشد. تنظیم گروه گزارش/بکاپ و دسترسی ارسال فایل ربات را بررسی کن؛ جزئیات خطا در گزارش سرور ثبت شده است.', $adminMenuToolsKeyboard, 'HTML');
+    }
+    return;
 } elseif ($datain == "hide_mini_app_instruction") {
     if (!in_array($from_id, $admin_ids))
         return;

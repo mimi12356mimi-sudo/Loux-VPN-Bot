@@ -3438,10 +3438,10 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $testDeliveryButtons = array_chunk($testDeliveryButtons, 1);
     }
     $usertestinfo = json_encode(['inline_keyboard' => $testDeliveryButtons], JSON_UNESCAPED_UNICODE);
-    if ($marzban_list_get['type'] == "WGDashboard") {
-        $textbotlang['textbot']['afterText'] = $textbotlang['users']['sell']['created'];
-    }
-    $textbotlang['textbot']['afterText'] = $marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "mikrotik" ? $textbotlang['textbot']['afterPayIbsng'] : $textbotlang['textbot']['afterText'];
+    // Test receipts use their own hour/MB template, including panels that require a password.
+    $textbotlang['textbot']['afterText'] = in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)
+        ? ($textbotlang['textbot']['afterTextIbsng'] ?? $textbotlang['textbot']['afterText'])
+        : $textbotlang['textbot']['afterText'];
     $textcreatuser = str_replace('{username}', $dataoutput['username'], $textbotlang['textbot']['afterText']);
     $textcreatuser = str_replace('{name_service}', $textbotlang['common']['labels']['test'], $textcreatuser);
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
