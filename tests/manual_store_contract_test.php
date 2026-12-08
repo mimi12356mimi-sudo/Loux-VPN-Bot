@@ -23,6 +23,10 @@ $checks = [
         str_contains($lib, 'Balance = Balance - ?')
         && str_contains($lib, 'Balance - ? >= ?')
         && str_contains($lib, '$pdo->beginTransaction()'),
+    'reseller wallet uses the per-bot JSON balance with an exclusive lock' =>
+        str_contains($lib, "data/' . $userId . '/' . $userId . '.json")
+        && str_contains($lib, 'flock($walletHandle, LOCK_EX)')
+        && str_contains($lib, "wallet_type = 'json'"),
     'single-use stock is reserved then sold only after delivery' =>
         str_contains($lib, "status = \'reserved\'")
         && str_contains($lib, "status = \'sold\'"),
