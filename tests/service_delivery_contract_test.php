@@ -95,6 +95,16 @@ $checks = [
         strpos($main, 'afterTextIbsng') !== false
         && strpos($agent, 'afterTextIbsng') !== false
         && strpos($language, "'afterTextIbsng' =>") !== false,
+    'reseller purchases use the same editable YAZID receipt variants as the main bot' =>
+        strpos($agent, "['textbot']['afterPay']") !== false
+        && strpos($agent, "['textbot']['afterPayIbsng']") !== false
+        && strpos($agent, "['textbot']['manual']") !== false
+        && strpos($agent, "['textbot']['wgDashboard']") !== false,
+    'special service receipt variants are editable from the bot text manager' =>
+        strpos($language, "'key' => 'textbot.afterPayIbsng'") !== false
+        && strpos($language, "'key' => 'textbot.manual'") !== false
+        && strpos($language, "'key' => 'textbot.wgDashboard'") !== false
+        && strpos($language, "'key' => 'textbot.afterTextIbsng'") !== false,
     'main admin tools expose a manual database backup and use the shared backup sender' =>
         strpos($keyboard, "['text' => \$textbotlang['keyboard']['manualMainBackup']]") !== false
         && strpos($language, "'manualMainBackup' =>") !== false
