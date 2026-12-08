@@ -103,8 +103,9 @@ function yazid_manual_store_handle_customer(
         $productId = (int) $match[1];
         try {
             $purchase = yazid_manual_store_purchase($pdo, $botToken, $userId, $productId, (int) ($update['update_id'] ?? 0), $allowNullUserTenant);
-            if (!empty($purchase['duplicate'])) {
-                $edit('ℹ️ این درخواست قبلاً ثبت شده است. وضعیت سفارش: <b>' . htmlspecialchars((string) ($purchase['status'] ?? 'در حال بررسی'), ENT_QUOTES, 'UTF-8') . '</b>');
+            if (!empty($purchase['duplicate']) && !in_array((string) ($purchase['status'] ?? ''), ['pending', 'delivering'], true)) {
+                $status = ['delivered' => 'تحویل‌شده', 'refunded' => 'مبلغ برگشت داده شده', 'failed' => 'ناموفق'][$purchase['status'] ?? ''] ?? 'در حال بررسی';
+                $edit('ℹ️ این سفارش قبلاً ثبت شده است. وضعیت: <b>' . $status . '</b>');
                 return true;
             }
             $result = yazid_manual_store_finish_purchase(
@@ -138,8 +139,12 @@ function yazid_manual_store_handle_customer(
                         ]);
                     }
                 }
-            } else {
+            } elseif (!empty($result['busy'])) {
+                sendmessage($chatId, '⏳ سفارش قبلی هنوز در حال تحویل است. کمی بعد وضعیت آن را از سفارش‌های فروشگاه بررسی کن.', null, 'HTML');
+            } elseif (!empty($result['refunded'])) {
                 sendmessage($chatId, '❌ تحویل محصول ناموفق بود؛ مبلغ به کیف پولت برگشت داده شد و موجودی آزاد شد.', null, 'HTML');
+            } else {
+                sendmessage($chatId, '⚠️ وضعیت سفارش هنوز نهایی نشده است؛ برای جلوگیری از خرید تکراری، دوباره پرداخت نکن و با پشتیبانی تماس بگیر.', null, 'HTML');
             }
         } catch (Throwable $e) {
             error_log('YAZID manual store purchase failed: ' . $e->getMessage());
