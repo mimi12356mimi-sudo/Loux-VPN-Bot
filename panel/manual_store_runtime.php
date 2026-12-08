@@ -25,7 +25,8 @@ function yazid_manual_store_handle_customer(
     string $text,
     string $callbackData,
     int $messageId,
-    array $update
+    array $update,
+    bool $allowNullUserTenant = false
 ): bool {
     $isCallback = $callbackData !== '' && !empty($update['callback_query']['id']);
     $edit = static function (string $message, array $keyboard = []) use ($chatId, $messageId, $isCallback): void {
@@ -96,7 +97,7 @@ function yazid_manual_store_handle_customer(
     if (preg_match('/^manual_store_buy_(\d+)$/', $callbackData, $match)) {
         $productId = (int) $match[1];
         try {
-            $purchase = yazid_manual_store_purchase($pdo, $botToken, $userId, $productId, (int) ($update['update_id'] ?? 0));
+            $purchase = yazid_manual_store_purchase($pdo, $botToken, $userId, $productId, (int) ($update['update_id'] ?? 0), $allowNullUserTenant);
             if (!empty($purchase['duplicate'])) {
                 $edit('ℹ️ این درخواست قبلاً ثبت شده است. وضعیت سفارش: <b>' . htmlspecialchars((string) ($purchase['status'] ?? 'در حال بررسی'), ENT_QUOTES, 'UTF-8') . '</b>');
                 return true;
@@ -119,6 +120,18 @@ function yazid_manual_store_handle_customer(
                         . 'مبلغ: ' . number_format((int) ($order['price'] ?? 0)) . ' ' . (($order['currency'] ?? 'TOMAN') === 'RIAL' ? 'ریال' : 'تومان') . "\n"
                         . 'سفارش: <code>' . (int) ($order['id'] ?? $purchase['order_id']) . '</code>';
                     yazidSendAgentReport('buyreport', $report);
+                } else {
+                    $reportGroup = config_get('setting', 'Channel_Report', '');
+                    $reportThread = (int) config_get('topic', 'buyreport', 0);
+                    if (!isTelegramChatIdEmpty($reportGroup)) {
+                        telegram('sendMessage', [
+                            'chat_id' => $reportGroup,
+                            'message_thread_id' => $reportThread > 0 ? $reportThread : null,
+                            'text' => $report,
+                            'parse_mode' => 'HTML',
+                            'disable_web_page_preview' => true,
+                        ]);
+                    }
                 }
             } else {
                 sendmessage($chatId, '❌ تحویل محصول ناموفق بود؛ مبلغ به کیف پولت برگشت داده شد و موجودی آزاد شد.', null, 'HTML');
