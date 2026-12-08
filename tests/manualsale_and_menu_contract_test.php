@@ -23,7 +23,7 @@ $checks = [
         && str_contains($product, "=== 'Manualsale' ? ' · فروش دستی'"),
     'legacy Telegram Manualsale setup and inventory remain available' =>
         str_contains($admin, 'typepanel#')
-        && str_contains($admin, "['Manualsale'")
+        && str_contains($admin, '"Manualsale"')
         && str_contains($admin, 'manualsell'),
     'customer menu defaults to the requested eight editable actions' =>
         str_contains($config, '"text_sell"')
