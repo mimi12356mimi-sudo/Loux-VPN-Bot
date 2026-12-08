@@ -173,30 +173,31 @@ class MarzbanPanelDriver extends BasePanelDriver
         $username = $vars['username'];
         $Output = $vars['Output'];
         $UsernameData = removeuser($Get_Data_Panel['name_panel'], $username);
-        if (!empty($UsernameData['status']) && $UsernameData['status'] != 200) {
-            return array(
-                'status' => 'Unsuccessful',
-                'msg' => $UsernameData['status']
-            );
-        } elseif (!empty($UsernameData['error'])) {
-            return array(
+        if (!empty($UsernameData['error'])) {
+            return [
                 'status' => 'Unsuccessful',
                 'msg' => $UsernameData['error']
-            );
+            ];
         }
-        $UsernameData = json_decode($UsernameData['body'], true);
-        if ($UsernameData['detail'] != "User successfully deleted") {
-            $Output = array(
+        $httpStatus = (int) ($UsernameData['status'] ?? 0);
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            return [
                 'status' => 'Unsuccessful',
-                'msg' => $UsernameData['detail']
-            );
-        } else {
-            $Output = array(
-                'status' => 'successful',
-                'username' => $username,
-            );
+                'msg' => $UsernameData['status'] ?? 'Marzban delete request failed'
+            ];
         }
-        return $Output;
+        $deleteBody = json_decode((string) ($UsernameData['body'] ?? ''), true);
+        $detail = is_array($deleteBody) ? trim((string) ($deleteBody['detail'] ?? '')) : '';
+        if ($detail !== '' && stripos($detail, 'successfully deleted') === false) {
+            return [
+                'status' => 'Unsuccessful',
+                'msg' => $detail
+            ];
+        }
+        return [
+            'status' => 'successful',
+            'username' => $username,
+        ];
     }
 
     public function modify(array $vars)
