@@ -44,7 +44,12 @@ $checks = [
         && strpos($mainKeyboard, "update('invoice', 'status', 'removebyuser'") > strpos($mainKeyboard, 'if (!is_array($removeResult)'),
     'WGDashboard payload is validated and sent as a .conf file' =>
         strpos($function, 'if ($isWireguardDashboard)') !== false
-        && strpos($function, 'sendWireguardConfigFile($user_id, $subscription') !== false,
+        && strpos($function, 'sendWireguardConfigFile($user_id, $subscription') !== false
+        && strpos(file_get_contents($root . '/panels/Drivers/WGDashboard.php'), '/^\\s*\\[Interface\\]/mi') !== false,
+    'WireGuard files contain real newlines and use a valid section matcher' =>
+        strpos($function, '"[Interface]\\nPrivateKey') !== false
+        && strpos($function, 'rtrim($content) . "\\n"') !== false
+        && strpos($function, "preg_match('/^\\s*\\[Interface\\]/mi'") !== false,
     'representative bot creation requires a numeric ID after token input' =>
         strpos($admin, "step('factory_bot_agent_id'") !== false
         && strpos($admin, '$enteredAgentId') !== false
