@@ -54,6 +54,9 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
         if (is_array($row)) return ['duplicate' => true, 'order_id' => (int) $row['id'], 'status' => (string) $row['status']];
     }
 
+    $walletHandle = null;
+    $walletOriginal = null;
+    $walletPath = null;
     $pdo->beginTransaction();
     try {
         $productStmt = $pdo->prepare('SELECT p.* FROM manual_store_products p
@@ -100,16 +103,43 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
         if (!is_array($user)) throw new RuntimeException('حساب کاربری این ربات پیدا نشد.');
         $minimumBalance = ((string) ($user['agent'] ?? '') === 'n2' && (int) ($user['maxbuyagent'] ?? 0) > 0)
             ? -(int) $user['maxbuyagent'] : 0;
-        $debitSql = 'UPDATE user SET Balance = Balance - ? WHERE id = ? AND (bottype = ?' . ($allowNullUserTenant ? ' OR bottype IS NULL' : '') . ') AND Balance - ? >= ?';
-        $debit = $pdo->prepare($debitSql);
-        $debit->execute([$price, $userId, $botToken, $price, $minimumBalance]);
-        if ($debit->rowCount() !== 1) throw new RuntimeException('موجودی کیف پول برای خرید این محصول کافی نیست.');
+        $walletType = $allowNullUserTenant ? 'sql' : 'json';
+        if ($walletType === 'sql') {
+            $debitSql = 'UPDATE user SET Balance = Balance - ? WHERE id = ? AND (bottype = ? OR bottype IS NULL) AND Balance - ? >= ?';
+            $debit = $pdo->prepare($debitSql);
+            $debit->execute([$price, $userId, $botToken, $price, $minimumBalance]);
+            if ($debit->rowCount() !== 1) throw new RuntimeException('موجودی کیف پول برای خرید این محصول کافی نیست.');
+        } else {
+            // Reseller customers use their established per-bot JSON wallet.
+            $walletPath = 'data/' . $userId . '/' . $userId . '.json';
+            $walletHandle = @fopen($walletPath, 'c+');
+            if (!is_resource($walletHandle) || !flock($walletHandle, LOCK_EX)) {
+                if (is_resource($walletHandle)) fclose($walletHandle);
+                $walletHandle = null;
+                throw new RuntimeException('فایل کیف پول کاربر در دسترس نیست.');
+            }
+            rewind($walletHandle);
+            $walletOriginal = stream_get_contents($walletHandle);
+            $walletData = json_decode((string) $walletOriginal, true);
+            if (!is_array($walletData) || !array_key_exists('Balance', $walletData)) {
+                throw new RuntimeException('ساختار کیف پول کاربر معتبر نیست.');
+            }
+            $walletBalance = (int) $walletData['Balance'];
+            if ($walletBalance - $price < $minimumBalance) throw new RuntimeException('موجودی کیف پول برای خرید این محصول کافی نیست.');
+            $walletData['Balance'] = $walletBalance - $price;
+            $walletEncoded = json_encode($walletData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (!is_string($walletEncoded)) throw new RuntimeException('ذخیره موجودی کیف پول ناموفق بود.');
+            rewind($walletHandle);
+            if (!ftruncate($walletHandle, 0) || fwrite($walletHandle, $walletEncoded) === false || !fflush($walletHandle)) {
+                throw new RuntimeException('ذخیره موجودی کیف پول ناموفق بود.');
+            }
+        }
 
         $orderStmt = $pdo->prepare('INSERT INTO manual_store_orders
-            (bot_token, telegram_update_id, user_id, product_id, product_title, price, currency, inventory_id, delivery_type, delivery_payload, file_name, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'pending\')');
+            (bot_token, telegram_update_id, user_id, user_bottype, wallet_type, product_id, product_title, price, currency, inventory_id, delivery_type, delivery_payload, file_name, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'pending\')');
         $orderStmt->execute([
-            $botToken, $updateId > 0 ? $updateId : null, $userId, $user['bottype'] !== null ? (string) $user['bottype'] : null, $productId,
+            $botToken, $updateId > 0 ? $updateId : null, $userId, $user['bottype'] !== null ? (string) $user['bottype'] : null, $walletType, $productId,
             (string) $product['title'], $price, $currency, $inventoryId, $deliveryType, $payload, $fileName,
         ]);
         $orderId = (int) $pdo->lastInsertId();
@@ -120,8 +150,19 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
             if ($reserve->rowCount() !== 1) throw new RuntimeException('رزرو موجودی ناموفق بود؛ دوباره تلاش کن.');
         }
         $pdo->commit();
+        if (is_resource($walletHandle)) { flock($walletHandle, LOCK_UN); fclose($walletHandle); $walletHandle = null; }
         return ['duplicate' => false, 'order_id' => $orderId, 'status' => 'pending', 'product_title' => (string) $product['title'], 'price' => $price, 'currency' => $currency];
     } catch (Throwable $e) {
+        if (is_resource($walletHandle)) {
+            if (is_string($walletOriginal)) {
+                rewind($walletHandle);
+                ftruncate($walletHandle, 0);
+                fwrite($walletHandle, $walletOriginal);
+                fflush($walletHandle);
+            }
+            flock($walletHandle, LOCK_UN);
+            fclose($walletHandle);
+        }
         if ($pdo->inTransaction()) $pdo->rollBack();
         if ($updateId > 0) {
             $existing = $pdo->prepare('SELECT id, status FROM manual_store_orders WHERE bot_token = ? AND telegram_update_id = ? LIMIT 1');
@@ -180,8 +221,34 @@ function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $ord
                     ->execute([(int) $order['inventory_id'], $botToken, $orderId]);
             }
         } else {
-            $refund = $pdo->prepare('UPDATE user SET Balance = Balance + ? WHERE id = ? AND ((bottype = ?) OR (bottype IS NULL AND ? IS NULL))');
-            $refund->execute([(int) $order['price'], (string) $order['user_id'], $order['user_bottype'], $order['user_bottype']]);
+            if (($order['wallet_type'] ?? 'sql') === 'json') {
+                $walletPath = 'data/' . (string) $order['user_id'] . '/' . (string) $order['user_id'] . '.json';
+                $walletHandle = @fopen($walletPath, 'c+');
+                if (!is_resource($walletHandle) || !flock($walletHandle, LOCK_EX)) {
+                    if (is_resource($walletHandle)) fclose($walletHandle);
+                    throw new RuntimeException('بازگرداندن موجودی کیف پول نمایندگی ناموفق بود.');
+                }
+                rewind($walletHandle);
+                $walletContent = stream_get_contents($walletHandle);
+                $walletData = json_decode((string) $walletContent, true);
+                if (!is_array($walletData) || !array_key_exists('Balance', $walletData)) {
+                    flock($walletHandle, LOCK_UN); fclose($walletHandle); $walletHandle = null;
+                    throw new RuntimeException('فایل کیف پول برای بازپرداخت معتبر نیست.');
+                }
+                $walletData['Balance'] = (int) $walletData['Balance'] + (int) $order['price'];
+                $walletEncoded = json_encode($walletData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                rewind($walletHandle);
+                if (!is_string($walletEncoded) || !ftruncate($walletHandle, 0) || fwrite($walletHandle, $walletEncoded) === false || !fflush($walletHandle)) {
+                    rewind($walletHandle); ftruncate($walletHandle, 0); fwrite($walletHandle, (string) $walletContent); fflush($walletHandle);
+                    flock($walletHandle, LOCK_UN); fclose($walletHandle); $walletHandle = null;
+                    throw new RuntimeException('ذخیره بازپرداخت کیف پول ناموفق بود.');
+                }
+                flock($walletHandle, LOCK_UN); fclose($walletHandle); $walletHandle = null;
+            } else {
+                $refund = $pdo->prepare('UPDATE user SET Balance = Balance + ? WHERE id = ? AND ((bottype = ?) OR (bottype IS NULL AND ? IS NULL))');
+                $refund->execute([(int) $order['price'], (string) $order['user_id'], $order['user_bottype'], $order['user_bottype']]);
+                if ($refund->rowCount() !== 1) throw new RuntimeException('بازگرداندن موجودی کیف پول ناموفق بود.');
+            }
             $pdo->prepare("UPDATE manual_store_orders SET status = 'refunded' WHERE id = ? AND bot_token = ? AND status = 'delivering'")
                 ->execute([$orderId, $botToken]);
             if (!empty($order['inventory_id'])) {
