@@ -59,6 +59,25 @@ class XuiSinglePanelDriver extends BasePanelDriver
                 $Output['status'] = 'Unsuccessful';
                 $Output['msg'] = $data_Output['msg'];
             } else {
+                // A successful HTTP response is not proof that the panel enforced
+                // the requested limits. Read the created client back and rollback
+                // rather than selling a plan with silently ignored restrictions.
+                $expectedIp = max(0, (int) ($Get_Data_Product['limit_ip'] ?? 0));
+                $expectedHwid = max(0, (int) ($Get_Data_Product['limit_hwid'] ?? 0));
+                if ($expectedIp > 0 || $expectedHwid > 0) {
+                    $verifyResponse = get_clinets($usernameC, $Get_Data_Panel);
+                    $verifyBody = json_decode($verifyResponse['body'] ?? '', true);
+                    $verifiedClient = $verifyBody['obj']['client'] ?? [];
+                    $ipApplied = $expectedIp === 0 || (int) ($verifiedClient['limitIp'] ?? 0) === $expectedIp;
+                    $hwidApplied = $expectedHwid === 0 || (int) ($verifiedClient['limitHwid'] ?? 0) === $expectedHwid;
+                    if (!empty($verifyResponse['error']) || !is_array($verifiedClient) || !$ipApplied || !$hwidApplied) {
+                        removeClient($Get_Data_Panel, $usernameC);
+                        return [
+                            'status' => 'Unsuccessful',
+                            'msg' => 'The 3x-ui panel did not confirm the requested IP/device limits. The newly created account was rolled back; check panel version/API support before selling this product.'
+                        ];
+                    }
+                }
                 $links_user = outputlink($Get_Data_Panel['linksubx'] . "/{$subId}");
                 if (isBase64($links_user)) {
                     $links_user = base64_decode($links_user);

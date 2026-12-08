@@ -111,6 +111,18 @@ class VpnUiPanelDriver extends BasePanelDriver
                 return ['status' => 'Unsuccessful', 'msg' => $added['msg'] ?? 'VPN-UI could not create the OpenVPN account'];
             }
 
+            $expectedIpLimit = max(0, (int) ($vars['Get_Data_Product']['limit_ip'] ?? 0));
+            if ($expectedIpLimit > 0) {
+                $verifyInbound = $this->loadInbound($panel, $session);
+                $verifiedClient = !empty($verifyInbound['ok'])
+                    ? yazidVpnUiFindClient($verifyInbound['inbound'], $username)
+                    : [];
+                if (!is_array($verifiedClient) || (int) ($verifiedClient['limitIp'] ?? 0) !== $expectedIpLimit) {
+                    yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/' . $this->inboundId($panel) . '/delClientByEmail/' . rawurlencode($username));
+                    return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI did not confirm the requested simultaneous-IP limit. The newly created OpenVPN account was rolled back.'];
+                }
+            }
+
             $profiles = $this->profiles($session, $inbound);
             if (empty($profiles)) {
                 yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/' . $this->inboundId($panel) . '/delClientByEmail/' . rawurlencode($username));
