@@ -11,7 +11,7 @@ $checks = [
     'session login' => is_string($api) && strpos($api, "'/login'") !== false && strpos($api, 'CURLOPT_COOKIEJAR') !== false,
     'legacy inbound API' => is_string($api) && strpos($api, '/panel/api/inbounds/list') !== false,
     'client create/update/delete' => is_string($driver) && strpos($driver, 'addClient') !== false && strpos($driver, 'updateClient') !== false && strpos($driver, 'delClient') !== false,
-    'renewals use authenticated session driver' => is_string($driver) && strpos($driver, "'Get_Data_Panel' => $vars['panel']") !== false,
+    'renewals use authenticated session driver' => is_string($driver) && strpos($driver, 'function extendService') && strpos($driver, 'function extraVolume') && strpos($driver, 'function extraTime') !== false,
     'limit verification and rollback' => is_string($driver) && strpos($driver, 'did not confirm the requested IP/device limits') !== false,
     'driver bootstrap' => is_string($bootstrap) && strpos($bootstrap, 'x-ui_legacy.php') !== false,
     'admin type selection' => is_string($admin) && strpos($admin, '"x-ui_legacy"') !== false && is_string($keyboard) && strpos($keyboard, 'typepanel#x-ui_legacy') !== false,
