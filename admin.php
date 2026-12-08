@@ -14,6 +14,10 @@ require_once __DIR__ . '/panel/manual_store_admin.php';
 if (yazid_manual_store_admin_handle($pdo, (string) $APIKEY, (int) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [], is_array($user) ? $user : [], (string) $keyboardadmin)) {
     return;
 }
+require_once __DIR__ . '/panel/test_access_admin.php';
+if (yazid_main_test_access_admin_handle((int) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [], is_array($user) ? $user : [], (string) $keyboardadmin)) {
+    return;
+}
 
 require_once __DIR__ . '/panel/factory_bot_admin_lib.php';
 require_once __DIR__ . '/panel/factory_telegram_lib.php';
@@ -692,6 +696,7 @@ if ($datain == "paygwback") {
     step('home', $from_id);
     update("user", "limit_usertest", $text);
     config_set('setting', "limit_usertest_all", $text);
+    config_set('setting', 'test_limit_per_user', (string) (int) $text);
 } elseif ($text == $textbotlang['keyboard']['channelSettings'] && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['Admin']['channel']['description'], $channelkeyboard, 'HTML');
 } elseif ($text == $textbotlang['Admin']['Status']['btn'] || $datain == "stat_all_bot") {
