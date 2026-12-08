@@ -454,6 +454,23 @@ if ($adminrulecheck['rule'] != "administrator") {
         return;
     }
 }
+// Product creation selects panels by immutable database ID. Never parse display names or emoji markup from Telegram.
+if (($user['step'] ?? '') === 'get_location' && preg_match('/^product_panel_select_(all|[1-9][0-9]*)$/', (string) $datain, $productPanelSelection)) {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    if ($productPanelSelection[1] === 'all') {
+        $text = '/all';
+    } else {
+        $productPanelLookup = $pdo->prepare("SELECT name_panel FROM marzban_panel WHERE id = :id LIMIT 1");
+        $productPanelLookup->execute([':id' => (int) $productPanelSelection[1]]);
+        $productPanelName = $productPanelLookup->fetchColumn();
+        if (!is_string($productPanelName) || $productPanelName === '') {
+            sendmessage($from_id, '❌ پنل انتخاب‌شده دیگر وجود ندارد. دوباره از فهرست پنل‌ها انتخاب کن.', $keyboardadmin, 'HTML');
+            return;
+        }
+        $text = $productPanelName;
+    }
+    $datain = '';
+}
 $isGatewayOptionClick = preg_match('/^paygwopt-(\w+)$/', $datain, $gatewayOption);
 if ($isGatewayOptionClick) {
     $text = $textbotlang['keyboard'][$gatewayOption[1]] ?? '';
@@ -1914,31 +1931,35 @@ elseif ($datain == "systemsms") {
         return;
     }
     savedata("save", "agent", $text);
-    sendmessage($from_id, $textbotlang['Admin']['Product']['serviceLocation'], $json_list_marzban_panel, 'HTML');
+    $productPanelKeyboard = ['inline_keyboard' => []];
+    $productPanelRows = $pdo->query("SELECT id, name_panel FROM marzban_panel ORDER BY display_order, id")->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($productPanelRows as $productPanelRow) {
+        $productPanelKeyboard['inline_keyboard'][] = [[
+            'text' => trim(stripCustomEmojiTags((string) $productPanelRow['name_panel'])),
+            'callback_data' => 'product_panel_select_' . (int) $productPanelRow['id'],
+        ]];
+    }
+    $productPanelKeyboard['inline_keyboard'][] = [[
+        'text' => $textbotlang['keyboard']['allPanels'],
+        'callback_data' => 'product_panel_select_all',
+    ]];
+    $productPanelKeyboard['inline_keyboard'][] = [[
+        'text' => $textbotlang['Admin']['backAdminBtn'],
+        'callback_data' => 'admin',
+    ]];
+    sendmessage($from_id, $textbotlang['Admin']['Product']['serviceLocation'], json_encode($productPanelKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
     step('get_location', $from_id);
 } elseif ($user['step'] == "get_location") {
     if ($text !== '/all') {
-        // Telegram may return the visible fallback emoji text instead of the
-        // stored <tg-emoji> markup when a reply-keyboard button is tapped.
-        // Resolve both forms, then persist the canonical database panel name.
-        $inputPanelName = trim(htmlspecialchars_decode((string) $text, ENT_QUOTES));
-        $panelRows = $pdo->query("SELECT * FROM marzban_panel ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
-        $matchingPanels = [];
-        foreach ($panelRows as $panelRow) {
-            $storedName = trim((string) $panelRow['name_panel']);
-            $plainName = trim(stripCustomEmojiTags($storedName));
-            if ($inputPanelName === $storedName || $inputPanelName === $plainName) {
-                $matchingPanels[] = $panelRow;
-            }
-        }
-        if (count($matchingPanels) !== 1) {
-            $errorText = count($matchingPanels) > 1
-                ? "❌ نام نمایشی این پنل با پنل دیگری یکسان است. نام یکی از پنل‌ها را تغییر بده."
-                : $textbotlang['Admin']['managepanel']['invalidSelection'];
-            sendmessage($from_id, $errorText, $json_list_marzban_panel, 'HTML');
+        // The inline callback has already resolved the immutable panel ID.
+        // Validate that the selected canonical name still belongs to a panel.
+        $selectedPanel = select("marzban_panel", "*", "name_panel", $text, "select");
+        if (!is_array($selectedPanel) || empty($selectedPanel['id'])) {
+            sendmessage($from_id, $textbotlang['Admin']['managepanel']['invalidSelection'], $keyboardadmin, 'HTML');
+            step('home', $from_id);
             return;
         }
-        $text = (string) $matchingPanels[0]['name_panel'];
+        $text = (string) $selectedPanel['name_panel'];
     }
     savedata("save", "Location", $text);
     if ($setting['statuscategorygenral'] == "oncategorys") {
