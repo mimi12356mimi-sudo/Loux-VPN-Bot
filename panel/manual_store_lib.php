@@ -59,6 +59,15 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
     $walletPath = null;
     $pdo->beginTransaction();
     try {
+        $pendingStmt = $pdo->prepare("SELECT id, status FROM manual_store_orders
+            WHERE bot_token = ? AND user_id = ? AND product_id = ? AND status IN ('pending', 'delivering')
+            ORDER BY id DESC LIMIT 1 FOR UPDATE");
+        $pendingStmt->execute([$botToken, $userId, $productId]);
+        $pendingOrder = $pendingStmt->fetch(PDO::FETCH_ASSOC);
+        if (is_array($pendingOrder)) {
+            $pdo->commit();
+            return ['duplicate' => true, 'order_id' => (int) $pendingOrder['id'], 'status' => (string) $pendingOrder['status'], 'existing_pending' => true];
+        }
         $productStmt = $pdo->prepare('SELECT p.* FROM manual_store_products p
             INNER JOIN manual_store_categories c ON c.id = p.category_id AND c.bot_token = p.bot_token
             WHERE p.id = ? AND p.bot_token = ? AND p.is_active = 1 AND c.is_active = 1 FOR UPDATE');
@@ -191,15 +200,25 @@ function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $ord
         if (!is_array($order)) throw new RuntimeException('سفارش فروشگاه پیدا نشد.');
         if (($order['status'] ?? '') === 'delivered') {
             $pdo->commit();
-            return ['ok' => true, 'duplicate' => true];
+            return ['ok' => true, 'duplicate' => true, 'order' => $order];
         }
-        if (($order['status'] ?? '') !== 'pending') {
+        if (($order['status'] ?? '') === 'refunded') {
             $pdo->commit();
-            return ['ok' => false, 'duplicate' => true, 'status' => (string) $order['status']];
+            return ['ok' => false, 'duplicate' => true, 'refunded' => true, 'status' => 'refunded', 'order' => $order];
         }
-        $claim = $pdo->prepare("UPDATE manual_store_orders SET status = 'delivering' WHERE id = ? AND bot_token = ? AND status = 'pending'");
+        if (!in_array((string) ($order['status'] ?? ''), ['pending', 'delivering'], true)) {
+            $pdo->commit();
+            return ['ok' => false, 'duplicate' => true, 'status' => (string) $order['status'], 'order' => $order];
+        }
+        $claim = $pdo->prepare("UPDATE manual_store_orders
+            SET status = 'delivering', delivery_started_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND bot_token = ?
+              AND (status = 'pending' OR (status = 'delivering' AND (delivery_started_at IS NULL OR delivery_started_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 120 SECOND))))");
         $claim->execute([$orderId, $botToken]);
-        if ($claim->rowCount() !== 1) throw new RuntimeException('این سفارش قبلاً در حال پردازش است.');
+        if ($claim->rowCount() !== 1) {
+            $pdo->commit();
+            return ['ok' => false, 'busy' => true, 'status' => 'delivering', 'order' => $order];
+        }
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
@@ -272,7 +291,7 @@ function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $ord
         error_log('YAZID manual store order settlement failed: ' . $e->getMessage());
         throw new RuntimeException('تحویل/تسویه سفارش کامل نشد؛ سفارش در گزارش خطا باقی ماند.', 0, $e);
     }
-    return ['ok' => $delivered, 'order' => $order];
+    return ['ok' => $delivered, 'refunded' => !$delivered, 'order' => $order];
 }
 
 function yazid_manual_store_send_telegram(array $order, int $chatId): array
