@@ -55,10 +55,14 @@ $checks = [
         strpos($installer, 'raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/install.sh') !== false
         && strpos($installer, 'ARG_CHANNEL="main"') !== false
         && strpos($installer, 'exec /root/install.sh menu') !== false,
-    'representative bot creation requires a numeric ID after token input' =>
+    'representative bot creation accepts any typed numeric Telegram ID' =>
         strpos($admin, "step('factory_bot_agent_id'") !== false
         && strpos($admin, '$enteredAgentId') !== false
-        && strpos($admin, 'ybf_create($factoryBotToken, $enteredAgentId)') !== false,
+        && strpos($admin, 'ybf_create($factoryBotToken, $enteredAgentId)') !== false
+        && strpos($admin, 'هر آیدی عددی معتبر را می‌توانی وارد کنی') !== false
+        && strpos($admin, '$enteredAgentId !== $selectedAgentId') === false
+        && strpos($admin, "$agentCheck = select('user', '*', 'id', $enteredAgentId") === false
+        && strpos($admin, "$agent['agent'] ?? 'f'") !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
