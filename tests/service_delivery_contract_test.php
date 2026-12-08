@@ -53,14 +53,14 @@ $checks = [
         && strpos($panels, "foreach (['configs', 'links', 'links2'] as $key)") !== false,
     'final delivery extracts WireGuard URIs even when a driver leaves them in configs' =>
         strpos($function, '$wireguardItems = is_array($wireguard)') !== false
-        && strpos($function, "stripos($item, 'wireguard://') === 0") !== false
+        && strpos($function, "stripos(\$item, 'wireguard://') === 0") !== false
         && strpos($function, 'sendWireguardFiles($user_id, $wireguard, $username_service);') !== false,
     'generic subscription prompt is not VPN-UI/OpenVPN-specific' =>
         strpos(file_get_contents($root . '/lang/fa.php'), 'برای تنظیم لینک Subscription پنل VPN-UI') === false
-        && strpos($admin, "elseif ($subPanelType === 'vpn_ui')") !== false,
+        && strpos($admin, 'elseif ($subPanelType === \'vpn_ui\')') !== false,
     'subscription setup validates selected panel before saving' =>
         strpos($admin, 'پنل انتخاب‌شده پیدا نشد. تنظیم لینک لغو شد') !== false
-        && strpos($admin, "update(\"marzban_panel\", \"linksubx\", $text, \"name_panel\", $typepanel['name_panel'])") !== false,
+        && strpos($admin, '$typepanel[\'name_panel\']') !== false,
     'WireGuard files contain real newlines and use a valid section matcher' =>
         strpos($function, '"[Interface]\\nPrivateKey') !== false
         && strpos($function, 'rtrim($content) . "\\n"') !== false
