@@ -26,6 +26,10 @@ jobs:
           php -l panel/factory_backup_lib.php
           php -l panel/factory_bot_admin_lib.php
           php -l function.php
+          php -l api/panels.php
+          php -l keyboard.php
+          php -l tests/product_limits_contract_test.php
+          php -l tests/panel_custom_emoji_name_contract_test.php
           php -l panels/Drivers/WGDashboard.php
           php -l index.php
           php -l admin.php
@@ -33,5 +37,9 @@ jobs:
           php -l tests/service_delivery_contract_test.php
       - name: Service delivery contract
         run: php tests/service_delivery_contract_test.php
+      - name: Product limits and premium panel-name contracts
+        run: |
+          php tests/product_limits_contract_test.php
+          php tests/panel_custom_emoji_name_contract_test.php
       - name: Backup encryption and bridge contract tests
         run: php tests/factory_backup_crypto_test.php

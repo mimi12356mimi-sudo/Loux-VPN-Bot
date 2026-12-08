@@ -141,6 +141,13 @@ function panel_panel_add(array $data, string $method): void
     validateMethod('POST', $method);
     requireFields($data, ['name', 'url', 'username_panel', 'password_panel']);
 
+    // readJsonBody() HTML-escapes every string. Decode only the panel label,
+    // then allow Telegram custom emoji markup while rejecting all other tags.
+    $data['name'] = trim(htmlspecialchars_decode((string) $data['name'], ENT_QUOTES));
+    if ($data['name'] === '' || mb_strlen($data['name'], 'UTF-8') > 100 || containsUnsafeHtmlMarkup($data['name'])) {
+        sendJsonResponse(false, 'Invalid panel name. Only Telegram custom emoji markup is allowed.', [], 200);
+    }
+
     if (select("marzban_panel", "*", "name_panel", $data['name'], "count") != 0) {
         sendJsonResponse(false, "panel name exits", [], 200);
     }
@@ -220,6 +227,14 @@ function panel_panel_edit(array $data, string $method): void
     $panel = select("marzban_panel", "*", "id", $data['id'], "select");
     if (!$panel) {
         sendJsonResponse(false, "panel not found", [], 200);
+    }
+
+    // Normalize the HTML-escaped request label before duplicate checks/storage.
+    if (isset($data['name'])) {
+        $data['name'] = trim(htmlspecialchars_decode((string) $data['name'], ENT_QUOTES));
+        if ($data['name'] === '' || mb_strlen($data['name'], 'UTF-8') > 100 || containsUnsafeHtmlMarkup($data['name'])) {
+            sendJsonResponse(false, 'Invalid panel name. Only Telegram custom emoji markup is allowed.', [], 200);
+        }
     }
 
     // Renaming a panel has to follow the invoices that point at it by name.
