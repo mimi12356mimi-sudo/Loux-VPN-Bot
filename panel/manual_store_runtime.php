@@ -87,7 +87,7 @@ function yazid_manual_store_handle_customer(
         if ($description !== '') $message .= "\n" . htmlspecialchars($description, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n";
         $message .= "\n💰 قیمت: <b>" . number_format((int) $product['price']) . ' ' . (($product['currency'] ?? 'TOMAN') === 'RIAL' ? 'ریال' : 'تومان') . "</b>";
         if (($product['currency'] ?? 'TOMAN') === 'RIAL') $message .= "\nمعادل کسر از کیف پول: <b>" . number_format((int) ceil((int) $product['price'] / 10)) . " تومان</b>";
-        $message .= "\n📦 موجودی: {$stock}"
+        $message .= "\n📦 موجودی: {$stock}";
         $keyboard = ['inline_keyboard' => []];
         if (($product['delivery_mode'] ?? '') === 'shared' || (int) ($product['stock_count'] ?? 0) > 0) {
             $keyboard['inline_keyboard'][] = [['text' => '✅ خرید با کیف پول', 'callback_data' => 'manual_store_buy_' . (int) $product['id']]];
