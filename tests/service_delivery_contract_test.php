@@ -6,6 +6,7 @@ $admin = file_get_contents($root . '/admin.php');
 $agent = file_get_contents($root . '/vpnbot/Default/index.php');
 $agentKeyboard = file_get_contents($root . '/vpnbot/Default/keyboard.php');
 $agentAdmin = file_get_contents($root . '/vpnbot/Default/admin.php');
+$installer = file_get_contents($root . '/install.sh');
 $language = file_get_contents($root . '/lang/fa.php');
 $singleAdmin = file_get_contents($root . '/admin.php');
 $mainKeyboard = file_get_contents($root . '/index.php');
@@ -50,6 +51,10 @@ $checks = [
         strpos($function, '"[Interface]\\nPrivateKey') !== false
         && strpos($function, 'rtrim($content) . "\\n"') !== false
         && strpos($function, "preg_match('/^\\s*\\[Interface\\]/mi'") !== false,
+    'installer updates sync main and default to current fixes' =>
+        strpos($installer, 'raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/install.sh') !== false
+        && strpos($installer, 'ARG_CHANNEL="main"') !== false
+        && strpos($installer, 'exec /root/install.sh menu') !== false,
     'representative bot creation requires a numeric ID after token input' =>
         strpos($admin, "step('factory_bot_agent_id'") !== false
         && strpos($admin, '$enteredAgentId') !== false
