@@ -38,6 +38,8 @@ jobs:
         run: php tests/product_limits_contract_test.php
       - name: Verify durable Telegram message queue contract
         run: php tests/message_queue_contract_test.php
+      - name: Verify legacy 3x-ui session driver contract
+        run: php tests/xui_legacy_contract_test.php
       - name: Verify Python-to-PHP HMAC compatibility and replay protection
         run: php tests/factory_bridge_auth_test.php
       - name: Validate installer and helper shell syntax
