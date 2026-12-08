@@ -35,7 +35,8 @@ function yazid_reseller_test_access(PDO $pdo, array $user, array $settings, stri
     if (!in_array($mode, ['all', 'new', 'no_history', 'has_history', 'disabled'], true)) {
         $mode = 'all';
     }
-    $limit = max(0, (int) ($settings['test_limit_per_user'] ?? $fallbackLimit));
+    $userOverride = $user['test_limit_override'] ?? null;
+    $limit = max(0, (int) (($userOverride !== null && $userOverride !== '') ? $userOverride : ($settings['test_limit_per_user'] ?? $fallbackLimit)));
     $userId = (string) ($user['id'] ?? '');
     $used = $userId !== '' ? yazid_reseller_test_usage($pdo, $userId, $botToken, null, $testProductName, $allowNullBotToken) : 0;
     $eligible = true;
