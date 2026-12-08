@@ -2,11 +2,13 @@
 $root = dirname(__DIR__);
 $function = file_get_contents($root . '/function.php');
 $admin = file_get_contents($root . '/admin.php');
+$keyboard = file_get_contents($root . '/keyboard.php');
 $api = file_get_contents($root . '/api/panels.php');
 $checks = [
     'function.php' => [$function, 'function containsUnsafeHtmlMarkup', '<tg-emoji'],
-    'admin.php' => [$admin, 'containsUnsafeHtmlMarkup($text)', 'add_name_panel', 'GetNameNew', '$inputPanelName = trim(htmlspecialchars_decode((string) $text, ENT_QUOTES));', '$plainName = trim(stripCustomEmojiTags($storedName));', '$inputPanelName === $storedName || $inputPanelName === $plainName', 'savedata("save", "Location", $text);'],
-    'api/panels.php' => [$api, 'htmlspecialchars_decode((string) $data[\'name\'], ENT_QUOTES)', 'containsUnsafeHtmlMarkup($data[\'name\'])'],
+    'admin.php' => [$admin, "product_panel_select_", "WHERE id = :id LIMIT 1", "The inline callback has already resolved the immutable panel ID."],
+    'keyboard.php' => [$keyboard, '$json_list_marzban_panel = json_encode($list_marzban_panel);'],
+    'api/panels.php' => [$api, "htmlspecialchars_decode((string) $data['name'], ENT_QUOTES)", "containsUnsafeHtmlMarkup($data['name'])"],
 ];
 foreach ($checks as $path => $check) {
     $content = $check[0];
@@ -21,4 +23,8 @@ foreach ($checks as $path => $check) {
         }
     }
 }
-echo "Panel custom emoji name contract checks passed.\n";
+if (strpos($admin, 'stripCustomEmojiTags($storedName)') !== false || strpos($admin, '$inputPanelName === $storedName') !== false) {
+    fwrite(STDERR, "Product panel selection must not depend on display-name matching.\n");
+    exit(1);
+}
+echo "Panel custom emoji name and ID-based product selection contract checks passed.\n";
