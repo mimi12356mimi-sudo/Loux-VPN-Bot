@@ -415,8 +415,11 @@ $backmenu_register(["apiiranpay4", "endpointiranpay4", "getcashiranpay4", "getda
 $backmenu_register(["getmaindigitaltron", "getmaxdigitaltron", "helpofflinearze"], $tronnowpayments);
 $backmenu_register(["chashbackstar", "gethelpstar", "getmainaqstar", "maxbalancestar"], $Startelegram);
 $backmenu_register(["variza_api_token", "variza_webhook_secret", "getcashvariza", "getmainvariza", "getmaaxvariza", "helpvariza"], $keyboardvariza);
+if ($adminrulecheck['rule'] == "administrator") {
+    $backmenu_register(["addchannelid"], $adminMenuReportsKeyboard);
+}
 $backmenu_register([
-    "addchannelid", "limit_usertest_allusers", "getimagebackgroundqr", "getpricereqagent",
+    "limit_usertest_allusers", "getimagebackgroundqr", "getpricereqagent",
     "getcronvolumere", "on_hold_day", "getdaycron", "getvolumewarn", "getdaywarn", "getlowbalancealert"
 ], $setting_panel);
 $backmenu_register(["idsupportset", "getidadmindep", "getdeparteman", "getremovedep"], $supportcenter);
@@ -530,6 +533,34 @@ if ($datain == "paygwback") {
     $aboutText = sprintf($aboutTemplate, htmlspecialchars($botVersion, ENT_QUOTES, 'UTF-8'), htmlspecialchars($miniVersion, ENT_QUOTES, 'UTF-8'));
     sendmessage($from_id, $aboutText, $keyboardadmin, 'HTML');
     step('home', $from_id);
+    return;
+} elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuReports']) {
+    step('home', $from_id);
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuReports'], $adminMenuReportsKeyboard, 'HTML');
+    return;
+} elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuPanels']) {
+    step('home', $from_id);
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuPanels'], $adminMenuPanelsKeyboard, 'HTML');
+    return;
+} elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuUsers']) {
+    step('home', $from_id);
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuUsers'], $adminMenuUsersKeyboard, 'HTML');
+    return;
+} elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuFinance']) {
+    step('home', $from_id);
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuFinance'], $adminMenuFinanceKeyboard, 'HTML');
+    return;
+} elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuSettings']) {
+    step('home', $from_id);
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuSettings'], $adminMenuSettingsKeyboard, 'HTML');
+    return;
+} elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuSupport']) {
+    step('home', $from_id);
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuSupport'], $adminMenuSupportKeyboard, 'HTML');
+    return;
+} elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuTools']) {
+    step('home', $from_id);
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuTools'], $adminMenuToolsKeyboard, 'HTML');
     return;
 } elseif ($datain == "hide_mini_app_instruction") {
     if (!in_array($from_id, $admin_ids))
@@ -1919,7 +1950,7 @@ elseif ($datain == "systemsms") {
         return;
     }
     config_set('setting', "Channel_Report", $sharedChatId);
-    sendmessage($from_id, $textbotlang['Admin']['Channel']['setChannelReport'], $setting_panel, 'HTML');
+    sendmessage($from_id, $textbotlang['Admin']['Channel']['setChannelReport'], $adminMenuReportsKeyboard, 'HTML');
     step('home', $from_id);
 } elseif ($text == $textbotlang['keyboard']['shopSettings'] && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['users']['selectoption'], $shopkeyboard, 'HTML');
@@ -2157,7 +2188,7 @@ elseif ($datain == "systemsms") {
             ['command' => 'support', 'description' => $textbotlang['textbot']['support']],
         ], JSON_UNESCAPED_UNICODE),
     ]);
-    sendmessage($from_id, !empty($response['ok']) ? $textbotlang['Admin']['botCommandsSet'] : ($response['description'] ?? $textbotlang['Admin']['invalidValue']), $setting_panel, 'HTML');
+    sendmessage($from_id, !empty($response['ok']) ? $textbotlang['Admin']['botCommandsSet'] : ($response['description'] ?? $textbotlang['Admin']['invalidValue']), $adminMenuToolsKeyboard, 'HTML');
 } elseif ($text == $textbotlang['keyboard']['generalSettings'] && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['users']['selectoption'], $setting_panel, 'HTML');
 } elseif ($text == $textbotlang['keyboard']['supportSection'] && $adminrulecheck['rule'] == "administrator") {

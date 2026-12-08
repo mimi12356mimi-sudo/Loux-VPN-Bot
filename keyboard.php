@@ -174,44 +174,65 @@ $keyboardPanel = json_encode([
     'resize_keyboard' => true
 ]);
 if ($adminrulecheck['rule'] == "administrator") {
-    // Keep the YAZID admin dashboard in Telegram's persistent reply keyboard.
-    // These are normal text buttons, so existing admin.php text handlers remain
-    // the single source of truth for every action in both parent and child bots.
+    // Main admin menu: show only categories; existing action handlers stay untouched.
     $adminRows = [
-        [['text' => $textbotlang['Admin']['Status']['btn']]],
-        [
-            ['text' => $textbotlang['Admin']['btnKeyboard']['managementPanel']],
-            ['text' => $textbotlang['Admin']['btnKeyboard']['addPanel']],
-        ],
-        [
-            ['text' => $textbotlang['Admin']['btnKeyboard']['manageUser']],
-            ['text' => $textbotlang['keyboard']['shopSettings']],
-        ],
-        [
-            ['text' => $textbotlang['keyboard']['financial']],
-            ['text' => $textbotlang['keyboard']['pendingReceipts']],
-        ],
-        [
-            ['text' => $textbotlang['keyboard']['quickSetTimePrice']],
-            ['text' => $textbotlang['keyboard']['quickSetVolumePrice']],
-        ],
-        [
-            ['text' => $textbotlang['keyboard']['supportSection']],
-            ['text' => $textbotlang['keyboard']['educationSection']],
-        ],
-        [
-            ['text' => $textbotlang['keyboard']['generalSettings']],
-            ['text' => $textbotlang['keyboard']['cronStatus']],
-        ],
-        [['text' => $textbotlang['bottext']['open_button']]],
-        [['text' => $textbotlang['users']['aboutButton'] ?? 'ℹ️ درباره ربات']],
+        [['text' => $textbotlang['keyboard']['adminMenuReports']]],
+        [['text' => $textbotlang['keyboard']['adminMenuPanels']]],
+        [['text' => $textbotlang['keyboard']['adminMenuUsers']]],
+        [['text' => $textbotlang['keyboard']['adminMenuFinance']]],
+        [['text' => $textbotlang['keyboard']['adminMenuSettings']]],
+        [['text' => $textbotlang['keyboard']['adminMenuSupport']]],
+        [['text' => $textbotlang['keyboard']['adminMenuTools']]],
+        [['text' => $textbotlang['Admin']['backAdminBtn']]],
     ];
-    $adminRows[] = [['text' => $textbotlang['Admin']['backAdminBtn']]];
     $keyboardadmin = json_encode([
         'keyboard' => $adminRows,
         'resize_keyboard' => true,
         'is_persistent' => true,
     ], JSON_UNESCAPED_UNICODE);
+
+    $buildAdminCategoryKeyboard = static function (array $rows) use ($textbotlang): string {
+        $rows[] = [['text' => $textbotlang['Admin']['backAdminBtn']]];
+        return json_encode([
+            'keyboard' => $rows,
+            'resize_keyboard' => true,
+            'is_persistent' => true,
+        ], JSON_UNESCAPED_UNICODE);
+    };
+
+    $adminMenuReportsKeyboard = $buildAdminCategoryKeyboard([
+        [['text' => $textbotlang['Admin']['Status']['btn']]],
+        [['text' => $textbotlang['keyboard']['cronStatus']]],
+        [['text' => $textbotlang['keyboard']['botReports']]],
+        [['text' => $textbotlang['users']['aboutButton'] ?? 'ℹ️ درباره ربات']],
+    ]);
+    $adminMenuPanelsKeyboard = $buildAdminCategoryKeyboard([
+        [['text' => $textbotlang['Admin']['btnKeyboard']['managementPanel']], ['text' => $textbotlang['Admin']['btnKeyboard']['addPanel']]],
+        [['text' => $textbotlang['keyboard']['shopSettings']]],
+        [['text' => $textbotlang['keyboard']['quickSetTimePrice']], ['text' => $textbotlang['keyboard']['quickSetVolumePrice']]],
+    ]);
+    $adminMenuUsersKeyboard = $buildAdminCategoryKeyboard([
+        [['text' => $textbotlang['Admin']['btnKeyboard']['manageUser']]],
+        [['text' => $textbotlang['keyboard']['adminSection']]],
+    ]);
+    $adminMenuFinanceKeyboard = $buildAdminCategoryKeyboard([
+        [['text' => $textbotlang['keyboard']['financial']]],
+        [['text' => $textbotlang['keyboard']['pendingReceipts']]],
+    ]);
+    $adminMenuSettingsKeyboard = $buildAdminCategoryKeyboard([
+        [['text' => $textbotlang['keyboard']['generalSettings']]],
+    ]);
+    $adminMenuToolsKeyboard = $buildAdminCategoryKeyboard([
+        [['text' => $textbotlang['keyboard']['activateWebPanel']]],
+        [['text' => $textbotlang['keyboard']['optimizeBot']]],
+        [['text' => $textbotlang['keyboard']['setBotCommands']]],
+        [['text' => $textbotlang['keyboard']['reWebhookAgentBots']]],
+    ]);
+    $adminMenuSupportKeyboard = $buildAdminCategoryKeyboard([
+        [['text' => $textbotlang['keyboard']['supportSection']]],
+        [['text' => $textbotlang['keyboard']['educationSection']]],
+        [['text' => $textbotlang['bottext']['open_button']]],
+    ]);
 }
 if ($adminrulecheck['rule'] == "Seller") {
     $keyboardadmin = json_encode([
@@ -297,13 +318,10 @@ $NowPaymentsManage = json_encode([
 ]);
 $setting_panel = json_encode([
     'keyboard' => [
-        [['text' => $textbotlang['keyboard']['featureStatus']], ['text' => $textbotlang['keyboard']['adminSection']]],
-        [['text' => $textbotlang['keyboard']['channelSettings']], ['text' => $textbotlang['keyboard']['botReports']]],
+        [['text' => $textbotlang['keyboard']['featureStatus']]],
+        [['text' => $textbotlang['keyboard']['channelSettings']]],
         [['text' => $textbotlang['keyboard']['agentMembershipFee']], ['text' => $textbotlang['keyboard']['qrBackground']]],
         [['text' => $textbotlang['keyboard']['setTestAccountLimitAll']]],
-        [['text' => $textbotlang['keyboard']['activateWebPanel']], ['text' => $textbotlang['keyboard']['optimizeBot']]],
-        [['text' => $textbotlang['keyboard']['setBotCommands']]],
-        [['text' => $textbotlang['keyboard']['reWebhookAgentBots']]],
         [['text' => $textbotlang['Admin']['backAdminBtn']], ['text' => $textbotlang['Admin']['backMenuBtn']]]
     ],
     'resize_keyboard' => true
