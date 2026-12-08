@@ -1936,7 +1936,7 @@ elseif ($datain == "systemsms") {
     $productPanelRows = $pdo->query("SELECT id, name_panel FROM marzban_panel ORDER BY display_order, id")->fetchAll(PDO::FETCH_ASSOC);
     foreach ($productPanelRows as $productPanelRow) {
         $productPanelKeyboard['inline_keyboard'][] = [[
-            'text' => trim(stripCustomEmojiTags((string) $productPanelRow['name_panel'])),
+            'text' => mb_substr(trim(stripCustomEmojiTags((string) $productPanelRow['name_panel'])), 0, 60),
             'callback_data' => 'product_panel_select_' . (int) $productPanelRow['id'],
         ]];
     }
