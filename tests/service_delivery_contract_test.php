@@ -40,8 +40,8 @@ $checks = [
     'service action is labeled delete service, not refund' =>
         strpos($language, "'removeservice' => '❌ حذف سرویس'") !== false,
     'service is marked removed only after explicit driver success' =>
-        strpos($mainKeyboard, "($removeResult['status'] ?? '') !== 'successful'") !== false
-        && strpos($mainKeyboard, "update('invoice', 'status', 'removebyuser'") > strpos($mainKeyboard, "($removeResult['status'] ?? '') !== 'successful'"),
+        strpos($mainKeyboard, '($removeResult[\\'status\\'] ?? \'\') !== \'successful\'') !== false
+        && strpos($mainKeyboard, "update('invoice', 'status', 'removebyuser'") > strpos($mainKeyboard, '($removeResult[\\'status\\'] ?? \'\') !== \'successful\''),
     'WGDashboard payload is always routed as a .conf file' =>
         strpos($function, '$isWireguardDashboard && $subscription !==') !== false,
 ];
