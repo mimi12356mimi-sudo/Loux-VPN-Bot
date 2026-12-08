@@ -46,7 +46,7 @@ function yazid_manual_store_admin_handle(PDO $pdo, string $botToken, int $adminI
     $state = json_decode((string) ($user['Processing_value'] ?? ''), true);
     if (!is_array($state)) $state = [];
     $isCallback = $callbackData !== '' && !empty($update['callback_query']['id']);
-    if ($isCallback) telegram('answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id']]);
+    if ($isCallback && str_starts_with($callbackData, 'manual_store_admin')) telegram('answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id']]);
     $reply = static function (string $message, ?array $markup = null) use ($adminId, $messageId, $isCallback): void {
         $json = $markup === null ? null : json_encode($markup, JSON_UNESCAPED_UNICODE);
         if ($isCallback && $messageId > 0) Editmessagetext($adminId, $messageId, $message, $json, 'HTML');
