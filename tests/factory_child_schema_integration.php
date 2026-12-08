@@ -5,6 +5,7 @@ ini_set('log_errors', '1');
 error_reporting(E_ALL);
 
 $root = dirname(__DIR__);
+chdir($root);
 $host = getenv('YAZID_TEST_DB_HOST') ?: '127.0.0.1';
 $db = getenv('YAZID_TEST_DB_NAME') ?: 'yazid_factory_ci';
 $user = getenv('YAZID_TEST_DB_USER') ?: 'root';
