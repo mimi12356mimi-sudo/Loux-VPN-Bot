@@ -5,10 +5,11 @@ declare(strict_types=1);
  * Lifetime test quota for one reseller tenant. Successful test invoices are
  * retained as history; failed creation attempts do not consume quota.
  */
-function yazid_reseller_test_usage(PDO $pdo, string $userId, string $botToken, ?int $before = null, string $testProductName = 'سرویس تست'): int
+function yazid_reseller_test_usage(PDO $pdo, string $userId, string $botToken, ?int $before = null, string $testProductName = 'سرویس تست', bool $allowNullBotToken = false): int
 {
+    $tenantFilter = $allowNullBotToken ? '(bottype = ? OR bottype IS NULL)' : 'bottype = ?';
     $sql = "SELECT COUNT(*) FROM invoice
-            WHERE id_user = ? AND bottype = ? AND name_product = ?
+            WHERE id_user = ? AND {$tenantFilter} AND name_product = ?
               AND (Status IS NULL OR Status NOT IN ('Unsuccessful', 'failed', 'cancelled'))";
     $params = [$userId, $botToken, $testProductName];
     if ($before !== null && $before > 0) {
@@ -28,7 +29,7 @@ function yazid_reseller_test_usage(PDO $pdo, string $userId, string $botToken, ?
  * has_history- users with at least one successful test before cohort cutoff
  * disabled   - no one
  */
-function yazid_reseller_test_access(PDO $pdo, array $user, array $settings, string $botToken, int $fallbackLimit = 1, string $testProductName = 'سرویس تست'): array
+function yazid_reseller_test_access(PDO $pdo, array $user, array $settings, string $botToken, int $fallbackLimit = 1, string $testProductName = 'سرویس تست', bool $allowNullBotToken = false): array
 {
     $mode = (string) ($settings['test_access_mode'] ?? 'all');
     if (!in_array($mode, ['all', 'new', 'no_history', 'has_history', 'disabled'], true)) {
@@ -36,7 +37,7 @@ function yazid_reseller_test_access(PDO $pdo, array $user, array $settings, stri
     }
     $limit = max(0, (int) ($settings['test_limit_per_user'] ?? $fallbackLimit));
     $userId = (string) ($user['id'] ?? '');
-    $used = $userId !== '' ? yazid_reseller_test_usage($pdo, $userId, $botToken, null, $testProductName) : 0;
+    $used = $userId !== '' ? yazid_reseller_test_usage($pdo, $userId, $botToken, null, $testProductName, $allowNullBotToken) : 0;
     $eligible = true;
     $reason = '';
 
@@ -51,7 +52,7 @@ function yazid_reseller_test_access(PDO $pdo, array $user, array $settings, stri
     } elseif ($mode === 'no_history' || $mode === 'has_history') {
         $cutoff = (int) ($settings['test_access_cohort_cutoff_at'] ?? 0);
         $priorUsage = $cutoff > 0 && $userId !== ''
-            ? yazid_reseller_test_usage($pdo, $userId, $botToken, $cutoff, $testProductName)
+            ? yazid_reseller_test_usage($pdo, $userId, $botToken, $cutoff, $testProductName, $allowNullBotToken)
             : 0;
         $eligible = $mode === 'no_history' ? $priorUsage === 0 : $priorUsage > 0;
         if (!$eligible) $reason = $mode === 'no_history' ? 'has_prior_history' : 'no_prior_history';
