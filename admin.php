@@ -455,7 +455,7 @@ if ($adminrulecheck['rule'] != "administrator") {
     }
 }
 // Product creation selects panels by immutable database ID. Never parse display names or emoji markup from Telegram.
-if (($user['step'] ?? '') === 'get_location' && preg_match('/^product_panel_select_(all|[1-9][0-9]*)$/', (string) $datain, $productPanelSelection)) {
+if (($user['step'] ?? '') === 'get_location' && preg_match('/^admin_product_panel_select_(all|[1-9][0-9]*)$/', (string) $datain, $productPanelSelection)) {
     telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
     if ($productPanelSelection[1] === 'all') {
         $text = '/all';
@@ -475,7 +475,7 @@ if (($user['step'] ?? '') === 'get_location' && preg_match('/^product_panel_sele
 // Product categories in the add-product flow use immutable category IDs.
 // Telegram button labels are presentation only and are never used as identifiers.
 if (($user['step'] ?? '') === 'getcategory'
-    && preg_match('/^product_category_select_([1-9][0-9]*)$/', (string) $datain, $productCategorySelection)) {
+    && preg_match('/^admin_product_category_select_([1-9][0-9]*)$/', (string) $datain, $productCategorySelection)) {
     telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
     $productCategoryLookup = $pdo->prepare("SELECT id, remark FROM category WHERE id = :id LIMIT 1");
     $productCategoryLookup->execute([':id' => (int) $productCategorySelection[1]]);
@@ -1953,12 +1953,12 @@ elseif ($datain == "systemsms") {
     foreach ($productPanelRows as $productPanelRow) {
         $productPanelKeyboard['inline_keyboard'][] = [[
             'text' => mb_substr(trim(stripCustomEmojiTags((string) $productPanelRow['name_panel'])), 0, 60),
-            'callback_data' => 'product_panel_select_' . (int) $productPanelRow['id'],
+            'callback_data' => 'admin_product_panel_select_' . (int) $productPanelRow['id'],
         ]];
     }
     $productPanelKeyboard['inline_keyboard'][] = [[
         'text' => $textbotlang['keyboard']['allPanels'],
-        'callback_data' => 'product_panel_select_all',
+        'callback_data' => 'admin_product_panel_select_all',
     ]];
     $productPanelKeyboard['inline_keyboard'][] = [[
         'text' => $textbotlang['Admin']['backAdminBtn'],
@@ -1992,7 +1992,7 @@ elseif ($datain == "systemsms") {
         foreach ($productCategoryRows as $productCategoryRow) {
             $productCategoryKeyboard['inline_keyboard'][] = [[
                 'text' => mb_substr(trim(stripCustomEmojiTags((string) $productCategoryRow['remark'])), 0, 60),
-                'callback_data' => 'product_category_select_' . (int) $productCategoryRow['id'],
+                'callback_data' => 'admin_product_category_select_' . (int) $productCategoryRow['id'],
             ]];
         }
         $productCategoryKeyboard['inline_keyboard'][] = [[
