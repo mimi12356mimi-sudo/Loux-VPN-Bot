@@ -1540,7 +1540,7 @@ function renew_ssl() {
     clear
     banner
     _sec "SSL certificate management"
-    local cfg="$BOT_DIR_DEFAULT/config.php" current_domain="" action domain force_flag=""
+    local cfg="$BOT_DIR_DEFAULT/config.php" current_domain="" action domain force_flag="--keep-until-expiring"
     if [ -f "$cfg" ]; then current_domain=$(grep -E "\\\$domainhosts" "$cfg" 2>/dev/null | head -1 | cut -d"'" -f2); fi
     [ -z "$current_domain" ] && current_domain="$(state_get DOMAIN)"
     echo -e " $C_DIM Current domain: $current_domain $CR"
@@ -1571,7 +1571,8 @@ function renew_ssl() {
                 printf "Press Enter... "; read -r _; show_menu; return 1
             fi
         done
-        a2dissite "$domain.conf" "$domain-ssl.conf" >/dev/null 2>&1 || true
+        a2dissite "$domain.conf" >/dev/null 2>&1 || true
+        a2dissite "$domain-ssl.conf" >/dev/null 2>&1 || true
         rm -f "$http_vhost" "$ssl_vhost"
         if command -v certbot >/dev/null 2>&1 && [ -d "/etc/letsencrypt/live/$domain" ]; then
             certbot delete --cert-name "$domain" --non-interactive || { echo -e " $C_BAD Certbot certificate deletion failed. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1; }
@@ -1618,7 +1619,7 @@ EOF
         printf "Force immediate renewal? [y=force / N=normal]: "; local answer; read -r answer
         [[ "$answer" =~ ^[Yy]$ ]] && force_flag="--force-renewal"
     fi
-    run_step "Issuing/checking SSL for $domain" "certbot certonly --apache --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring --cert-name '$domain' -d '$domain' $force_flag" || {
+    run_step "Issuing/checking SSL for $domain" "certbot certonly --apache --non-interactive --agree-tos --register-unsafely-without-email $force_flag --cert-name '$domain' -d '$domain'" || {
         show_step_error
         if [ "$action" = "2" ]; then a2dissite "$domain.conf" >/dev/null 2>&1 || true; rm -f "$http_vhost"; apachectl configtest && systemctl reload apache2; fi
         echo -e " $C_BAD SSL failed; other domains/certificates were not changed. $CR"
