@@ -1,0 +1,154 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/manual_store_lib.php';
+
+function yazid_manual_store_render_categories(PDO $pdo, string $botToken): array
+{
+    $rows = ['inline_keyboard' => []];
+    foreach (yazid_manual_store_categories($pdo, $botToken) as $category) {
+        $rows['inline_keyboard'][] = [[
+            'text' => (string) $category['title'],
+            'callback_data' => 'manual_store_category_' . (int) $category['id'],
+        ]];
+    }
+    $rows['inline_keyboard'][] = [['text' => '📦 سفارش‌های فروشگاه من', 'callback_data' => 'manual_store_orders']];
+    $rows['inline_keyboard'][] = [['text' => '🏠 بازگشت به منوی اصلی', 'callback_data' => 'backuser']];
+    return $rows;
+}
+
+function yazid_manual_store_handle_customer(
+    PDO $pdo,
+    string $botToken,
+    int $chatId,
+    string $userId,
+    string $text,
+    string $callbackData,
+    int $messageId,
+    array $update
+): bool {
+    $isCallback = $callbackData !== '' && !empty($update['callback_query']['id']);
+    $edit = static function (string $message, array $keyboard = []) use ($chatId, $messageId, $isCallback): void {
+        $markup = $keyboard ? json_encode($keyboard, JSON_UNESCAPED_UNICODE) : null;
+        if ($isCallback && $messageId > 0) {
+            Editmessagetext($chatId, $messageId, $message, $markup, 'HTML');
+        } else {
+            sendmessage($chatId, $message, $markup, 'HTML');
+        }
+    };
+
+    if (in_array($callbackData, ['manual_store', 'manual_store_home'], true)
+        || in_array(trim($text), ['🛍 فروشگاه دستی', '/store', 'store'], true)) {
+        $categories = yazid_manual_store_categories($pdo, $botToken);
+        if (!$categories) {
+            $edit('🛍 <b>فروشگاه دستی</b>\n\nفعلاً محصولی برای فروش ثبت نشده است.', [
+                'inline_keyboard' => [[['text' => '🏠 بازگشت به منوی اصلی', 'callback_data' => 'backuser']]],
+            ]);
+        } else {
+            $edit('🛍 <b>فروشگاه دستی</b>\n\nدسته‌بندی موردنظرت را انتخاب کن:', yazid_manual_store_render_categories($pdo, $botToken));
+        }
+        return true;
+    }
+
+    if (preg_match('/^manual_store_category_(\d+)$/', $callbackData, $match)) {
+        $categoryId = (int) $match[1];
+        $categoryStmt = $pdo->prepare('SELECT title FROM manual_store_categories WHERE id = ? AND bot_token = ? AND is_active = 1 LIMIT 1');
+        $categoryStmt->execute([$categoryId, $botToken]);
+        $categoryTitle = $categoryStmt->fetchColumn();
+        if (!is_string($categoryTitle)) {
+            $edit('❌ این دسته‌بندی دیگر در دسترس نیست.', yazid_manual_store_render_categories($pdo, $botToken));
+            return true;
+        }
+        $products = yazid_manual_store_products($pdo, $botToken, $categoryId);
+        $keyboard = ['inline_keyboard' => []];
+        foreach ($products as $product) {
+            $stock = ($product['delivery_mode'] ?? '') === 'shared' ? '∞' : (string) (int) ($product['stock_count'] ?? 0);
+            $keyboard['inline_keyboard'][] = [[
+                'text' => (string) $product['title'] . ' · ' . number_format((int) $product['price']) . ' ' . (($product['currency'] ?? 'TOMAN') === 'RIAL' ? 'ریال' : 'تومان') . ' · موجودی ' . $stock,
+                'callback_data' => 'manual_store_product_' . (int) $product['id'],
+            ]];
+        }
+        $keyboard['inline_keyboard'][] = [['text' => '🔙 دسته‌بندی‌ها', 'callback_data' => 'manual_store_home']];
+        $edit('📂 <b>' . htmlspecialchars($categoryTitle, ENT_QUOTES, 'UTF-8') . "</b>\n\nمحصول موردنظرت را انتخاب کن:", $keyboard);
+        return true;
+    }
+
+    if (preg_match('/^manual_store_product_(\d+)$/', $callbackData, $match)) {
+        $product = yazid_manual_store_product($pdo, $botToken, (int) $match[1]);
+        if (!$product) {
+            $edit('❌ این محصول دیگر در دسترس نیست.', yazid_manual_store_render_categories($pdo, $botToken));
+            return true;
+        }
+        $stock = ($product['delivery_mode'] ?? '') === 'shared' ? 'نامحدود (لینک/محتوای مشترک)' : number_format((int) ($product['stock_count'] ?? 0));
+        $description = trim((string) ($product['description'] ?? ''));
+        $message = '🛍 <b>' . htmlspecialchars((string) $product['title'], ENT_QUOTES, 'UTF-8') . "</b>\n";
+        if ($description !== '') $message .= "\n" . htmlspecialchars($description, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "\n";
+        $message .= "\n💰 قیمت: <b>" . number_format((int) $product['price']) . ' ' . (($product['currency'] ?? 'TOMAN') === 'RIAL' ? 'ریال' : 'تومان') . "</b>\n📦 موجودی: {$stock}";
+        $keyboard = ['inline_keyboard' => []];
+        if (($product['delivery_mode'] ?? '') === 'shared' || (int) ($product['stock_count'] ?? 0) > 0) {
+            $keyboard['inline_keyboard'][] = [['text' => '✅ خرید با کیف پول', 'callback_data' => 'manual_store_buy_' . (int) $product['id']]];
+        }
+        $keyboard['inline_keyboard'][] = [['text' => '🔙 بازگشت به دسته', 'callback_data' => 'manual_store_category_' . (int) $product['category_id']]];
+        $edit($message, $keyboard);
+        return true;
+    }
+
+    if (preg_match('/^manual_store_buy_(\d+)$/', $callbackData, $match)) {
+        $productId = (int) $match[1];
+        try {
+            $purchase = yazid_manual_store_purchase($pdo, $botToken, $userId, $productId, (int) ($update['update_id'] ?? 0));
+            if (!empty($purchase['duplicate'])) {
+                $edit('ℹ️ این درخواست قبلاً ثبت شده است. وضعیت سفارش: <b>' . htmlspecialchars((string) ($purchase['status'] ?? 'در حال بررسی'), ENT_QUOTES, 'UTF-8') . '</b>');
+                return true;
+            }
+            $result = yazid_manual_store_finish_purchase(
+                $pdo,
+                $botToken,
+                (int) $purchase['order_id'],
+                static fn(array $order): array => yazid_manual_store_send_telegram($order, $chatId)
+            );
+            if (!empty($result['ok'])) {
+                $order = $result['order'] ?? [];
+                $message = '✅ خرید با موفقیت انجام شد.\nشماره سفارش: <code>' . (int) ($order['id'] ?? $purchase['order_id']) . '</code>';
+                sendmessage($chatId, $message, null, 'HTML');
+                if (function_exists('yazidSendAgentReport')) {
+                    $report = '🛍 <b>فروش دستی جدید</b>\n'
+                        . 'ربات: @' . htmlspecialchars((string) ($GLOBALS['dataBase']['username'] ?? ''), ENT_QUOTES, 'UTF-8') . "\n"
+                        . 'کاربر: <code>' . htmlspecialchars($userId, ENT_QUOTES, 'UTF-8') . '</code>\n'
+                        . 'محصول: ' . htmlspecialchars((string) ($order['product_title'] ?? ''), ENT_QUOTES, 'UTF-8') . "\n"
+                        . 'مبلغ: ' . number_format((int) ($order['price'] ?? 0)) . ' ' . (($order['currency'] ?? 'TOMAN') === 'RIAL' ? 'ریال' : 'تومان') . "\n"
+                        . 'سفارش: <code>' . (int) ($order['id'] ?? $purchase['order_id']) . '</code>';
+                    yazidSendAgentReport('buyreport', $report);
+                }
+            } else {
+                sendmessage($chatId, '❌ تحویل محصول ناموفق بود؛ مبلغ به کیف پولت برگشت داده شد و موجودی آزاد شد.', null, 'HTML');
+            }
+        } catch (Throwable $e) {
+            error_log('YAZID manual store purchase failed: ' . $e->getMessage());
+            $edit('❌ خرید انجام نشد: ' . htmlspecialchars($e->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+        }
+        return true;
+    }
+
+    if ($callbackData === 'manual_store_orders' || trim($text) === '/orders') {
+        $orders = yazid_manual_store_orders($pdo, $botToken, $userId, 10);
+        if (!$orders) {
+            $edit('📦 هنوز سفارشی از فروشگاه دستی ثبت نکرده‌ای.', [
+                'inline_keyboard' => [[['text' => '🛍 بازگشت به فروشگاه', 'callback_data' => 'manual_store_home']]],
+            ]);
+            return true;
+        }
+        $lines = ['📦 <b>آخرین سفارش‌های فروشگاه دستی</b>'];
+        foreach ($orders as $order) {
+            $status = ['delivered' => 'تحویل‌شده', 'pending' => 'در انتظار تحویل', 'delivering' => 'در حال تحویل', 'refunded' => 'مبلغ برگشت داده شد', 'failed' => 'ناموفق'][$order['status']] ?? (string) $order['status'];
+            $lines[] = "\n#" . (int) $order['id'] . ' · ' . htmlspecialchars((string) $order['product_title'], ENT_QUOTES, 'UTF-8')
+                . ' · ' . number_format((int) $order['price']) . ' ' . (($order['currency'] ?? 'TOMAN') === 'RIAL' ? 'ریال' : 'تومان')
+                . "\nوضعیت: " . $status;
+        }
+        $edit(implode("\n", $lines), [
+            'inline_keyboard' => [[['text' => '🛍 بازگشت به فروشگاه', 'callback_data' => 'manual_store_home']]],
+        ]);
+        return true;
+    }
+    return false;
+}
