@@ -13,13 +13,16 @@ $keyboard = file_get_contents($root . '/keyboard.php');
 $singleAdmin = file_get_contents($root . '/admin.php');
 $mainKeyboard = file_get_contents($root . '/index.php');
 $checks = [
-    'subscription URL is visible in the service message and has a separate copy button' =>
-        strpos($function, '🔗 <b>لینک اشتراک:</b>') !== false
-        && strpos($function, "'copy_text' => ['text' => \$subscription]") !== false,
-    'config message follows the subscription details as a separate message' =>
+    'subscription URL is shown in the combined receipt when short and always has a copy action' =>
+        strpos($function, "'copy_text' => ['text' => \$subscription]") !== false
+        && strpos($function, '$captionWithLink') !== false
+        && strpos($function, "mb_strlen(\$captionWithLink, 'UTF-8') <= 1024") !== false,
+    'QR photo and full service receipt are sent together before separate config actions' =>
         strpos($function, "'📥 <b>کانفیگ اتصال</b>'") !== false
-        && strpos($function, '🔗 <b>لینک اشتراک:</b>') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
-        && strpos($function, 'sendmessage($user_id, $caption') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'"),
+        && strpos($function, '$receiptHasQr = sendServiceQrCodes(') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
+        && strpos($function, "'caption' => \$receiptCaption") !== false
+        && strpos($function, "\$payload['reply_markup'] = \$replyMarkup;") !== false
+        && strpos($function, 'if (!$receiptHasQr)') !== false,
     'raw WireGuard URI is excluded from text configs' =>
         strpos($function, "stripos(\$item, 'wireguard://') === 0") !== false
         && strpos($function, '$configItems = array_values(array_unique($regularConfigItems));') !== false,
@@ -85,11 +88,26 @@ $checks = [
         && strpos($admin, 'enforces the three-bot quota against that entered ID') !== false,
     'service QR images are delivered through the shared test and paid service path' =>
         strpos($function, 'function sendServiceQrCodes(') !== false
-        && strpos($function, 'sendServiceQrCodes($user_id, $subscription, $configItems, $wireguard') !== false
+        && strpos($function, '$receiptHasQr = sendServiceQrCodes(') !== false
         && strpos($function, "telegram('sendphoto'") !== false,
-    'QR generation uses the actual subscription or supported config payload' =>
+    'new generated service usernames never include the Telegram user ID' =>
+        strpos($function, "$fallback = 'yzd_' . bin2hex(random_bytes(5));") !== false
+        && strpos($function, "$generated = 'yzd_' . \$randomString . \"_\" . \$user['number_username'];") !== false
+        && strpos($language, "'numericIdRandom' => 'شناسه تصادفی خصوصی (بدون آیدی تلگرام)'") !== false,
+    'checkout invoices preserve the exact sprintf placeholder count' =>
+        substr_count(substr($language, strpos($language, "'preInvoice' => '🧾 <b>پیش‌فاکتور سفارش</b>"), strpos($language, "'preInvoice2' =>") - strpos($language, "'preInvoice' => '🧾 <b>پیش‌فاکتور سفارش</b>")), '%s') === 7
+        && strpos($language, "'preInvoice2' => '🧾 <b>پیش‌فاکتور خرید چندسرویسی</b>") !== false,
+    'customer test and purchase receipts explicitly describe the QR above the same message' =>
+        strpos($language, 'QR اتصال بالای همین پیام قرار دارد') !== false
+        && strpos($language, 'برای اتصال، QR یا اطلاعاتی را که در پیام‌های بعدی دریافت می‌کنید') === false,
+    'checkout and manual payment copy has clear amount, receipt and confirmation instructions' =>
+        strpos($language, 'مبلغ دقیق <b>{price} تومان</b>') !== false
+        && strpos($language, 'تصویر رسید را ارسال کنید') !== false
+        && strpos($language, 'پس از بررسی و تأیید پرداخت') !== false,
+    'QR generation prefers real importable service configs and falls back to subscription URLs' =>
         strpos($function, 'createqrcode($payload)') !== false
-        && strpos($function, 'vless://|vmess://|trojan://') !== false
+        && strpos($function, '(?:vless|vmess|trojan|ss|ssr|socks|wireguard)://') !== false
+        && strpos($function, 'FILTER_VALIDATE_URL') !== false
         && strpos($function, 'YAZID-Service-QR.png') !== false,
     'main and reseller test receipts use the editable password-aware test template' =>
         strpos($main, 'afterTextIbsng') !== false

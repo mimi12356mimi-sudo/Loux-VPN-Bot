@@ -1113,7 +1113,8 @@ function generateUsername($from_id, $Metode, $username, $randomString, $text, $n
     $randomString = trim((string) $randomString);
     if ($randomString === '')
         $randomString = bin2hex(random_bytes(4));
-    $fallback = $from_id . "_" . $randomString;
+    // Never expose the Telegram account ID inside customer-facing VPN usernames.
+    $fallback = 'yzd_' . bin2hex(random_bytes(5));
     switch (usernameMethodKey($Metode)) {
         case 'usernameSequential':
             if ($username == "NOT_USERNAME" && preg_match('/^\w{3,32}$/', (string) $namecustome))
@@ -1133,7 +1134,7 @@ function generateUsername($from_id, $Metode, $username, $randomString, $text, $n
             $generated = $namecustome . "_" . $setting['numbercount'];
             break;
         case 'numericIdSequential':
-            $generated = $from_id . "_" . $user['number_username'];
+            $generated = 'yzd_' . $randomString . "_" . $user['number_username'];
             break;
         case 'agentCustomTextSequential':
             if ($usernamecustom == "none")
@@ -2894,87 +2895,90 @@ function qrTempPath($filename)
  * Prefer a subscription URL; otherwise send QR codes for individual supported
  * connection URIs or compact native configuration payloads.
  */
-function sendServiceQrCodes($user_id, string $subscription, array $configItems, array $wireguardItems, array $openvpn, bool $isWireguardDashboard, string $username_service, string $invoice_id): int
+function sendServiceQrCodes($user_id, string $subscription, array $configItems, array $wireguardItems, array $openvpn, bool $isWireguardDashboard, string $username_service, string $invoice_id, string $receiptCaption = '', $replyMarkup = null): bool
 {
-    if (isTelegramChatIdEmpty($user_id)) return 0;
+    if (isTelegramChatIdEmpty($user_id)) return false;
 
+    // Prefer a directly importable client configuration. A subscription URL is
+    // the fallback when the panel does not expose a single connection URI.
     $payloads = [];
-    $subscription = trim($subscription);
-    if ($subscription !== '' && preg_match('~^(?:https?://|vless://|vmess://|trojan://|ss://|ssr://|socks://|wireguard://)~i', $subscription)) {
+    foreach (array_merge($configItems, $wireguardItems) as $item) {
+        if (!is_string($item)) continue;
+        $item = trim($item);
+        if ($item === '') continue;
+        if (preg_match('~^(?:vless|vmess|trojan|ss|ssr|socks|wireguard)://~i', $item)) {
+            $payloads[] = $item;
+        } elseif (strlen($item) <= 1800
+            && preg_match('/^\s*\[Interface\]/mi', $item)
+            && preg_match('/^\s*\[Peer\]/mi', $item)) {
+            $payloads[] = $item;
+        }
+    }
+
+    if (!$payloads && $isWireguardDashboard && $subscription !== ''
+        && strlen($subscription) <= 1800
+        && preg_match('/^\s*\[Interface\]/mi', $subscription)
+        && preg_match('/^\s*\[Peer\]/mi', $subscription)) {
         $payloads[] = $subscription;
-    } else {
-        foreach (array_merge($configItems, $wireguardItems) as $item) {
-            if (!is_string($item)) continue;
-            $item = trim($item);
-            if ($item === '') continue;
-            if (preg_match('~^(?:https?://|vless://|vmess://|trojan://|ss://|ssr://|socks://|wireguard://)~i', $item)) {
-                $payloads[] = $item;
-            } elseif (strlen($item) <= 1800
-                && preg_match('/^\s*\[Interface\]/mi', $item)
-                && preg_match('/^\s*\[Peer\]/mi', $item)) {
-                $payloads[] = $item;
-            }
-        }
-
-        if ($isWireguardDashboard && $subscription !== '' && strlen($subscription) <= 1800
-            && preg_match('/^\s*\[Interface\]/mi', $subscription)
-            && preg_match('/^\s*\[Peer\]/mi', $subscription)) {
-            $payloads[] = $subscription;
-        }
-
-        foreach (['udp', 'tcp'] as $protocol) {
-            $profile = $openvpn['profiles'][$protocol] ?? '';
-            if (is_string($profile) && $profile !== '' && strlen($profile) <= 1800) $payloads[] = $profile;
-        }
-        if (empty($openvpn['profiles']) && is_string($openvpn['content'] ?? null)
-            && strlen($openvpn['content']) <= 1800) {
-            $payloads[] = $openvpn['content'];
-        }
     }
 
-    $payloads = array_slice(array_values(array_unique($payloads)), 0, 5);
-    $sent = 0;
-    $safeUsername = htmlspecialchars($username_service, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $safeInvoice = htmlspecialchars($invoice_id, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $total = count($payloads);
-
-    foreach ($payloads as $index => $payload) {
-        $qr = createqrcode($payload);
-        if (!$qr || !method_exists($qr, 'getString')) {
-            error_log('[YAZID] QR generation failed for service invoice ' . $invoice_id);
-            continue;
-        }
-        $png = $qr->getString();
-        if (!is_string($png) || strlen($png) < 100) continue;
-
-        $filePath = qrTempPath('service-' . bin2hex(random_bytes(8)) . '.png');
-        try {
-            if (file_put_contents($filePath, $png, LOCK_EX) !== strlen($png)) {
-                error_log('[YAZID] Could not write service QR image for invoice ' . $invoice_id);
-                continue;
-            }
-            $caption = "📷 <b>QR اتصال سرویس YAZID</b>\n"
-                . "👤 نام کاربری: <code>{$safeUsername}</code>\n"
-                . "🧾 شماره سرویس: <code>{$safeInvoice}</code>";
-            if ($total > 1) $caption .= "\n🔢 کد " . ($index + 1) . " از " . $total;
-            $result = telegram('sendphoto', [
-                'chat_id' => $user_id,
-                'photo' => new CURLFile($filePath, 'image/png', 'YAZID-Service-QR.png'),
-                'caption' => $caption,
-                'parse_mode' => 'HTML',
-            ]);
-            if (!is_array($result) || empty($result['ok'])) {
-                error_log('[YAZID] Telegram rejected service QR for invoice ' . $invoice_id . ': ' . json_encode($result));
-                continue;
-            }
-            $sent++;
-        } catch (Throwable $e) {
-            error_log('[YAZID] Service QR delivery failed for invoice ' . $invoice_id . ': ' . $e->getMessage());
-        } finally {
-            if (is_file($filePath) && !is_link($filePath)) @unlink($filePath);
-        }
+    if (!$payloads && $subscription !== ''
+        && filter_var($subscription, FILTER_VALIDATE_URL)
+        && preg_match('~^https?://~i', $subscription)) {
+        $payloads[] = $subscription;
     }
-    return $sent;
+
+    $payload = $payloads[0] ?? '';
+    if ($payload === '') return false;
+
+    $qr = createqrcode($payload);
+    if (!$qr || !method_exists($qr, 'getString')) {
+        error_log('[YAZID] QR generation failed for service invoice ' . $invoice_id);
+        return false;
+    }
+
+    $png = $qr->getString();
+    if (!is_string($png) || strlen($png) < 100) return false;
+
+    // Telegram photo captions are limited to 1024 characters. Current service
+    // receipts are deliberately kept concise; if a custom text exceeds this,
+    // preserve the full receipt as a normal message rather than truncate it.
+    if (trim($receiptCaption) === '' || mb_strlen($receiptCaption, 'UTF-8') > 1024) {
+        error_log('[YAZID] Service receipt is not suitable as a Telegram photo caption; invoice=' . $invoice_id);
+        return false;
+    }
+
+    $filePath = qrTempPath('service-' . bin2hex(random_bytes(8)) . '.png');
+    try {
+        if (file_put_contents($filePath, $png, LOCK_EX) !== strlen($png)) {
+            error_log('[YAZID] Could not write service QR image for invoice ' . $invoice_id);
+            return false;
+        }
+
+        $payload = [
+            'chat_id' => $user_id,
+            'photo' => new CURLFile($filePath, 'image/png', 'YAZID-Service-QR.png'),
+            'caption' => $receiptCaption,
+            'parse_mode' => 'HTML',
+        ];
+        if (is_string($replyMarkup) && trim($replyMarkup) !== '') {
+            $payload['reply_markup'] = $replyMarkup;
+        } elseif (is_array($replyMarkup) && !empty($replyMarkup)) {
+            $payload['reply_markup'] = json_encode($replyMarkup, JSON_UNESCAPED_UNICODE);
+        }
+
+        $result = telegram('sendphoto', $payload);
+        if (!is_array($result) || empty($result['ok'])) {
+            error_log('[YAZID] Telegram rejected combined QR receipt for invoice ' . $invoice_id . ': ' . json_encode($result, JSON_UNESCAPED_UNICODE));
+            return false;
+        }
+        return true;
+    } catch (Throwable $e) {
+        error_log('[YAZID] Combined QR receipt failed for invoice ' . $invoice_id . ': ' . $e->getMessage());
+        return false;
+    } finally {
+        if (is_file($filePath) && !is_link($filePath)) @unlink($filePath);
+    }
 }
 
 function sanitize_recursive(array $data): array
@@ -3094,11 +3098,14 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
     )));
     $configItems = array_values(array_unique($regularConfigItems));
 
-    // Keep the subscription URL visible in the service receipt; the button below
-    // remains a separate one-tap copy action. WGDashboard's value is a .conf file.
+    // Show a short subscription link in the same receipt when it fits Telegram's
+    // photo-caption limit. Longer links remain available through the copy button.
     if (!$isWireguardDashboard && $subscription !== '' && ($panel_info['sublink'] ?? 'offsublink') === 'onsublink') {
         $safeSubscription = htmlspecialchars($subscription, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        $caption = rtrim($caption) . "\n\n🔗 <b>لینک اشتراک:</b>\n<code>" . $safeSubscription . "</code>";
+        $captionWithLink = rtrim($caption) . "\n\n🔗 <b>لینک اشتراک:</b>\n<code>" . $safeSubscription . "</code>";
+        if (mb_strlen($captionWithLink, 'UTF-8') <= 1024) {
+            $caption = $captionWithLink;
+        }
     }
 
     // WGDashboard returns the actual .conf payload in subscription_url, not a URL.
@@ -3119,7 +3126,36 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
             'callback_data' => 'helpbtn',
         ]];
     }
-    sendmessage($user_id, $caption, $receiptRows ? json_encode(['inline_keyboard' => $receiptRows], JSON_UNESCAPED_UNICODE) : null, 'HTML');
+    $receiptMarkup = $receiptRows ? ['inline_keyboard' => $receiptRows] : [];
+    if (is_string($reply_markup) && trim($reply_markup) !== '') {
+        $extraMarkup = json_decode($reply_markup, true);
+        if (is_array($extraMarkup['inline_keyboard'] ?? null)) {
+            $receiptMarkup['inline_keyboard'] = array_merge($receiptMarkup['inline_keyboard'] ?? [], $extraMarkup['inline_keyboard']);
+        }
+    } elseif (is_array($reply_markup) && is_array($reply_markup['inline_keyboard'] ?? null)) {
+        $receiptMarkup['inline_keyboard'] = array_merge($receiptMarkup['inline_keyboard'] ?? [], $reply_markup['inline_keyboard']);
+    }
+    $receiptMarkupJson = !empty($receiptMarkup['inline_keyboard'])
+        ? json_encode($receiptMarkup, JSON_UNESCAPED_UNICODE)
+        : null;
+
+    // The QR image and the complete receipt are delivered as ONE Telegram message:
+    // photo first, service details directly underneath as its caption.
+    $receiptHasQr = sendServiceQrCodes(
+        $user_id,
+        $subscription,
+        $configItems,
+        $wireguard,
+        $openvpn,
+        $isWireguardDashboard,
+        (string) $username_service,
+        (string) $invoice_id,
+        $caption,
+        $receiptMarkupJson
+    );
+    if (!$receiptHasQr) {
+        sendmessage($user_id, $caption, $receiptMarkupJson, 'HTML');
+    }
 
     if ($isWireguardDashboard) {
         if ($subscription !== '' && !sendWireguardConfigFile($user_id, $subscription, (substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username_service), 0, 24) ?: 'YAZID') . '.conf', '📥 فایل کانفیگ WireGuard')) {
@@ -3158,8 +3194,6 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
         sendOpenVpnFile($user_id, $openvpn);
     }
 
-    // QR is sent for tests, purchases, renewals and admin-created services alike.
-    sendServiceQrCodes($user_id, $subscription, $configItems, $wireguard, $openvpn, $isWireguardDashboard, (string) $username_service, (string) $invoice_id);
 }
 function sendOpenVpnFile($user_id, $openvpn, $protocol = null)
 {
