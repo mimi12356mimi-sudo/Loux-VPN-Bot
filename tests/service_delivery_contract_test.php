@@ -20,7 +20,7 @@ $checks = [
         && strpos($function, '🔗 <b>لینک اشتراک:</b>') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
         && strpos($function, 'sendmessage($user_id, $caption') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'"),
     'raw WireGuard URI is excluded from text configs' =>
-        strpos($function, 'stripos($item, \'wireguard://\') !== 0') !== false
+        strpos($function, "if (stripos(\$item, 'wireguard://') === 0)") !== false
         && strpos($main, 'stripos(trim($link), \'wireguard://\') !== 0') !== false,
     'WireGuard files are sent independently of generic config toggle' =>
         strpos($function, 'sendWireguardFiles($user_id, $wireguard, $username_service);') !== false,
@@ -50,7 +50,7 @@ $checks = [
         && strpos(file_get_contents($root . '/panels/Drivers/WGDashboard.php'), '/^\\s*\\[Interface\\]/mi') !== false,
     'WireGuard protocol extraction is shared across every panel type' =>
         strpos($panels, "function splitWireguardLinks") !== false
-        && strpos($panels, "foreach (['configs', 'links', 'links2'] as $key)") !== false,
+        && strpos($panels, "foreach (['configs', 'links', 'links2'] as \$key)") !== false,
     'final delivery extracts WireGuard URIs even when a driver leaves them in configs' =>
         strpos($function, '$wireguardItems = is_array($wireguard)') !== false
         && strpos($function, "stripos(\$item, 'wireguard://') === 0") !== false
