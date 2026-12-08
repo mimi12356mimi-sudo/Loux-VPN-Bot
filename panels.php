@@ -147,17 +147,48 @@ class ManagePanel
     }
     function RemoveUser($name_panel, $username)
     {
-        $Output = array();
         $Get_Data_Panel = select("marzban_panel", "*", "name_panel", $name_panel, "select");
-        $driver = PanelRegistry::driver($Get_Data_Panel['type'], $this);
-        if ($driver !== null && ($result = $driver->remove(get_defined_vars())) !== BasePanelDriver::UNSUPPORTED) {
-            return $result;
+        if (!$Get_Data_Panel || !is_array($Get_Data_Panel)) {
+            return ['status' => 'Unsuccessful', 'msg' => 'Panel Not Found'];
         }
-        $Output = array(
-            'status' => 'Unsuccessful',
-            'msg' => 'Panel Not Found'
-        );
-        return $Output;
+
+        $driver = PanelRegistry::driver($Get_Data_Panel['type'], $this);
+        if ($driver === null) {
+            return ['status' => 'Unsuccessful', 'msg' => 'Panel driver not found'];
+        }
+
+        try {
+            $result = $driver->remove(get_defined_vars());
+            if ($result === BasePanelDriver::UNSUPPORTED) {
+                return ['status' => 'Unsuccessful', 'msg' => 'Panel deletion is not supported'];
+            }
+            if (is_array($result) && ($result['status'] ?? '') === 'successful') {
+                return $result;
+            }
+
+            // Some panel APIs return a non-standard delete response even after
+            // removing the client. Verify the account before reporting failure.
+            $verification = $this->DataUser($name_panel, $username);
+            $verifyMessage = trim((string) ($verification['msg'] ?? ''));
+            $isAlreadyMissing = preg_match('/\\b(user|client)\\s+(not found|does not exist|not exist)\\b/i', $verifyMessage)
+                || preg_match('/کاربر.{0,30}(یافت نشد|وجود ندارد|پیدا نشد)/u', $verifyMessage)
+                || preg_match('/(یافت نشد|وجود ندارد).{0,30}کاربر/u', $verifyMessage);
+
+            if ($isAlreadyMissing) {
+                return [
+                    'status' => 'successful',
+                    'username' => $username,
+                    'verified' => 'already_absent',
+                ];
+            }
+
+            return is_array($result)
+                ? $result
+                : ['status' => 'Unsuccessful', 'msg' => 'Unexpected panel deletion response'];
+        } catch (Throwable $e) {
+            error_log('[YAZID] Panel RemoveUser failed for ' . (string) $name_panel . '/' . (string) $username . ': ' . $e->getMessage());
+            return ['status' => 'Unsuccessful', 'msg' => 'Panel deletion exception: ' . $e->getMessage()];
+        }
     }
     function Modifyuser($username, $name_panel, $config = array())
     {
