@@ -1935,7 +1935,7 @@ elseif ($datain == "systemsms") {
         step('gettimereset', $from_id);
         return;
     }
-    sendmessage($from_id, "حداکثر تعداد اتصال هم‌زمان (محدودیت کاربر/IP) را به عدد وارد کن.\n۰ یعنی نامحدود.", $backadmin, 'HTML');
+    sendmessage($from_id, "حداکثر تعداد اتصال هم‌زمان (محدودیت کاربر/IP) را به عدد وارد کن.\n0 یعنی نامحدود.", $backadmin, 'HTML');
     step('get_product_ip_limit', $from_id);
 } elseif ($user['step'] == "getcategory") {
     $category = select("category", "*", "remark", $text, "count");
@@ -1953,19 +1953,21 @@ elseif ($datain == "systemsms") {
         step('gettimereset', $from_id);
         return;
     }
-    sendmessage($from_id, "حداکثر تعداد اتصال هم‌زمان (محدودیت کاربر/IP) را به عدد وارد کن.\n۰ یعنی نامحدود.", $backadmin, 'HTML');
+    sendmessage($from_id, "حداکثر تعداد اتصال هم‌زمان (محدودیت کاربر/IP) را به عدد وارد کن.\n0 یعنی نامحدود.", $backadmin, 'HTML');
     step('get_product_ip_limit', $from_id);
 } elseif ($user['step'] == "get_product_ip_limit") {
+    $text = strtr(trim($text), ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9', '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
     if (!ctype_digit($text) || (int) $text > 1000) {
-        sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن. برای نامحدود بودن ۰ بفرست.", $backadmin, 'HTML');
+        sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن. برای نامحدود بودن 0 بفرست.", $backadmin, 'HTML');
         return;
     }
     savedata("save", "limit_ip", (int) $text);
-    sendmessage($from_id, "حداکثر تعداد دستگاه مجاز (HWID) را وارد کن.\n۰ یعنی نامحدود.", $backadmin, 'HTML');
+    sendmessage($from_id, "حداکثر تعداد دستگاه مجاز (HWID) را وارد کن.\n0 یعنی نامحدود.", $backadmin, 'HTML');
     step('get_product_hwid_limit', $from_id);
 } elseif ($user['step'] == "get_product_hwid_limit") {
+    $text = strtr(trim($text), ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9', '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
     if (!ctype_digit($text) || (int) $text > 1000) {
-        sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن. برای نامحدود بودن ۰ بفرست.", $backadmin, 'HTML');
+        sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن. برای نامحدود بودن 0 بفرست.", $backadmin, 'HTML');
         return;
     }
     savedata("save", "limit_hwid", (int) $text);
@@ -2316,9 +2318,10 @@ elseif ($datain == "systemsms") {
 } elseif ($text == 'محدودیت کاربر/IP' && $adminrulecheck['rule'] == "administrator") {
     $currentProduct = select("product", "*", "id", $user['Processing_value'], "select");
     $currentLimit = (int) ($currentProduct['limit_ip'] ?? 0);
-    sendmessage($from_id, "محدودیت فعلی اتصال هم‌زمان: {$currentLimit}\nعدد جدید را از ۰ تا ۱۰۰۰ بفرست. ۰ یعنی نامحدود.", $backadmin, 'HTML');
+    sendmessage($from_id, "محدودیت فعلی اتصال هم‌زمان: {$currentLimit}\nعدد جدید را از ۰ تا ۱۰۰0 بفرست. 0 یعنی نامحدود.", $backadmin, 'HTML');
     step('change_product_limit_ip', $from_id);
 } elseif ($user['step'] == "change_product_limit_ip") {
+    $text = strtr(trim($text), ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9', '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
     if (!ctype_digit($text) || (int) $text > 1000) {
         sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن.", $backadmin, 'HTML');
         return;
@@ -2336,9 +2339,10 @@ elseif ($datain == "systemsms") {
 } elseif ($text == 'محدودیت دستگاه (HWID)' && $adminrulecheck['rule'] == "administrator") {
     $currentProduct = select("product", "*", "id", $user['Processing_value'], "select");
     $currentLimit = (int) ($currentProduct['limit_hwid'] ?? 0);
-    sendmessage($from_id, "محدودیت فعلی دستگاه: {$currentLimit}\nعدد جدید را از ۰ تا ۱۰۰۰ بفرست. ۰ یعنی نامحدود.", $backadmin, 'HTML');
+    sendmessage($from_id, "محدودیت فعلی دستگاه: {$currentLimit}\nعدد جدید را از ۰ تا ۱۰۰0 بفرست. 0 یعنی نامحدود.", $backadmin, 'HTML');
     step('change_product_limit_hwid', $from_id);
 } elseif ($user['step'] == "change_product_limit_hwid") {
+    $text = strtr(trim($text), ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9', '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9']);
     if (!ctype_digit($text) || (int) $text > 1000) {
         sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن.", $backadmin, 'HTML');
         return;
