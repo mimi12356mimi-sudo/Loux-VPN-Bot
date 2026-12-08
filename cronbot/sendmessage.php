@@ -126,14 +126,14 @@ for ($i = 0; $i < 20; $i++) {
         continue;
     }
     try {
-        $dedupe = hash('sha256', implode('|', [
+        $batchKey = hash('sha256', implode('|', [
             'bulk-v1',
             (string) ($info['id_admin'] ?? ''),
             (string) ($info['id_message'] ?? ''),
             (string) ($info['type'] ?? ''),
-            $chatId,
         ]));
-        yazid_message_queue_enqueue($pdo, $chatId, $method, $payload, $dedupe);
+        $dedupe = hash('sha256', $batchKey . '|' . $chatId);
+        yazid_message_queue_enqueue($pdo, $chatId, $method, $payload, $dedupe, $batchKey);
     } catch (Throwable $e) {
         error_log('[YAZID message queue] enqueue failed for ' . $chatId . ': ' . $e->getMessage());
         $userid[] = $iduser;

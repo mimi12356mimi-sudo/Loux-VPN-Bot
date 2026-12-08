@@ -1599,6 +1599,14 @@ elseif ($datain == "systemsms") {
         file_put_contents('cronbot/info', $data);
     }
 } elseif ($datain == "cancel_sendmessage") {
+    if (is_file('cronbot/info')) {
+        $activeBulk = json_decode((string) file_get_contents('cronbot/info'), true);
+        if (is_array($activeBulk) && isset($activeBulk['id_admin'], $activeBulk['id_message'], $activeBulk['type'])) {
+            $batchKey = hash('sha256', implode('|', ['bulk-v1', (string) $activeBulk['id_admin'], (string) $activeBulk['id_message'], (string) $activeBulk['type']]));
+            $cancelQueued = $pdo->prepare("UPDATE message_queue SET status = 'cancelled', locked_at = NULL WHERE batch_key = ? AND status = 'pending'");
+            $cancelQueued->execute([$batchKey]);
+        }
+    }
     if (is_file('cronbot/users.json')) {
         unlink('cronbot/users.json');
     }

@@ -7,7 +7,7 @@
  * Media IDs and media-group JSON are stored as ordinary JSON; never persist bot tokens.
  */
 
-function yazid_message_queue_enqueue(PDO $pdo, string $chatId, string $method, array $payload, ?string $idempotencyKey = null): int
+function yazid_message_queue_enqueue(PDO $pdo, string $chatId, string $method, array $payload, ?string $idempotencyKey = null, ?string $batchKey = null): int
 {
     $chatId = trim($chatId);
     if ($chatId === '' || !preg_match('/^[0-9A-Za-z_:-]{1,64}$/', $chatId)) {
@@ -22,12 +22,24 @@ function yazid_message_queue_enqueue(PDO $pdo, string $chatId, string $method, a
     $dedupe = hash('sha256', $keyMaterial);
 
     $stmt = $pdo->prepare(
-        "INSERT INTO message_queue (chat_id, method, payload_json, status, attempts, available_at, idempotency_key)
-         VALUES (?, ?, ?, 'pending', 0, UTC_TIMESTAMP(), ?)
+        "INSERT INTO message_queue (chat_id, method, payload_json, status, attempts, available_at, idempotency_key, batch_key)
+         VALUES (?, ?, ?, 'pending', 0, UTC_TIMESTAMP(), ?, ?)
          ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)"
     );
-    $stmt->execute([$chatId, $method, $encoded, $dedupe]);
+    $stmt->execute([$chatId, $method, $encoded, $dedupe, $batchKey]);
     return (int) $pdo->lastInsertId();
+}
+
+
+function yazid_message_queue_cancel_batch(PDO $pdo, string $batchKey): int
+{
+    if (!preg_match('/^[a-f0-9]{64}$/', $batchKey)) return 0;
+    $stmt = $pdo->prepare(
+        "UPDATE message_queue SET status = 'cancelled', locked_at = NULL
+         WHERE batch_key = ? AND status = 'pending'"
+    );
+    $stmt->execute([$batchKey]);
+    return $stmt->rowCount();
 }
 
 function yazid_message_queue_claim(PDO $pdo): ?array

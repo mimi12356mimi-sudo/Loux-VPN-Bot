@@ -7,6 +7,7 @@ $tables = file_get_contents($root . '/db/tables.php');
 $checks = [
     'queue table' => is_string($table) && strpos($table, "ENUM('pending','sending','sent','failed','cancelled')") !== false,
     'deduplication' => is_string($queue) && strpos($queue, 'idempotency_key') !== false,
+    'batch cancellation' => is_string($queue) && strpos($queue, 'yazid_message_queue_cancel_batch') !== false && strpos($worker, 'batchKey') !== false,
     'stale worker recovery' => is_string($queue) && strpos($queue, "INTERVAL 5 MINUTE") !== false,
     'retry-after support' => is_string($queue) && strpos($queue, "retry_after") !== false,
     'generic Telegram media methods' => is_string($queue) && strpos($queue, 'telegram($method, $payload)') !== false,
