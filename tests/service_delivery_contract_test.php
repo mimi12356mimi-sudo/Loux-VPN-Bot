@@ -42,8 +42,13 @@ $checks = [
     'service is marked removed only after explicit driver success' =>
         strpos($mainKeyboard, 'if (!is_array($removeResult)') !== false
         && strpos($mainKeyboard, "update('invoice', 'status', 'removebyuser'") > strpos($mainKeyboard, 'if (!is_array($removeResult)'),
-    'WGDashboard payload is always routed as a .conf file' =>
-        strpos($function, '$isWireguardDashboard && $subscription !==') !== false,
+    'WGDashboard payload is validated and sent as a .conf file' =>
+        strpos($function, 'if ($isWireguardDashboard)') !== false
+        && strpos($function, 'sendWireguardConfigFile($user_id, $subscription') !== false,
+    'representative bot creation requires a numeric ID after token input' =>
+        strpos($admin, "step('factory_bot_agent_id', $from_id)") !== false
+        && strpos($admin, '$enteredAgentId') !== false
+        && strpos($admin, 'ybf_create($factoryBotToken, $enteredAgentId)') !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
