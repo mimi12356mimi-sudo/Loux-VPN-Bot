@@ -20,7 +20,12 @@ function yazidXuiLegacyLogin(array $panel): array
     $cookie = tempnam(sys_get_temp_dir(), 'yazid-xui-');
     if ($cookie === false) return ['ok' => false, 'msg' => 'Could not create 3x-ui session storage'];
 
-    $ch = curl_init($base . '/login');
+    $loginPath = (string) ($panel['login_path'] ?? '/login');
+    if ($loginPath === '' || $loginPath[0] !== '/' || strpos($loginPath, "\n") !== false || strpos($loginPath, "\r") !== false) {
+        @unlink($cookie);
+        return ['ok' => false, 'msg' => 'Invalid legacy 3x-ui login path'];
+    }
+    $ch = curl_init($base . $loginPath);
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_POST => true,
