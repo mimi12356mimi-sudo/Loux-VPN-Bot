@@ -16,7 +16,12 @@ class ManagePanel
         // of panel type. Drivers may return them in configs, links, links2,
         // or the dedicated wireguard field.
         $wireguard = [];
-        $isWireguard = static fn($link) => is_string($link) && stripos(trim($link), 'wireguard://') === 0;
+        $isWireguard = static function ($link): bool {
+            if (!is_string($link)) return false;
+            $link = trim($link);
+            return stripos($link, 'wireguard://') === 0
+                || (preg_match('/^\s*\[Interface\]/mi', $link) === 1 && preg_match('/^\s*\[Peer\]/mi', $link) === 1);
+        };
         $existingWireguard = $result['wireguard'] ?? [];
         if (is_string($existingWireguard)) {
             $existingWireguard = preg_split('/\r\n|\r|\n/', $existingWireguard) ?: [];
