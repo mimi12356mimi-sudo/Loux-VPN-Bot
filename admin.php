@@ -3111,7 +3111,7 @@ elseif ($datain == "systemsms") {
 } elseif ($text == $textbotlang['Admin']['managepanel']['btnSubLinkDomain'] && $adminrulecheck['rule'] == "administrator") {
     $subPanel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
     if (($subPanel['type'] ?? '') === 'x-ui_legacy') {
-        sendmessage($from_id, "🔗 <b>تنظیم آدرس پایه Subscription برای 3x-ui قدیمی</b>\n\nآدرس پایه سابسکریپشن را بدون شناسه کاربر وارد کن. ربات هنگام ساخت هر اکانت، شناسه اختصاصی همان کاربر را به انتهای آدرس اضافه می‌کند.\n\nمثال: <code>https://sub.example.com:2096/sub</code>\n\nآدرس صفحه ورود پنل یا لینک کامل یک کاربر را وارد نکن.", $backadmin, 'HTML');
+        sendmessage($from_id, "🔗 <b>تنظیم لینک Subscription در 3x-ui قدیمی</b>\n\nاز همان کاربر آزمایشی که ساختی، لینک کامل Subscription را کپی و همین‌جا ارسال کن. ربات لینک را بررسی می‌کند و آدرس پایه را خودش استخراج می‌کند. لینک ورود پنل را نفرست.", $backadmin, 'HTML');
     } else {
         sendmessage($from_id, $textbotlang['Admin']['managepanel']['askSubLinkSample'], $backadmin, 'HTML');
     }
@@ -3123,13 +3123,35 @@ elseif ($datain == "systemsms") {
     }
     $typepanel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
     if (($typepanel['type'] ?? '') === 'x-ui_legacy') {
-        $baseUrl = rtrim($text, '/');
+        $sampleUrl = rtrim($text, '/');
         $panelUrl = rtrim((string) ($typepanel['url_panel'] ?? ''), '/');
-        if ($baseUrl === $panelUrl || parse_url($baseUrl, PHP_URL_PATH) === '' || parse_url($baseUrl, PHP_URL_PATH) === '/') {
-            sendmessage($from_id, "❌ این آدرس، آدرس ورود پنل یا فاقد مسیر Subscription است. آدرس پایه‌ای مثل <code>https://sub.example.com:2096/sub</code> را بدون شناسه کاربر ارسال کن.", $backadmin, 'HTML');
+        if ($sampleUrl === $panelUrl || parse_url($sampleUrl, PHP_URL_PATH) === '' || parse_url($sampleUrl, PHP_URL_PATH) === '/') {
+            sendmessage($from_id, "❌ لینک کامل Subscription کاربر آزمایشی را بفرست، نه آدرس ورود پنل.", $backadmin, 'HTML');
             return;
         }
-        $text = $baseUrl;
+        $probe = (new CurlRequest($sampleUrl))->get();
+        if (!empty($probe['error']) || (int) ($probe['status'] ?? 0) !== 200) {
+            $subError = !empty($probe['error']) ? $probe['error'] : 'HTTP ' . (int) ($probe['status'] ?? 0);
+            sendmessage($from_id, "❌ لینک Subscription آزمایش نشد: <code>" . htmlspecialchars($subError, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>", $backadmin, 'HTML');
+            return;
+        }
+        $body = trim((string) ($probe['body'] ?? ''));
+        $decoded = base64_decode($body, true);
+        if ($decoded !== false && $decoded !== '') $body = trim($decoded);
+        $isLogin = stripos($body, '<html') !== false || stripos($body, '<!doctype') !== false || stripos($body, 'name="password"') !== false;
+        $hasConfig = preg_match('/(?:vless|vmess|trojan|ss|hy2|hysteria|tuic|wireguard):\/\//i', $body) === 1;
+        if ($body === '' || $isLogin || !$hasConfig) {
+            sendmessage($from_id, "❌ پاسخ لینک، کانفیگ معتبر برنگرداند. لینک کامل Subscription همان کاربر آزمایشی را دوباره کپی کن.", $backadmin, 'HTML');
+            return;
+        }
+        $path = (string) (parse_url($sampleUrl, PHP_URL_PATH) ?? '');
+        $basePath = rtrim(dirname($path), '/');
+        if ($basePath === '' || $basePath === '.') {
+            sendmessage($from_id, "❌ مسیر پایه Subscription از لینک نمونه تشخیص داده نشد.", $backadmin, 'HTML');
+            return;
+        }
+        $parts = parse_url($sampleUrl);
+        $text = $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') . $basePath;
     }
     if ($typepanel['type'] == "x-ui_single") {
         $req = new CurlRequest($text);
@@ -3189,6 +3211,9 @@ elseif ($datain == "systemsms") {
     }
     outtypepanel($typepanel['type'], $textbotlang['Admin']['managepanel']['changedUrlPanel']);
     update("marzban_panel", "linksubx", $text, "name_panel", $user['Processing_value']);
+    if (($typepanel['type'] ?? '') === 'x-ui_legacy') {
+        update("marzban_panel", "sublink", "onsublink", "code_panel", $typepanel['code_panel']);
+    }
     if (($typepanel['type'] ?? '') === 'vpn_ui') {
         update("marzban_panel", "sublink", "onsublink", "code_panel", $typepanel['code_panel']);
     }
@@ -7493,37 +7518,7 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
 } elseif ($text == $textbotlang['keyboard']['setProtocolInbound'] || $text == $textbotlang['Admin']['managepanel']['btnSetGroupName']) {
     $selectedPanelForProtocol = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
     if (($selectedPanelForProtocol['type'] ?? '') === 'x-ui_legacy') {
-        require_once __DIR__ . '/panels/Api/x-ui_legacy.php';
-        $legacySession = yazidXuiLegacyLogin($selectedPanelForProtocol);
-        if (empty($legacySession['ok'])) {
-            sendmessage($from_id, "❌ اتصال به 3x-ui قدیمی ناموفق بود: " . htmlspecialchars((string) ($legacySession['msg'] ?? 'خطای نامشخص'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $panelOptions['x-ui_legacy'], 'HTML');
-            return;
-        }
-        try { $legacyList = yazidXuiLegacyInbounds($legacySession); }
-        finally { yazidXuiLegacyLogout($legacySession); }
-        if (empty($legacyList['ok']) || !is_array($legacyList['inbounds'] ?? null)) {
-            sendmessage($from_id, "❌ دریافت فهرست Inboundهای 3x-ui ناموفق بود: " . htmlspecialchars((string) ($legacyList['msg'] ?? 'پاسخ نامعتبر پنل'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $panelOptions['x-ui_legacy'], 'HTML');
-            return;
-        }
-        $legacyChoices = [];
-        $legacyKeyboard = ['keyboard' => [], 'resize_keyboard' => true];
-        foreach ($legacyList['inbounds'] as $legacyInbound) {
-            if (!is_array($legacyInbound) || empty($legacyInbound['enable'])) continue;
-            $legacyId = (int) ($legacyInbound['id'] ?? 0);
-            if ($legacyId < 1) continue;
-            $legacyProtocol = (string) ($legacyInbound['protocol'] ?? 'unknown');
-            $legacyRemark = (string) ($legacyInbound['remark'] ?? $legacyProtocol);
-            $legacyLabel = $legacyRemark . ' | ' . $legacyProtocol . ' | ID ' . $legacyId;
-            $legacyChoices[$legacyLabel] = $legacyId;
-            $legacyKeyboard['keyboard'][] = [['text' => $legacyLabel]];
-        }
-        if (!$legacyChoices) {
-            sendmessage($from_id, "❌ هیچ Inbound فعال در پنل پیدا نشد. ابتدا یک Inbound فعال بساز و دوباره تلاش کن.", $panelOptions['x-ui_legacy'], 'HTML');
-            return;
-        }
-        $legacyKeyboard['keyboard'][] = [['text' => $textbotlang['Admin']['backAdminBtn']]];
-        update("user", "Processing_value_one", json_encode($legacyChoices, JSON_UNESCAPED_UNICODE), "id", $from_id);
-        sendmessage($from_id, "⚙️ <b>انتخاب Inbound در 3x-ui قدیمی</b>\n\nInbound فعال موردنظر برای ساخت کانفیگ را انتخاب کن. شناسه به‌صورت خودکار ذخیره می‌شود.", json_encode($legacyKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
+        sendmessage($from_id, "⚙️ <b>تنظیم Inbound در 3x-ui قدیمی</b>\n\n۱) وارد پنل 3x-ui شو و Inbound موردنظرت را بساز و فعال نگه دار.\n۲) داخل همان Inbound یک کاربر آزمایشی بساز.\n۳) فقط نام کاربری (Email) همان کاربر را اینجا بفرست.\n\nربات با جست‌وجوی نام کاربری بین Inboundها، Inbound درست را خودش پیدا و ذخیره می‌کند؛ لازم نیست چیزی از قبل انتخاب یا ذخیره شود.", $backadmin, 'HTML');
         step("setinboundandprotocol", $from_id);
         return;
     }
@@ -7575,17 +7570,42 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
 } elseif ($user['step'] == "setinboundandprotocol") {
     $panel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
     if (($panel['type'] ?? '') === 'x-ui_legacy') {
-        $legacyChoices = json_decode((string) ($user['Processing_value_one'] ?? ''), true);
-        $selectedInboundId = is_array($legacyChoices) ? (int) ($legacyChoices[(string) $text] ?? 0) : 0;
-        if ($selectedInboundId < 1) {
-            sendmessage($from_id, "❌ انتخاب Inbound معتبر نیست. از دکمه تنظیم پروتکل و Inbound دوباره وارد شو.", $panelOptions['x-ui_legacy'], 'HTML');
-            step("home", $from_id);
+        $sampleUsername = trim($text);
+        if (!preg_match('/^[A-Za-z0-9._-]{3,64}$/', $sampleUsername)) {
+            sendmessage($from_id, "❌ نام کاربری معتبر نیست. همان Email کاربر آزمایشی داخل Inbound را دقیقاً ارسال کن.", $backadmin, 'HTML');
             return;
         }
-        update("marzban_panel", "inboundid", $selectedInboundId, "name_panel", $user['Processing_value']);
+        require_once __DIR__ . '/panels/Api/x-ui_legacy.php';
+        $legacySession = yazidXuiLegacyLogin($panel);
+        if (empty($legacySession['ok'])) {
+            sendmessage($from_id, "❌ اتصال به 3x-ui ناموفق بود: " . htmlspecialchars((string) ($legacySession['msg'] ?? 'خطای نامشخص'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $backadmin, 'HTML');
+            return;
+        }
+        try { $legacyList = yazidXuiLegacyInbounds($legacySession); }
+        finally { yazidXuiLegacyLogout($legacySession); }
+        if (empty($legacyList['ok'])) {
+            sendmessage($from_id, "❌ دریافت Inboundها ناموفق بود: " . htmlspecialchars((string) ($legacyList['msg'] ?? 'پاسخ نامعتبر'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), $backadmin, 'HTML');
+            return;
+        }
+        $matches = [];
+        foreach ($legacyList['inbounds'] as $legacyInbound) {
+            if (!is_array($legacyInbound) || empty($legacyInbound['enable'])) continue;
+            if (yazidXuiLegacyFindClient($legacyInbound, $sampleUsername)) {
+                $matches[] = (int) ($legacyInbound['id'] ?? 0);
+            }
+        }
+        $matches = array_values(array_unique(array_filter($matches)));
+        if (count($matches) !== 1) {
+            $reason = !$matches
+                ? "این نام کاربری در هیچ Inbound فعال پیدا نشد. Email را دقیق بررسی کن و مطمئن شو Inbound و کاربر آزمایشی فعال هستند."
+                : "این نام کاربری در چند Inbound پیدا شد. در پنل برای کاربر آزمایشی یک نام یکتا بگذار و دوباره تلاش کن.";
+            sendmessage($from_id, "❌ " . $reason, $backadmin, 'HTML');
+            return;
+        }
+        update("marzban_panel", "inboundid", $matches[0], "name_panel", $user['Processing_value']);
         update("user", "Processing_value_one", "0", "id", $from_id);
         step("home", $from_id);
-        sendmessage($from_id, "✅ Inbound فعال ذخیره شد. حالا از مدیریت پنل گزینه «تنظیم لینک ساب» را بزن و آدرس پایه Subscription را ثبت کن.", $panelOptions['x-ui_legacy'], 'HTML');
+        sendmessage($from_id, "✅ Inbound از روی نام کاربر آزمایشی شناسایی و ذخیره شد. حالا «دامنه لینک ساب» را بزن و لینک Subscription همان کاربر آزمایشی را بفرست.", $panelOptions['x-ui_legacy'], 'HTML');
         return;
     }
     if (($panel['type'] ?? '') === 'vpn_ui') {
