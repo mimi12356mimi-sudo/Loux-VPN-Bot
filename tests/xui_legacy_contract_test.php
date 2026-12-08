@@ -19,6 +19,8 @@ $checks = [
     'legacy inbound selection is restricted to enabled inbounds' => is_string($admin) && strpos($admin, "empty(" . '$legacyInbound' . "['enable'])") !== false,
     'legacy panel creation never starts with deactivated inbound' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), "'inbound_deactive' => \"0\"") !== false,
     'legacy setup note explains subscription base URL' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), 'آدرس پایه Subscription') !== false,
+    'legacy panel credentials are verified before save' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), 'yazidXuiLegacyLogin') !== false,
+    'legacy subscription base URL has a dedicated prompt and validation' => is_string($admin) && strpos($admin, 'آدرس پایه‌ای مثل') !== false && strpos($admin, 'آدرس صفحه ورود پنل') !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
