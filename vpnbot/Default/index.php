@@ -679,37 +679,36 @@ if ($text == "/start") {
     update("user", "pagenumber", $previous_page, "id", $from_id);
     Editmessagetext($from_id, $message_id, "🛍 برای مشاهده اطلاعات سرویس خود از لیست زیر سرویس خود را انتخاب نمایید", $keyboard_json);
 } elseif ($user['step'] == 'support_message') {
-    $supportText = trim((string) $text);
-    if ($supportText === '' || mb_strlen($supportText, 'UTF-8') > 3500) {
-        sendmessage($from_id, 'لطفاً پیام متنی پشتیبانی را با حداکثر ۳۵۰۰ کاراکتر ارسال کنید.', $backuser, 'HTML');
+    $supportIncoming = is_array($update['message'] ?? null) ? $update['message'] : [];
+    $supportType = yazidSupportMessageType($supportIncoming);
+    $supportText = trim((string) ($supportIncoming['text'] ?? $supportIncoming['caption'] ?? ''));
+    $supportAllowed = ['text','photo','video','document','audio','voice','video_note','animation','sticker','contact','location','venue'];
+    if (!in_array($supportType, $supportAllowed, true) || (int)($supportIncoming['message_id'] ?? 0) < 1
+        || ($supportType === 'text' && ($supportText === '' || mb_strlen($supportText, 'UTF-8') > 3500))) {
+        sendmessage($from_id, 'لطفاً متن، تصویر، ویدئو، فایل، صوت، پیام صوتی، گیف، استیکر، مخاطب یا موقعیت مکانی ارسال کنید.', $backuser, 'HTML');
         return;
     }
     $tracking = 'SUP' . strtoupper(bin2hex(random_bytes(5)));
-    $insertSupport = $pdo->prepare(
-        "INSERT INTO support_message (Tracking,idsupport,iduser,name_departman,text,result,time,status) VALUES (?,?,?,?,?,?,?,?)"
-    );
-    $insertSupport->execute([$tracking, '0', (string) $from_id, 'پشتیبانی', $supportText, '0', date('Y-m-d H:i:s'), 'Pending']);
-    $safeSupportText = htmlspecialchars($supportText, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-    $supportCaption = "🎧 پیام جدید پشتیبانی\nکد پیگیری: <code>{$tracking}</code>\nکاربر: <a href=\"tg://user?id={$from_id}\">{$from_id}</a>\n\n{$safeSupportText}";
-    $supportKeyboard = json_encode(['inline_keyboard' => [
-        [['text' => '↩️ پاسخ به کاربر', 'callback_data' => 'supportreply_' . $tracking, 'style' => 'success']],
-        [['text' => '👤 مدیریت کاربر', 'callback_data' => 'manageuser_' . $from_id]],
-        [['text' => '🚫 مسدود کردن', 'callback_data' => 'blockuser_' . $from_id, 'style' => 'danger']],
+    $sourcePayload = yazidSupportEncodePayload(['type'=>$supportType,'message_id'=>(int)$supportIncoming['message_id'],'chat_id'=>(string)($supportIncoming['chat']['id'] ?? $from_id),'message'=>$supportIncoming]);
+    $insertSupport = $pdo->prepare("INSERT INTO support_message (Tracking,idsupport,iduser,name_departman,text,result,time,status,source_payload,reply_payload) VALUES (?,?,?,?,?,?,?,?,?,?)");
+    $insertSupport->execute([$tracking,'0',(string)$from_id,'پشتیبانی',yazidSupportMessageSummary($supportIncoming),'0',date('Y-m-d H:i:s'),'Pending',$sourcePayload,null]);
+    $supportCaption = "🎧 <b>پیام جدید پشتیبانی</b>\nکد پیگیری: <code>{$tracking}</code>\nکاربر: <a href=\"tg://user?id={$from_id}\">{$from_id}</a>\nنوع پیام: " . htmlspecialchars($supportType, ENT_QUOTES, 'UTF-8');
+    $supportKeyboard = json_encode(['inline_keyboard'=>[
+        [['text'=>'↩️ پاسخ به کاربر','callback_data'=>'supportreply_'.$tracking,'style'=>'success']],
+        [['text'=>'👤 مدیریت کاربر','callback_data'=>'manageuser_'.$from_id]],
+        [['text'=>'🚫 مسدود کردن','callback_data'=>'blockuser_'.$from_id,'style'=>'danger']],
     ]], JSON_UNESCAPED_UNICODE);
-    foreach ($admin_ids as $supportAdmin) {
-        sendmessage($supportAdmin, $supportCaption, $supportKeyboard, 'HTML');
+    foreach (array_unique(array_map('strval', is_array($admin_ids ?? null) ? $admin_ids : [])) as $supportAdmin) {
+        $notice = telegram('sendMessage',['chat_id'=>$supportAdmin,'text'=>$supportCaption,'parse_mode'=>'HTML','reply_markup'=>$supportKeyboard]);
+        if (!empty($notice['ok'])) yazidSupportCopyMessage($supportAdmin,(string)$from_id,(int)$supportIncoming['message_id']);
     }
     if (!empty($settingmain['Channel_Report'])) {
-        telegram('sendmessage', [
-            'chat_id' => $settingmain['Channel_Report'],
-            'message_thread_id' => (int) config_get('topic', 'supportreport', 0) ?: null,
-            'text' => $supportCaption,
-            'parse_mode' => 'HTML',
-            'reply_markup' => $supportKeyboard,
-        ], $APIKEY);
+        $topicId = (int)config_get('topic','supportreport',0);
+        $notice = telegram('sendMessage',['chat_id'=>$settingmain['Channel_Report'],'message_thread_id'=>$topicId > 0 ? $topicId : null,'text'=>$supportCaption,'parse_mode'=>'HTML'],$APIKEY);
+        if (!empty($notice['ok'])) yazidSupportCopyMessage($settingmain['Channel_Report'],(string)$from_id,(int)$supportIncoming['message_id'],$topicId > 0 ? ['message_thread_id'=>$topicId] : []);
     }
-    sendmessage($from_id, "✅ پیام شما ثبت شد. کد پیگیری: <code>{$tracking}</code>\nپاسخ پشتیبانی از همین ربات برایتان ارسال می‌شود.", $keyboard, 'HTML');
-    step('home', $from_id);
+    sendmessage($from_id,"✅ پیام شما ثبت شد. کد پیگیری: <code>{$tracking}</code>\nپاسخ پشتیبانی از همین ربات برایتان ارسال می‌شود.",$keyboard,'HTML');
+    step('home',$from_id);
 } elseif ($text == $text_bot_var['btn_keyboard']['support'] || $datain == 'support') {
     $textsupport = (string) ($text_bot_var['messages']['support_prompt'] ?? "🎧 پیام خود را برای پشتیبانی ارسال کنید.");
     sendmessage($from_id, $textsupport . "\n\nپیام خود را همین‌جا ارسال کنید:", $backuser, 'HTML');
