@@ -5,6 +5,15 @@ if [[ $EUID -ne 0 ]]; then
     exit 1
 fi
 
+# Set noninteractive package policy before even the minimal curl bootstrap.
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 APT_LISTCHANGES_FRONTEND=none
+# Prevent dpkg conffile questions (for example cloud.cfg) on unattended installs.
+mkdir -p /etc/apt/apt.conf.d
+cat > /etc/apt/apt.conf.d/99yazid-noninteractive <<'YAZID_APT_EOF'
+Dpkg::Options { "--force-confdef"; "--force-confold"; };
+DPkg::Lock::Timeout "180";
+YAZID_APT_EOF
+
 # Debian minimal images (13 in particular) ship neither curl nor wget; the
 # self-update below needs one of them before anything else can run.
 if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
@@ -19,12 +28,7 @@ export DEBIAN_FRONTEND=noninteractive
 export NEEDRESTART_MODE=a
 export NEEDRESTART_SUSPEND=1
 export APT_LISTCHANGES_FRONTEND=none
-# Prevent dpkg conffile questions (for example cloud.cfg) on unattended installs.
-mkdir -p /etc/apt/apt.conf.d
-cat > /etc/apt/apt.conf.d/99yazid-noninteractive <<'YAZID_APT_EOF'
-Dpkg::Options { "--force-confdef"; "--force-confold"; };
-DPkg::Lock::Timeout "180";
-YAZID_APT_EOF
+
 
 # ── Progress / ETA state ─────────────────────────────────────
 ETA_REMAINING=0   # estimated seconds left for the whole install
