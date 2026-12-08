@@ -65,7 +65,7 @@ $agentTestAccessModes = [
 $agentTestAccessMenu = static function () use (&$setting, $agentTestAccessModes): string {
     $mode = (string) ($setting['test_access_mode'] ?? 'all');
     if (!isset($agentTestAccessModes[$mode])) $mode = 'all';
-    $limit = max(0, (int) ($setting['test_limit_per_user'] ?? 1));
+    $limit = max(0, (int) ($setting['test_limit_per_user'] ?? ($settingmain['limit_usertest_all'] ?? 1)));
     $rows = [];
     foreach ($agentTestAccessModes as $key => $label) {
         $mark = $mode === $key ? '✅ ' : '';
