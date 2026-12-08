@@ -2,6 +2,17 @@
 
 class WGDashboardPanelDriver extends BasePanelDriver
 {
+    private function extractPeerConfig(array $response): string
+    {
+        $payload = json_decode((string) ($response['body'] ?? ''), true);
+        $file = $payload['data']['file'] ?? '';
+        if (!is_string($file)) return '';
+        $file = trim($file);
+        if ($file === '' || !preg_match('/^\\s*\\[Interface\\]/mi', $file) || !preg_match('/^\\s*\\[Peer\\]/mi', $file)) return '';
+        return $file;
+    }
+
+
     public function create(array $vars)
     {
         $data_limit = $vars['data_limit'];
@@ -55,10 +66,11 @@ class WGDashboardPanelDriver extends BasePanelDriver
                     'msg' => $download_config['error']
                 );
             }
-            $download_config = json_decode($download_config['body'], true)['data'];
+            $peerConfig = $this->extractPeerConfig($download_config);
+            if ($peerConfig === '') return array('status' => 'Unsuccessful', 'msg' => 'WGDashboard فایل .conf معتبر برنگرداند.');
             $Output['status'] = 'successful';
             $Output['username'] = $usernameC;
-            $Output['subscription_url'] = strval($download_config['file']);
+            $Output['subscription_url'] = $peerConfig;
             $Output['configs'] = [];
         }
         return $Output;
@@ -118,7 +130,8 @@ class WGDashboardPanelDriver extends BasePanelDriver
                     'msg' => $download_config['error']
                 );
             }
-            $download_config = json_decode($download_config['body'], true)['data'];
+            $peerConfig = $this->extractPeerConfig($download_config);
+            if ($peerConfig === '') return array('status' => 'Unsuccessful', 'msg' => 'WGDashboard فایل .conf معتبر برنگرداند.');
             $Output = array(
                 'status' => $status,
                 'username' => $UsernameData['name'],
@@ -127,7 +140,7 @@ class WGDashboardPanelDriver extends BasePanelDriver
                 'online_at' => null,
                 'used_traffic' => $data_useage,
                 'links' => [],
-                'subscription_url' => strval($download_config['file']),
+                'subscription_url' => $peerConfig,
                 'sub_updated_at' => null,
                 'sub_last_user_agent' => null,
             );

@@ -17,6 +17,8 @@ jobs:
         with:
           php-version: '8.3'
           extensions: curl, openssl, pdo_mysql
+      - name: Shell syntax
+        run: bash -n install.sh
       - name: PHP syntax
         run: |
           php -l panel/factory_bridge.php
@@ -24,6 +26,7 @@ jobs:
           php -l panel/factory_backup_lib.php
           php -l panel/factory_bot_admin_lib.php
           php -l function.php
+          php -l panels/Drivers/WGDashboard.php
           php -l index.php
           php -l admin.php
           php -l vpnbot/Default/index.php
