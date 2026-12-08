@@ -18,6 +18,7 @@ require_once 'func.php';
 require_once 'botapi.php';
 require_once $Pathfiles . 'panel/reseller_bot_commands.php';
 require_once $Pathfiles . 'panel/reseller_test_access.php';
+require_once $Pathfiles . 'panel/manual_store_lib.php';
 require_once __DIR__ . '/support_media.php';
 require_once 'keyboard.php';
 require_once $Pathfiles . 'vendor/autoload.php';
