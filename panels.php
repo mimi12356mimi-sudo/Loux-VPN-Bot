@@ -22,6 +22,15 @@ class ManagePanel
             return stripos($link, 'wireguard://') === 0
                 || (preg_match('/^\s*\[Interface\]/mi', $link) === 1 && preg_match('/^\s*\[Peer\]/mi', $link) === 1);
         };
+        $isOpenVpnProfile = static function ($content): bool {
+            if (!is_string($content)) return false;
+            $hasRemote = preg_match('/^\s*remote\s+\S+/mi', $content) === 1;
+            $hasProto = preg_match('/^\s*proto\s+(?:udp|tcp)(?:-client)?\b/mi', $content) === 1;
+            $hasClientOrDevice = preg_match('/^\s*client\s*$/mi', $content) === 1
+                || preg_match('/^\s*dev\s+(?:tun|tap)\b/mi', $content) === 1
+                || stripos($content, '<ca>') !== false;
+            return $hasRemote && $hasProto && $hasClientOrDevice;
+        };
         $existingWireguard = $result['wireguard'] ?? [];
         if (is_string($existingWireguard)) {
             $existingWireguard = preg_split('/\r\n|\r|\n/', $existingWireguard) ?: [];
