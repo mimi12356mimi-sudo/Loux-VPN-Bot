@@ -61,8 +61,8 @@ $checks = [
         && strpos($admin, 'ybf_create($factoryBotToken, $enteredAgentId)') !== false
         && strpos($admin, 'هر آیدی عددی معتبر را می‌توانی وارد کنی') !== false
         && strpos($admin, '$enteredAgentId !== $selectedAgentId') === false
-        && strpos($admin, "$agentCheck = select('user', '*', 'id', $enteredAgentId") === false
-        && strpos($admin, "$agent['agent'] ?? 'f'") !== false,
+        && strpos($admin, '$agentCheck = select(\'user\', \'*\', \'id\', $enteredAgentId') === false
+        && strpos($admin, '$backCallback = ($agent &&') !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
