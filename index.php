@@ -16,6 +16,7 @@ require_once 'config.php';
 require_once 'botapi.php';
 require_once 'jdf.php';
 require_once 'function.php';
+require_once __DIR__ . '/panel/reseller_test_access.php';
 require_once __DIR__ . '/panel/manual_store_runtime.php';
 mirzaEnsureInstallerRemoved();
 require_once 'keyboard.php';
@@ -3306,7 +3307,9 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         return;
     }
     $userlimit = select("user", "*", "id", $from_id, "select");
-    if ($userlimit['limit_usertest'] <= 0 && !in_array($from_id, $admin_ids)) {
+    $testServiceName = (string) ($textbotlang['common']['labels']['testServiceName'] ?? 'سرویس تست');
+    $testAccess = yazid_reseller_test_access($pdo, $userlimit, $setting, $APIKEY, (int) ($setting['limit_usertest_all'] ?? 1), $testServiceName);
+    if (!in_array($from_id, $admin_ids) && empty($testAccess['allowed'])) {
         sendmessage($from_id, $textbotlang['users']['usertest']['limitwarning'], $keyboard_buy, 'html');
         return;
     }
@@ -3370,8 +3373,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             return;
         }
     }
-    $limit_usertest = $userlimit['limit_usertest'] - 1;
-    update("user", "limit_usertest", $limit_usertest, "id", $from_id);
+    // Successful test invoices are the lifetime quota ledger; failed creations do not consume quota.
     $randomString = bin2hex(random_bytes(4));
     $text = strtolower($text);
     $marzban_list_get = select("marzban_panel", "*", "code_panel", $name_panel, "select");
@@ -3416,7 +3418,6 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         }
         step('home', $from_id);
         update("invoice", "Status", "Unsuccessful", "id_invoice", $randomString);
-        update("user", "limit_usertest", $userlimit['limit_usertest'], "id", $from_id);
         return;
     }
     $output_config_link = "";
