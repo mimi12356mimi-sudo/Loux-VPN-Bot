@@ -17,6 +17,7 @@ require_once $Pathfiles . 'panels.php';
 require_once 'func.php';
 require_once 'botapi.php';
 require_once $Pathfiles . 'panel/reseller_bot_commands.php';
+require_once $Pathfiles . 'panel/reseller_test_access.php';
 require_once __DIR__ . '/support_media.php';
 require_once 'keyboard.php';
 require_once $Pathfiles . 'vendor/autoload.php';
@@ -773,8 +774,12 @@ if ($text == "/start") {
         return;
     }
     if ($locationproduct != 1) {
-        if ($user['limit_usertest'] <= 0) {
-            sendmessage($from_id, (string) ($text_bot_var['messages']['test_limit'] ?? "⏳ سهمیه دریافت سرویس تست شما به پایان رسیده است."), $keyboard, 'html');
+        $testAccess = yazid_reseller_test_access($pdo, $user, $setting, $ApiToken, (int) ($settingmain['limit_usertest_all'] ?? 1));
+        if (empty($testAccess['allowed'])) {
+            $blockedText = ($testAccess['reason'] ?? '') === 'disabled'
+                ? (string) ($text_bot_var['messages']['test_disabled'] ?? "🧪 سرویس تست در حال حاضر غیرفعال است.")
+                : (string) ($text_bot_var['messages']['test_limit'] ?? "⏳ سهمیه دریافت سرویس تست شما به پایان رسیده است.");
+            sendmessage($from_id, $blockedText, $keyboard, 'html');
             return;
         }
         sendmessage($from_id, "📌 موقعیت سرویس خود را انتخاب کنید.", $list_marzban_usertest, 'html');
@@ -782,8 +787,12 @@ if ($text == "/start") {
 }
 if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $datain, $dataget) || ($text == $text_bot_var['btn_keyboard']['test']) || $datain == 'test') {
     $userlimit = select("user", "*", "id", $from_id, "select");
-    if ($userlimit['limit_usertest'] <= 0) {
-        sendmessage($from_id, "⚠️ محدودیت دریافت اکانت تست شما به پایان رسیده است .", $keyboard, 'html');
+    $testAccess = yazid_reseller_test_access($pdo, $userlimit, $setting, $ApiToken, (int) ($settingmain['limit_usertest_all'] ?? 1));
+    if (empty($testAccess['allowed'])) {
+        $blockedText = ($testAccess['reason'] ?? '') === 'disabled'
+            ? (string) ($text_bot_var['messages']['test_disabled'] ?? "🧪 سرویس تست در حال حاضر غیرفعال است.")
+            : (string) ($text_bot_var['messages']['test_limit'] ?? "⏳ سهمیه دریافت سرویس تست شما به پایان رسیده است.");
+        sendmessage($from_id, $blockedText, $keyboard, 'html');
         return;
     }
     $locationproduct = select("marzban_panel", "*", "TestAccount", "ONTestAccount", "count");
@@ -840,8 +849,7 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
             return;
         }
     }
-    $limit_usertest = $userlimit['limit_usertest'] - 1;
-    update("user", "limit_usertest", $limit_usertest, "id", $from_id);
+    // Successful test invoices are the lifetime quota ledger; failed creations do not consume quota.
     $randomString = bin2hex(random_bytes(4));
     $text = strtolower($text);
     $marzban_list_get = select("marzban_panel", "*", "code_panel", $name_panel, "select");
