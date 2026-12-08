@@ -203,6 +203,45 @@ function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey): arra
     }
 }
 
+function yazid_factory_backup_export_sql(PDO $pdo, array $row): array
+{
+    [$botId, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
+    if ($type !== 'standalone' || !in_array((string) $row['status'], ['active', 'paused'], true)) {
+        throw new RuntimeException('خروجی SQL فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
+    }
+    $storage = yazid_factory_backup_storage();
+    $id = bin2hex(random_bytes(16));
+    $dump = $storage . '/dump-' . $botId . '-' . $id . '.sql';
+    try {
+        ybf_db_helper([
+            'action' => 'backup_dump',
+            'bot_id' => $botId,
+            'admin_id' => (string) $row['admin_id'],
+            'backup_id' => $id,
+        ]);
+        if (is_link($dump) || !is_file($dump)) {
+            throw new RuntimeException('فایل SQL دیتابیس ساخته نشد.');
+        }
+        $size = filesize($dump);
+        if (!is_int($size) || $size < 20 || $size > 48 * 1024 * 1024) {
+            throw new RuntimeException('حجم فایل SQL برای ارسال تلگرام معتبر نیست (حداکثر ۴۸ مگابایت).');
+        }
+        $sql = file_get_contents($dump);
+        if (!is_string($sql) || strlen($sql) !== $size) {
+            throw new RuntimeException('خواندن فایل SQL کامل نشد.');
+        }
+        return [
+            'bot_id' => $botId,
+            'file_name' => 'YAZID-' . $botId . '-' . gmdate('Ymd-His') . '.sql',
+            'file_size' => $size,
+            'sha256' => hash('sha256', $sql),
+            'file_base64' => base64_encode($sql),
+        ];
+    } finally {
+        if (is_file($dump) && !is_link($dump)) @unlink($dump);
+    }
+}
+
 function yazid_factory_backup_list(PDO $pdo, string $botId, string $adminId): array
 {
     yazid_factory_backup_table($pdo);
