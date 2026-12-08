@@ -450,9 +450,8 @@ state_clear() {
 }
 
 # ── YAZID installer core ─────────────────────────────────────
-# The bootstrap script is self-contained; on a fresh VPS it fetches the
-# matching core. On an existing installation, prefer the core shipped with
-# the installed YAZID source and replace it atomically after syntax checking.
+# Prefer the core bundled with the installed YAZID source; on a fresh VPS,
+# download and validate the matching core before any install/update/remove.
 ensure_installer_core() {
     local core_dir="/usr/local/lib/yazid-installer"
     local core_file="$core_dir/core.sh"
