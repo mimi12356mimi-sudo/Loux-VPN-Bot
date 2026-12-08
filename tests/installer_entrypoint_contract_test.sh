@@ -23,3 +23,9 @@ grep -q 'installer_lock || return 1' "$ROOT/install.sh"
 # Fresh installs select the exact branch whose build marker they validate.
 [[ "$(tr -d '[:space:]' < "$ROOT/YAZID_BUILD_CHANNEL")" == "main" ]]
 grep -q 'source_marker" != "main"' "$ROOT/install.sh"
+
+# Noninteractive package repair and Composer must never stop for terminal input.
+grep -q '99yazid-noninteractive' "$ROOT/install.sh"
+grep -q -- '--force-confdef' "$ROOT/install.sh"
+grep -q -- '--force-confold' "$ROOT/install.sh"
+grep -q -- '--no-interaction' "$ROOT/install.sh"
