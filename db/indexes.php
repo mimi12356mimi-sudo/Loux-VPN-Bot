@@ -20,4 +20,10 @@ return [
     ['service_other', 'idx_serviceother_id_payment', '`id_payment`'],
     ['user', 'idx_user_affiliates', '`affiliates`'],
     ['departman', 'uniq_departman_entry', '`idsupport`(100), `name_departman`(150)', true],
+    ['manual_store_categories', 'idx_store_category_tenant', '`bot_token`(150), `is_active`, `sort_order`'],
+    ['manual_store_products', 'idx_store_product_tenant', '`bot_token`(150), `category_id`, `is_active`, `sort_order`'],
+    ['manual_store_inventory', 'idx_store_inventory_stock', '`bot_token`(150), `product_id`, `status`, `id`'],
+    ['manual_store_orders', 'idx_store_orders_user', '`bot_token`(150), `user_id`(50), `id`'],
+    ['manual_store_orders', 'uniq_store_order_update', '`bot_token`(150), `telegram_update_id`', true],
+    ['manual_store_orders', 'uniq_store_order_inventory', '`inventory_id`', true],
 ];
