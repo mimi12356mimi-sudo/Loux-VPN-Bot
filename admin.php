@@ -17,35 +17,91 @@ require_once __DIR__ . '/panel/factory_telegram_lib.php';
 // Add an independent reseller bot directly from Telegram; no web factory page.
 if (($user['step'] ?? '') === 'factory_bot_token') {
     if (isset($factory_parent_dbname) && (string) $factory_parent_dbname !== (string) $dbname) {
-        step('home', $from_id);
-        sendmessage($from_id, '❌ افزودن ربات فقط از ربات اصلی YAZID امکان‌پذیر است.', $keyboardadmin, 'HTML');
-        return;
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, '❌ افزودن ربات فقط از ربات اصلی YAZID امکان‌پذیر است.', $keyboardadmin, 'HTML'); return;
     }
     $factoryState = json_decode((string) ($user['Processing_value'] ?? ''), true);
-    $factoryAgentId = is_array($factoryState) ? (string) ($factoryState['factory_agent_id'] ?? '') : '';
-    if (!preg_match('/^[1-9][0-9]{4,19}$/', $factoryAgentId)) {
-        step('home', $from_id);
-        sendmessage($from_id, '❌ نشست افزودن ربات معتبر نیست؛ دوباره از مدیریت ربات نماینده شروع کن.', $keyboardadmin, 'HTML');
-        return;
+    $selectedAgentId = is_array($factoryState) ? (string) ($factoryState['factory_agent_id'] ?? '') : '';
+    if (!preg_match('/^[1-9][0-9]{4,19}$/', $selectedAgentId)) {
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, '❌ نشست افزودن ربات معتبر نیست؛ دوباره از مدیریت ربات نماینده شروع کن.', $keyboardadmin, 'HTML'); return;
     }
-    if (trim((string) $text) === 'لغو' || trim((string) $text) === '/cancel') {
-        step('home', $from_id);
-        sendmessage($from_id, 'عملیات افزودن ربات لغو شد.', $keyboardadmin, 'HTML');
-        return;
+    if (in_array(trim((string) $text), ['لغو','/cancel'], true)) {
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, 'عملیات افزودن ربات لغو شد.', $keyboardadmin, 'HTML'); return;
+    }
+    $factoryBotToken = trim((string) $text);
+    if (!preg_match('/^\\d{5,15}:[A-Za-z0-9_-]{20,}$/', $factoryBotToken)) {
+        sendmessage($from_id, '❌ قالب توکن BotFather معتبر نیست. توکن کامل را دوباره بفرست یا «لغو» را بفرست.', null, 'HTML'); return;
+    }
+    if (!function_exists('openssl_encrypt') || !function_exists('openssl_decrypt')) {
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, '❌ ماژول OpenSSL فعال نیست؛ عملیات متوقف شد.', $keyboardadmin, 'HTML'); return;
+    }
+    $tempKey = hash('sha256', (string) $APIKEY . '|YAZID-FACTORY-TEMP-TOKEN', true);
+    $tempIv = random_bytes(12); $tempTag = '';
+    $tempCipher = openssl_encrypt($factoryBotToken, 'aes-256-gcm', $tempKey, OPENSSL_RAW_DATA, $tempIv, $tempTag);
+    if (!is_string($tempCipher) || $tempCipher === '') {
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, '❌ رمزنگاری موقت توکن ناموفق بود.', $keyboardadmin, 'HTML'); return;
+    }
+    $factoryState['factory_bot_token_cipher'] = base64_encode($tempIv . $tempTag . $tempCipher);
+    $factoryState['factory_bot_token_created_at'] = time();
+    update('user', 'Processing_value', json_encode($factoryState, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'id', $from_id);
+    step('factory_bot_agent_id', $from_id);
+    sendmessage($from_id, "✅ توکن دریافت شد.\\n\\nحالا آیدی عددی تلگرام نماینده را بفرست تا ربات دقیقاً برای همان شناسه ساخته شود.\\nآیدی انتخاب‌شده: <code>{$selectedAgentId}</code>\\n\\nبرای لغو «لغو» را بفرست.", json_encode(['keyboard' => [[['text' => 'لغو']]], 'resize_keyboard' => true]), 'HTML');
+    return;
+}
+
+if (($user['step'] ?? '') === 'factory_bot_agent_id') {
+    if (isset($factory_parent_dbname) && (string) $factory_parent_dbname !== (string) $dbname) {
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, '❌ افزودن ربات فقط از ربات اصلی YAZID امکان‌پذیر است.', $keyboardadmin, 'HTML'); return;
+    }
+    $factoryState = json_decode((string) ($user['Processing_value'] ?? ''), true);
+    $selectedAgentId = is_array($factoryState) ? (string) ($factoryState['factory_agent_id'] ?? '') : '';
+    $tokenCipher = is_array($factoryState) ? (string) ($factoryState['factory_bot_token_cipher'] ?? '') : '';
+    if (!preg_match('/^[1-9][0-9]{4,19}$/', $selectedAgentId) || $tokenCipher === '') {
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, '❌ اطلاعات ساخت ربات منقضی یا نامعتبر است؛ دوباره شروع کن.', $keyboardadmin, 'HTML'); return;
+    }
+    if (in_array(trim((string) $text), ['لغو','/cancel'], true)) {
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, 'عملیات افزودن ربات لغو شد.', $keyboardadmin, 'HTML'); return;
+    }
+    $enteredAgentId = trim((string) $text);
+    if (!preg_match('/^[1-9][0-9]{4,19}$/', $enteredAgentId)) {
+        sendmessage($from_id, '❌ آیدی عددی معتبر نیست؛ فقط شناسه ۵ تا ۲۰ رقمی بفرست.', null, 'HTML'); return;
+    }
+    if ($enteredAgentId !== $selectedAgentId) {
+        sendmessage($from_id, "❌ آیدی با نماینده انتخاب‌شده یکی نیست. آیدی صحیح: <code>{$selectedAgentId}</code>", null, 'HTML'); return;
+    }
+    $agentCheck = select('user', '*', 'id', $enteredAgentId, 'select');
+    if (!$agentCheck || ($agentCheck['agent'] ?? 'f') === 'f') {
+        sendmessage($from_id, '❌ این شناسه در سیستم نماینده ثبت‌شده نیست.', null, 'HTML'); return;
+    }
+    $rawCipher = base64_decode($tokenCipher, true);
+    if ($rawCipher === false || strlen($rawCipher) < 29) {
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, '❌ توکن موقت قابل بازیابی نیست؛ از ابتدا شروع کن.', $keyboardadmin, 'HTML'); return;
+    }
+    $tempKey = hash('sha256', (string) $APIKEY . '|YAZID-FACTORY-TEMP-TOKEN', true);
+    $factoryBotToken = openssl_decrypt(substr($rawCipher, 28), 'aes-256-gcm', $tempKey, OPENSSL_RAW_DATA, substr($rawCipher, 0, 12), substr($rawCipher, 12, 16));
+    if (!is_string($factoryBotToken) || !preg_match('/^\\d{5,15}:[A-Za-z0-9_-]{20,}$/', $factoryBotToken)) {
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, '❌ توکن ذخیره‌شده معتبر نیست؛ از ابتدا شروع کن.', $keyboardadmin, 'HTML'); return;
     }
     try {
-        $agentCheck = select('user', '*', 'id', $factoryAgentId, 'select');
-        if (!$agentCheck || ($agentCheck['agent'] ?? 'f') === 'f') throw new RuntimeException('نماینده موردنظر پیدا نشد.');
-        $createdFactoryBot = ybf_create(trim((string) $text), $factoryAgentId);
-        step('home', $from_id);
+        $createdFactoryBot = ybf_create($factoryBotToken, $enteredAgentId);
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
         $createdKeyboard = ['inline_keyboard' => [
-            [['text' => '🤖 مدیریت ربات‌های همین نماینده', 'callback_data' => 'managebotsell_' . $factoryAgentId]],
+            [['text' => '🤖 مدیریت ربات‌های همین نماینده', 'callback_data' => 'managebotsell_' . $enteredAgentId]],
             [['text' => '🔗 باز کردن @' . $createdFactoryBot['username'], 'url' => $createdFactoryBot['url']]],
         ]];
-        sendmessage($from_id, '✅ ربات نمایندگی YAZID ساخته شد و وب‌هوک فعال است.\n\n🤖 @' . htmlspecialchars($createdFactoryBot['username'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '\n👤 نماینده: <code>' . $factoryAgentId . '</code>\n\nمنوی فروش، سرویس‌ها و بخش مالی مخصوص ربات نمایندگی فعال است.', json_encode($createdKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
+        sendmessage($from_id, '✅ ربات نمایندگی YAZID ساخته شد و وب‌هوک فعال است.\\n\\n🤖 @' . htmlspecialchars($createdFactoryBot['username'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '\\n👤 نماینده: <code>' . $enteredAgentId . '</code>\\n\\nمنوی فروش، سرویس‌ها و بخش مالی مخصوص ربات نمایندگی فعال است.', json_encode($createdKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
     } catch (Throwable $factoryCreateError) {
-        step('home', $from_id);
-        sendmessage($from_id, '❌ ساخت ربات انجام نشد:\n' . htmlspecialchars($factoryCreateError->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), json_encode(['keyboard' => [[['text' => 'لغو']]], 'resize_keyboard' => true]), 'HTML');
+        step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, '❌ ساخت ربات انجام نشد:\\n' . htmlspecialchars($factoryCreateError->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), json_encode(['keyboard' => [[['text' => 'لغو']]], 'resize_keyboard' => true]), 'HTML');
     }
     return;
 }
