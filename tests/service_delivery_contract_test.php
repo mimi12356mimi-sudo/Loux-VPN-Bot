@@ -13,10 +13,10 @@ $keyboard = file_get_contents($root . '/keyboard.php');
 $singleAdmin = file_get_contents($root . '/admin.php');
 $mainKeyboard = file_get_contents($root . '/index.php');
 $checks = [
-    'subscription URL is provided through a dedicated copy button, not exposed as long raw text' =>
+    'subscription URL is shown in the combined receipt when short and always has a copy action' =>
         strpos($function, "'copy_text' => ['text' => \$subscription]") !== false
-        && strpos($function, 'Keep long subscription URLs out of the photo caption') !== false
-        && strpos($function, '🔗 <b>لینک اشتراک:</b>') === false,
+        && strpos($function, '$captionWithLink') !== false
+        && strpos($function, "mb_strlen(\$captionWithLink, 'UTF-8') <= 1024") !== false,
     'QR photo and full service receipt are sent together before separate config actions' =>
         strpos($function, "'📥 <b>کانفیگ اتصال</b>'") !== false
         && strpos($function, '$receiptHasQr = sendServiceQrCodes(') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
