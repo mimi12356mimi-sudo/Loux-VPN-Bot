@@ -536,31 +536,31 @@ if ($datain == "paygwback") {
     return;
 } elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuReports']) {
     step('home', $from_id);
-    sendmessage($from_id, $textbotlang['keyboard']['adminMenuReports'], $adminMenuReportsKeyboard, 'HTML');
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuReportsGuide'], $adminMenuReportsKeyboard, 'HTML');
     return;
 } elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuPanels']) {
     step('home', $from_id);
-    sendmessage($from_id, $textbotlang['keyboard']['adminMenuPanels'], $adminMenuPanelsKeyboard, 'HTML');
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuPanelsGuide'], $adminMenuPanelsKeyboard, 'HTML');
     return;
 } elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuUsers']) {
     step('home', $from_id);
-    sendmessage($from_id, $textbotlang['keyboard']['adminMenuUsers'], $adminMenuUsersKeyboard, 'HTML');
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuUsersGuide'], $adminMenuUsersKeyboard, 'HTML');
     return;
 } elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuFinance']) {
     step('home', $from_id);
-    sendmessage($from_id, $textbotlang['keyboard']['adminMenuFinance'], $adminMenuFinanceKeyboard, 'HTML');
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuFinanceGuide'], $adminMenuFinanceKeyboard, 'HTML');
     return;
 } elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuSettings']) {
     step('home', $from_id);
-    sendmessage($from_id, $textbotlang['keyboard']['adminMenuSettings'], $adminMenuSettingsKeyboard, 'HTML');
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuSettingsGuide'], $adminMenuSettingsKeyboard, 'HTML');
     return;
 } elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuSupport']) {
     step('home', $from_id);
-    sendmessage($from_id, $textbotlang['keyboard']['adminMenuSupport'], $adminMenuSupportKeyboard, 'HTML');
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuSupportGuide'], $adminMenuSupportKeyboard, 'HTML');
     return;
 } elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuTools']) {
     step('home', $from_id);
-    sendmessage($from_id, $textbotlang['keyboard']['adminMenuTools'], $adminMenuToolsKeyboard, 'HTML');
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuToolsGuide'], $adminMenuToolsKeyboard, 'HTML');
     return;
 } elseif ($datain == "hide_mini_app_instruction") {
     if (!in_array($from_id, $admin_ids))
