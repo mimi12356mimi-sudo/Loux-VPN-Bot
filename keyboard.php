@@ -1218,6 +1218,9 @@ $keyboardtypepanel = json_encode([
         ],
         [
             ['text' => $textbotlang['keyboard']['panelTypeSanaei'], 'callback_data' => 'typepanel#x-ui_single'],
+            ['text' => '3x-ui قدیمی (Session)', 'callback_data' => 'typepanel#x-ui_legacy']
+        ],
+        [
             ['text' => $textbotlang['keyboard']['manualSale'], 'callback_data' => 'typepanel#Manualsale']
         ],
         [

@@ -6,6 +6,7 @@ class PanelRegistry
         'marzban' => 'Marzban',
         'marzneshin' => 'Marzneshin',
         'x-ui_single' => 'XuiSingle',
+        'x-ui_legacy' => 'XuiLegacy',
         'hiddify' => 'Hiddify',
         'Manualsale' => 'Manualsale',
         'WGDashboard' => 'WGDashboard',
