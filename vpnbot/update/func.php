@@ -1,0 +1,146 @@
+<?php
+
+function readJsonFileIfExists($path, $default = [])
+{
+    if (!is_file($path)) {
+        return $default;
+    }
+
+    $content = file_get_contents($path);
+    if ($content === false || $content === '') {
+        return $default;
+    }
+
+    $decoded = json_decode($content, true);
+    return is_array($decoded) ? $decoded : $default;
+}
+
+function yazidAgentCardsFromSettings(array $settings): array
+{
+    $raw = $settings['agent_cards'] ?? [];
+    $cards = [];
+    if (is_array($raw)) {
+        foreach ($raw as $card) {
+            if (!is_array($card)) continue;
+            $number = preg_replace('/\\D+/', '', (string)($card['number'] ?? $card['cardnumber'] ?? ''));
+            $holder = trim((string)($card['holder'] ?? $card['namecard'] ?? ''));
+            $description = trim((string)($card['description'] ?? ''));
+            if (preg_match('/^\\d{16}$/', $number) && $holder !== '') {
+                $cards[] = ['number' => $number, 'holder' => $holder, 'description' => $description];
+            }
+        }
+    }
+    if (!$cards) {
+        $number = preg_replace('/\\D+/', '', (string)($settings['agent_card_number'] ?? ''));
+        $holder = trim((string)($settings['agent_card_holder'] ?? ''));
+        if (preg_match('/^\\d{16}$/', $number) && $holder !== '') {
+            $cards[] = [
+                'number' => $number,
+                'holder' => $holder,
+                'description' => trim((string)($settings['agent_card_description'] ?? '')),
+            ];
+        }
+    }
+    return $cards;
+}
+
+function yazidSaveAgentCards(array &$settings, array $cards, string $botToken): bool
+{
+    global $pdo;
+    $cards = array_values($cards);
+    $settings['agent_cards'] = $cards;
+    if ($cards) {
+        $settings['agent_card_number'] = $cards[0]['number'];
+        $settings['agent_card_holder'] = $cards[0]['holder'];
+        $settings['agent_card_description'] = $cards[0]['description'] ?? '';
+        $settings['cart_info'] = "💳 شماره کارت: " . $cards[0]['number']
+            . "\n👤 به نام: " . $cards[0]['holder']
+            . (($cards[0]['description'] ?? '') !== '' ? "\n\n📝 توضیحات: " . $cards[0]['description'] : '');
+    } else {
+        unset($settings['agent_card_number'], $settings['agent_card_holder'], $settings['agent_card_description'], $settings['cart_info']);
+    }
+    try {
+        $stmt = $pdo->prepare("UPDATE botsaz SET setting = ? WHERE bot_token = ?");
+        return $stmt->execute([json_encode($settings, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $botToken]);
+    } catch (Throwable $e) {
+        error_log('Unable to save reseller card list: ' . $e->getMessage());
+        return false;
+    }
+}
+
+function yazidSendAgentReport(string $topic, string $message): bool
+{
+    global $setting;
+    $chatId = $setting['agent_report_group'] ?? '';
+    $topics = $setting['agent_report_topics'] ?? [];
+    $threadId = is_array($topics) ? (int) ($topics[$topic] ?? 0) : 0;
+    if (isTelegramChatIdEmpty($chatId) || $threadId <= 0 || trim($message) === '') {
+        return false;
+    }
+    $result = telegram('sendMessage', [
+        'chat_id' => $chatId,
+        'message_thread_id' => $threadId,
+        'text' => $message,
+        'parse_mode' => 'HTML',
+        'disable_web_page_preview' => true,
+    ]);
+    return !empty($result['ok']);
+}
+
+function DirectPaymentbot($order_id,$image = 'images.jpg'){
+    global $Confirm_pay,$from_id,$message_id,$datatextbot,$caption_inline;
+    $Payment_report = select("payment_report", "*", "id_order", $order_id,"select");
+    $format_price_cart = number_format($Payment_report['price']);
+    $Balance_id = select("user", "*", "id", $Payment_report['id_user'],"select");
+    $Balance_id['Balance'] = json_decode(file_get_contents("data/{$Payment_report['id_user']}/{$Payment_report['id_user']}.json"),true)['Balance'];
+    update("user","Processing_value","0", "id",$Balance_id['id']);
+    update("user","Processing_value_one","0", "id",$Balance_id['id']);
+    update("user","Processing_value_tow","0", "id",$Balance_id['id']);
+    update("user","Processing_value_four","0", "id",$Balance_id['id']);
+        $Balance_confrim = intval($Balance_id['Balance']) + intval($Payment_report['price']);
+        $userbalance = json_decode(file_get_contents("data/{$Payment_report['id_user']}/{$Payment_report['id_user']}.json"),true);
+        $userbalance['Balance'] = $Balance_confrim;
+        file_put_contents("data/{$Payment_report['id_user']}/{$Payment_report['id_user']}.json",json_encode($userbalance));
+        update("payment_report","payment_Status","paid","id_order",$Payment_report['id_order']);
+        $Payment_report['price'] = number_format($Payment_report['price'], 0);
+        $format_price_cart = $Payment_report['price'];
+        if($Payment_report['Payment_Method'] == "cart to cart" or   $Payment_report['Payment_Method'] == "arze digital offline"){
+        $textconfrom = "⭕️ یک پرداخت جدید انجام شده است
+        افزایش موجودی.
+👤 شناسه کاربر: <code>{$Balance_id['id']}</code>
+🛒 کد پیگیری پرداخت: {$Payment_report['id_order']}
+⚜️ نام کاربری: @{$Balance_id['username']}
+💸 مبلغ پرداختی: $format_price_cart تومان
+✍️ توضیحات : {$Payment_report['dec_not_confirmed']}";
+        if (!empty($caption_inline)) {
+            Editmessagecaption($from_id, $message_id, $textconfrom, $Confirm_pay, 'HTML');
+        } else {
+            Editmessagetext($from_id, $message_id, $textconfrom, $Confirm_pay, 'HTML');
+        }
+        }
+        sendmessage($Payment_report['id_user'], "💎 کاربر گرامی مبلغ {$Payment_report['price']} تومان به کیف پول شما واریز گردید با تشکراز پرداخت شما.
+                
+🛒 کد پیگیری شما: {$Payment_report['id_order']}", null, 'HTML');
+}
+function channel_check($id_channel){
+    global $from_id;
+        if (isTelegramChatIdEmpty($id_channel)) {
+            return [];
+        }
+        $channel_link = array();
+         $response = telegram('getChatMember',[
+                'chat_id' => $id_channel,
+                'user_id' => $from_id
+                ]);
+            if($response['ok']){
+        if(!in_array($response['result']['status'], ['member', 'creator', 'administrator'])){
+                $channel_link[] = $id_channel;
+            }
+        }
+        
+        if(count($channel_link) == 0){
+            return [];
+        }else{
+            return $channel_link;
+        }
+}

@@ -1,0 +1,349 @@
+<?php
+declare(strict_types=1);
+
+/** Encrypted, customer-scoped backup/restore for standalone Factory bots. */
+const YAZID_FACTORY_BACKUP_DIR = '/var/lib/yazid-factory/backups';
+const YAZID_FACTORY_BACKUP_MAX_BYTES = 33554432;
+
+function yazid_factory_backup_table(PDO $pdo): void
+{
+    $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_factory_backups (
+        id CHAR(32) NOT NULL PRIMARY KEY,
+        bot_id BIGINT NOT NULL,
+        admin_id BIGINT NOT NULL,
+        file_name VARCHAR(96) NOT NULL UNIQUE,
+        sha256 CHAR(64) NOT NULL,
+        file_size BIGINT UNSIGNED NOT NULL,
+        file_blob LONGBLOB NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_factory_backup_owner (admin_id, bot_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $column = $pdo->query("SHOW COLUMNS FROM yazid_factory_backups LIKE 'file_blob'")->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($column)) $pdo->exec('ALTER TABLE yazid_factory_backups ADD COLUMN file_blob LONGBLOB NULL AFTER file_size');
+}
+
+function yazid_factory_backup_storage(): string
+{
+    $dir = YAZID_FACTORY_BACKUP_DIR;
+    if (is_link($dir) || !is_dir($dir) || !is_writable($dir)) {
+        throw new RuntimeException('فضای بکاپ امن نصب یا قابل نوشتن نیست؛ نصب‌کننده Suite را دوباره اجرا کن.');
+    }
+    $real = realpath($dir);
+    if ($real !== $dir) throw new RuntimeException('مسیر فضای بکاپ معتبر نیست.');
+    return $dir;
+}
+
+function yazid_factory_backup_key(string $apiKey): string
+{
+    if ($apiKey === '') throw new RuntimeException('کلید رمزنگاری اصلی YAZID تنظیم نشده است.');
+    return hash('sha256', $apiKey . '|YAZID-FACTORY-BACKUP-V1', true);
+}
+
+function yazid_factory_backup_encrypt(string $plain, string $apiKey): string
+{
+    $nonce = random_bytes(12);
+    $tag = '';
+    $cipher = openssl_encrypt($plain, 'aes-256-gcm', yazid_factory_backup_key($apiKey), OPENSSL_RAW_DATA, $nonce, $tag, 'YAZID-BACKUP-V1');
+    if (!is_string($cipher)) throw new RuntimeException('رمزنگاری فایل بکاپ ناموفق بود.');
+    return "YAZIDBKP1" . $nonce . $tag . $cipher;
+}
+
+function yazid_factory_backup_decrypt(string $blob, string $apiKey): string
+{
+    if (strlen($blob) < 37 || substr($blob, 0, 9) !== 'YAZIDBKP1') {
+        throw new RuntimeException('ساختار فایل بکاپ معتبر نیست.');
+    }
+    $plain = openssl_decrypt(substr($blob, 37), 'aes-256-gcm', yazid_factory_backup_key($apiKey),
+        OPENSSL_RAW_DATA, substr($blob, 9, 12), substr($blob, 21, 16), 'YAZID-BACKUP-V1');
+    if (!is_string($plain)) throw new RuntimeException('اعتبار رمزنگاری بکاپ تأیید نشد.');
+    return $plain;
+}
+
+function yazid_factory_backup_run(array $command, ?string $cwd = null): string
+{
+    $pipes = [];
+    $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd);
+    if (!is_resource($process)) throw new RuntimeException('اجرای ابزار بکاپ ناموفق بود.');
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]);
+    fclose($pipes[1]); fclose($pipes[2]);
+    $code = proc_close($process);
+    if ($code !== 0) {
+        error_log('YAZID backup command failed: ' . mb_substr((string) $stderr, 0, 500));
+        throw new RuntimeException('عملیات آرشیو بکاپ ناموفق بود.');
+    }
+    return (string) $stdout;
+}
+
+function yazid_factory_backup_copy_runtime(string $source, string $target): void
+{
+    if (is_link($source) || !is_dir($source) || !mkdir($target, 0700, true)) {
+        throw new RuntimeException('ساخت پوشه موقت بکاپ ناموفق بود.');
+    }
+    $totalBytes = 0;
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::SELF_FIRST
+    );
+    foreach ($iterator as $item) {
+        $path = $item->getPathname();
+        if ($item->isLink()) throw new RuntimeException('وجود symbolic link در runtime اجازه بکاپ امن نمی‌دهد.');
+        $relative = substr($path, strlen($source) + 1);
+        if ($relative === '' || str_contains($relative, "\0")) throw new RuntimeException('مسیر فایل runtime نامعتبر است.');
+        $dest = $target . '/' . $relative;
+        if ($item->isDir()) {
+            if (!is_dir($dest) && !mkdir($dest, 0700, true)) throw new RuntimeException('کپی پوشه runtime ناموفق بود.');
+        } elseif ($item->isFile()) {
+            $fileBytes = filesize($path);
+            $totalBytes += is_int($fileBytes) ? $fileBytes : 0;
+            if ($totalBytes > YAZID_FACTORY_BACKUP_MAX_BYTES
+                || !is_int($fileBytes) || $fileBytes > YAZID_FACTORY_BACKUP_MAX_BYTES
+                || (!is_dir(dirname($dest)) && !mkdir(dirname($dest), 0700, true))) {
+                throw new RuntimeException('حجم یا مسیر فایل runtime برای بکاپ معتبر نیست.');
+            }
+            if (!copy($path, $dest)) throw new RuntimeException('کپی فایل runtime ناموفق بود.');
+        }
+    }
+}
+
+function yazid_factory_backup_remove_tree(string $path): void
+{
+    if (!is_dir($path) || is_link($path)) return;
+    $iterator = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::CHILD_FIRST
+    );
+    foreach ($iterator as $item) {
+        if ($item->isLink() || $item->isFile()) @unlink($item->getPathname());
+        elseif ($item->isDir()) @rmdir($item->getPathname());
+    }
+    @rmdir($path);
+}
+
+function yazid_factory_backup_validate_instance(PDO $pdo, string $botId, string $adminId): array
+{
+    if (!preg_match('/^[1-9][0-9]{4,14}$/', $botId) || !preg_match('/^[1-9][0-9]{4,19}$/', $adminId)) {
+        throw new InvalidArgumentException('شناسه ربات یا مالک معتبر نیست.');
+    }
+    $stmt = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+    $stmt->execute([(int) $botId, $adminId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($row)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
+    [$id, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
+    if ($type !== 'standalone' || !in_array((string) $row['status'], ['active', 'paused'], true)) {
+        throw new RuntimeException('بکاپ فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
+    }
+    $root = dirname(__DIR__);
+    $target = $root . '/' . $folder;
+    $parent = realpath($root . '/bots');
+    if ($parent === false || is_link($target) || !is_dir($target) || realpath($target) !== $parent . '/y' . $id) {
+        throw new RuntimeException('مسیر runtime ربات امن نیست.');
+    }
+    return $row;
+}
+
+function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey): array
+{
+    yazid_factory_backup_table($pdo);
+    $storage = yazid_factory_backup_storage();
+    [$botId, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
+    if ($type !== 'standalone' || !in_array((string) $row['status'], ['active', 'paused'], true)) {
+        throw new RuntimeException('وضعیت ربات اجازه تهیه بکاپ را نمی‌دهد.');
+    }
+    $count = $pdo->prepare('SELECT COUNT(*) FROM yazid_factory_backups WHERE bot_id = ? AND admin_id = ?');
+    $count->execute([(int) $botId, (int) $row['admin_id']]);
+    if ((int) $count->fetchColumn() >= 20) {
+        throw new RuntimeException('سقف ۲۰ نسخه پشتیبان برای این ربات پر شده؛ ابتدا نسخه‌های قدیمی را حذف کن.');
+    }
+    $recent = $pdo->prepare('SELECT COUNT(*) FROM yazid_factory_backups WHERE bot_id = ? AND admin_id = ? AND created_at >= (NOW() - INTERVAL 10 MINUTE)');
+    $recent->execute([(int) $botId, (int) $row['admin_id']]);
+    if ((int) $recent->fetchColumn() > 0) {
+        throw new RuntimeException('برای جلوگیری از مصرف بی‌رویه فضا، بین ساخت بکاپ‌ها حداقل ۱۰ دقیقه فاصله بگذار.');
+    }
+    if (disk_free_space(YAZID_FACTORY_BACKUP_DIR) < 536870912) {
+        throw new RuntimeException('فضای خالی سرور برای ساخت بکاپ کمتر از ۵۱۲ مگابایت است.');
+    }
+    $id = bin2hex(random_bytes(16));
+    $work = $storage . '/work-' . $id;
+    if (!mkdir($work, 0700)) throw new RuntimeException('ساخت فضای موقت بکاپ ناموفق بود.');
+    $dump = $storage . '/dump-' . $botId . '-' . $id . '.sql';
+    $finalName = 'backup-' . $botId . '-' . $id . '.ybk';
+    $finalPath = $storage . '/' . $finalName;
+    try {
+        ybf_db_helper(['action' => 'backup_dump', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $id]);
+        if (!is_file($dump) || is_link($dump) || filesize($dump) > YAZID_FACTORY_BACKUP_MAX_BYTES) {
+            throw new RuntimeException('خروجی دیتابیس بکاپ معتبر نیست یا بیش از حد بزرگ است.');
+        }
+        if (!copy($dump, $work . '/database.sql')) throw new RuntimeException('کپی دیتابیس در آرشیو ناموفق بود.');
+        $root = dirname(__DIR__);
+        yazid_factory_backup_copy_runtime($root . '/' . $folder, $work . '/runtime');
+        $archive = $work . '/archive.tar.gz';
+        yazid_factory_backup_run(['/usr/bin/tar', '-czf', $archive, '-C', $work, 'runtime', 'database.sql']);
+        $archiveSize = filesize($archive);
+        if (!is_int($archiveSize) || $archiveSize > YAZID_FACTORY_BACKUP_MAX_BYTES) {
+            throw new RuntimeException('حجم آرشیو بکاپ از سقف ۲۵۶ مگابایت بیشتر است.');
+        }
+        $plain = file_get_contents($archive);
+        if (!is_string($plain) || strlen($plain) > YAZID_FACTORY_BACKUP_MAX_BYTES) {
+            throw new RuntimeException('حجم آرشیو بکاپ از سقف ۲۵۶ مگابایت بیشتر است.');
+        }
+        $encrypted = yazid_factory_backup_encrypt($plain, $apiKey);
+        $hash = hash('sha256', $encrypted);
+        $size = strlen($encrypted);
+        $insert = $pdo->prepare('INSERT INTO yazid_factory_backups (id, bot_id, admin_id, file_name, sha256, file_size, file_blob) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $insert->execute([$id, (int) $botId, (int) $row['admin_id'], $finalName, $hash, $size, $encrypted]);
+        return ['backup_id' => $id, 'bot_id' => $botId, 'file_size' => $size, 'sha256' => $hash, 'created_at' => date(DATE_ATOM)];
+    } catch (Throwable $error) {
+        if (is_file($finalPath)) @unlink($finalPath);
+        throw $error;
+    } finally {
+        if (is_file($dump)) @unlink($dump);
+        yazid_factory_backup_remove_tree($work);
+    }
+}
+
+function yazid_factory_backup_list(PDO $pdo, string $botId, string $adminId): array
+{
+    yazid_factory_backup_table($pdo);
+    $stmt = $pdo->prepare('SELECT id, bot_id, file_size, sha256, created_at FROM yazid_factory_backups WHERE bot_id = ? AND admin_id = ? ORDER BY created_at DESC LIMIT 50');
+    $stmt->execute([(int) $botId, $adminId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+}
+
+function yazid_factory_backup_download(PDO $pdo, string $botId, string $adminId, string $backupId): array
+{
+    yazid_factory_backup_table($pdo);
+    if (!preg_match('/^[a-f0-9]{32}$/', $backupId)) throw new InvalidArgumentException('شناسه بکاپ معتبر نیست.');
+    $stmt = $pdo->prepare('SELECT file_name, sha256, file_blob FROM yazid_factory_backups WHERE id = ? AND bot_id = ? AND admin_id = ? LIMIT 1');
+    $stmt->execute([$backupId, (int) $botId, $adminId]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($row) || $row['file_name'] !== 'backup-' . $botId . '-' . $backupId . '.ybk') {
+        throw new RuntimeException('بکاپ موردنظر پیدا نشد.');
+    }
+    $blob = is_string($row['file_blob'] ?? null) && $row['file_blob'] !== ''
+        ? $row['file_blob']
+        : (function () use ($botId, $backupId, $row) {
+            $path = yazid_factory_backup_storage() . '/backup-' . $botId . '-' . $backupId . '.ybk';
+            if (is_link($path) || !is_file($path)) return false;
+            return file_get_contents($path);
+        })();
+    if (!is_string($blob) || !hash_equals((string) $row['sha256'], hash('sha256', $blob))) {
+        throw new RuntimeException('فایل بکاپ در SQL موجود نیست یا هش آن معتبر نیست.');
+    }
+    return ['backup_id' => $backupId, 'file_name' => (string) $row['file_name'], 'file_size' => strlen($blob), 'file_base64' => base64_encode($blob)];
+}
+
+function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, string $apiKey): array
+{
+    yazid_factory_backup_table($pdo);
+    if (!preg_match('/^[a-f0-9]{32}$/', $backupId)) throw new InvalidArgumentException('شناسه بکاپ معتبر نیست.');
+    [$botId, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
+    if ($type !== 'standalone' || (string) $row['status'] !== 'paused') {
+        throw new RuntimeException('برای بازیابی امن، ربات باید ابتدا متوقف شود.');
+    }
+    $find = $pdo->prepare('SELECT * FROM yazid_factory_backups WHERE id = ? AND bot_id = ? AND admin_id = ? LIMIT 1');
+    $find->execute([$backupId, (int) $botId, (int) $row['admin_id']]);
+    $record = $find->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($record)) throw new RuntimeException('این بکاپ برای این ربات پیدا نشد.');
+    $storage = yazid_factory_backup_storage();
+    $file = $storage . '/backup-' . $botId . '-' . $backupId . '.ybk';
+    if ((string) $record['file_name'] !== basename($file)) {
+        throw new RuntimeException('نام فایل بکاپ معتبر نیست.');
+    }
+    $blob = is_string($record['file_blob'] ?? null) && $record['file_blob'] !== ''
+        ? $record['file_blob']
+        : ((!is_link($file) && is_file($file)) ? file_get_contents($file) : false);
+    if (!is_string($blob) || !hash_equals((string) $record['sha256'], hash('sha256', $blob))) {
+        throw new RuntimeException('هش فایل بکاپ با رکورد امن آن مطابقت ندارد.');
+    }
+    $archiveBytes = yazid_factory_backup_decrypt($blob, $apiKey);
+    $id = bin2hex(random_bytes(16));
+    $work = $storage . '/restore-work-' . $id;
+    if (!mkdir($work, 0700)) throw new RuntimeException('ساخت فضای موقت بازیابی ناموفق بود.');
+    $archive = $work . '/archive.tar.gz';
+    $sql = $work . '/database.sql';
+    $stage = dirname(__DIR__) . '/bots/.yazid-restore-' . $botId . '-' . $id;
+    $target = dirname(__DIR__) . '/' . $folder;
+    $old = dirname(__DIR__) . '/bots/.yazid-rollback-' . $botId . '-' . $id;
+    $snapshotId = bin2hex(random_bytes(16));
+    $snapshotDump = $storage . '/dump-' . $botId . '-' . $snapshotId . '.sql';
+    $restoreSql = $storage . '/restore-' . $botId . '-' . $id . '.sql';
+    $swapped = false;
+    try {
+        if (file_put_contents($archive, $archiveBytes, LOCK_EX) !== strlen($archiveBytes)) throw new RuntimeException('نوشتن آرشیو موقت بازیابی ناموفق بود.');
+        $entries = preg_split('/\r?\n/', trim(yazid_factory_backup_run(['/usr/bin/tar', '-tzf', $archive]))) ?: [];
+        foreach ($entries as $entry) {
+            $cleanEntry = rtrim($entry, '/');
+            $segments = explode('/', $cleanEntry);
+            $safeRuntimePath = str_starts_with($cleanEntry, 'runtime/')
+                && !in_array('..', $segments, true) && !in_array('.', $segments, true)
+                && !str_contains($cleanEntry, "\\");
+            if ($cleanEntry !== 'runtime' && $cleanEntry !== 'database.sql' && !$safeRuntimePath) {
+                throw new RuntimeException('آرشیو شامل مسیر غیرمجاز است.');
+            }
+        }
+        yazid_factory_backup_run(['/usr/bin/tar', '--no-same-owner', '--no-same-permissions', '-xzf', $archive, '-C', $work]);
+        if (!is_dir($work . '/runtime') || is_link($work . '/runtime') || !is_file($sql) || is_link($sql)) {
+            throw new RuntimeException('محتوای بکاپ ناقص است.');
+        }
+        $sqlSize = filesize($sql);
+        if (!is_int($sqlSize) || $sqlSize > YAZID_FACTORY_BACKUP_MAX_BYTES) {
+            throw new RuntimeException('فایل دیتابیس بازیابی بیش از حد بزرگ است.');
+        }
+        yazid_factory_backup_copy_runtime($work . '/runtime', $stage);
+        ybf_db_helper(['action' => 'backup_dump', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $snapshotId]);
+        if (!is_file($snapshotDump)) throw new RuntimeException('تهیه نقطه بازگشت دیتابیس ناموفق بود.');
+        if (!copy($sql, $restoreSql)) throw new RuntimeException('آماده‌سازی فایل SQL بازیابی ناموفق بود.');
+        chmod($restoreSql, 0600);
+        ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $id]);
+        if (!rename($target, $old)) throw new RuntimeException('ساخت نقطه بازگشت فایل‌های runtime ناموفق بود.');
+        if (!rename($stage, $target)) {
+            rename($old, $target);
+            throw new RuntimeException('جایگزینی runtime بازیابی‌شده ناموفق بود.');
+        }
+        $swapped = true;
+        yazid_factory_backup_remove_tree($old);
+        @unlink($snapshotDump);
+        return ['backup_id' => $backupId, 'restored' => true, 'bot_id' => $botId];
+    } catch (Throwable $error) {
+        if (is_file($restoreSql)) @unlink($restoreSql);
+        if (is_file($snapshotDump)) {
+            $rollbackId = $id;
+            $rollbackSql = $storage . '/restore-' . $botId . '-' . $rollbackId . '.sql';
+            @copy($snapshotDump, $rollbackSql);
+            try { ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $rollbackId]); }
+            catch (Throwable $rollbackError) { error_log('YAZID backup DB rollback failed: ' . $rollbackError->getMessage()); }
+            @unlink($snapshotDump);
+        }
+        if ($swapped && is_dir($old)) {
+            yazid_factory_backup_remove_tree($target);
+            @rename($old, $target);
+        } elseif (is_dir($old) && !is_dir($target)) {
+            @rename($old, $target);
+        }
+        throw $error;
+    } finally {
+        @unlink($restoreSql);
+        yazid_factory_backup_remove_tree($stage);
+        yazid_factory_backup_remove_tree($work);
+        // Keep a rollback directory if recovery itself failed; never destroy
+        // the only remaining copy of a customer's runtime in a finally block.
+    }
+}
+
+function yazid_factory_backup_delete(PDO $pdo, string $botId, string $adminId, string $backupId): void
+{
+    if (!preg_match('/^[a-f0-9]{32}$/', $backupId)) throw new InvalidArgumentException('شناسه بکاپ معتبر نیست.');
+    $stmt = $pdo->prepare('SELECT file_name FROM yazid_factory_backups WHERE id = ? AND bot_id = ? AND admin_id = ? LIMIT 1');
+    $stmt->execute([$backupId, (int) $botId, $adminId]);
+    $name = $stmt->fetchColumn();
+    if (!is_string($name) || $name !== 'backup-' . $botId . '-' . $backupId . '.ybk') {
+        throw new RuntimeException('بکاپ موردنظر پیدا نشد.');
+    }
+    $path = yazid_factory_backup_storage() . '/' . $name;
+    if (is_link($path)) throw new RuntimeException('مسیر فایل بکاپ امن نیست.');
+    if (is_file($path) && !unlink($path)) throw new RuntimeException('حذف فایل بکاپ قدیمی ناموفق بود.');
+    $pdo->prepare('DELETE FROM yazid_factory_backups WHERE id = ? AND bot_id = ? AND admin_id = ?')
+        ->execute([$backupId, (int) $botId, $adminId]);
+}
