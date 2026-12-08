@@ -1,5 +1,13 @@
 <?php
 
+// Route normal browser visits to the web admin login while preserving Telegram webhook POSTs.
+if (PHP_SAPI !== 'cli'
+    && (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET')
+    && parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH) === '/') {
+    header('Location: /panel/login.php', true, 302);
+    exit;
+}
+
 date_default_timezone_set('Asia/Tehran');
 ini_set('default_charset', 'UTF-8');
 ini_set('error_log', 'error_log');
