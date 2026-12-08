@@ -1,6 +1,4 @@
 <?php
-require_once __DIR__ . '/../../config.php';
-
 function yazidXuiLegacyBaseUrl(array $panel): string
 {
     return rtrim(trim((string) ($panel['url_panel'] ?? '')), '/');
@@ -14,7 +12,8 @@ function yazidXuiLegacyLogin(array $panel): array
     if ($base === '' || $username === '' || $password === '') {
         return ['ok' => false, 'msg' => '3x-ui legacy URL or username/password is missing'];
     }
-    if (!function_exists('curl_init')) {
+    $testTransport = $GLOBALS['YAZID_XUI_LEGACY_HTTP_TRANSPORT'] ?? null;
+    if (!is_callable($testTransport) && !function_exists('curl_init')) {
         return ['ok' => false, 'msg' => 'PHP cURL extension is required for 3x-ui legacy'];
     }
     $cookie = tempnam(sys_get_temp_dir(), 'yazid-xui-');
@@ -25,22 +24,30 @@ function yazidXuiLegacyLogin(array $panel): array
         @unlink($cookie);
         return ['ok' => false, 'msg' => 'Invalid legacy 3x-ui login path'];
     }
-    $ch = curl_init($base . $loginPath);
-    curl_setopt_array($ch, [
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_POST => true,
-        CURLOPT_POSTFIELDS => http_build_query(['username' => $username, 'password' => $password]),
-        CURLOPT_COOKIEJAR => $cookie,
-        CURLOPT_COOKIEFILE => $cookie,
-        CURLOPT_HTTPHEADER => ['X-Requested-With: XMLHttpRequest', 'Accept: application/json', 'Content-Type: application/x-www-form-urlencoded'],
-        CURLOPT_FOLLOWLOCATION => false,
-        CURLOPT_CONNECTTIMEOUT => 10,
-        CURLOPT_TIMEOUT => 25,
-    ]);
-    $body = curl_exec($ch);
-    $error = curl_error($ch);
-    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+    if (is_callable($testTransport)) {
+        $response = $testTransport('POST', $base . $loginPath, ['username' => $username, 'password' => $password], '');
+        $body = $response['body'] ?? false;
+        $error = (string)($response['error'] ?? '');
+        $code = (int)($response['http_code'] ?? 0);
+        if (!empty($response['cookie'])) file_put_contents($cookie, (string)$response['cookie'], LOCK_EX);
+    } else {
+        $ch = curl_init($base . $loginPath);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => http_build_query(['username' => $username, 'password' => $password]),
+            CURLOPT_COOKIEJAR => $cookie,
+            CURLOPT_COOKIEFILE => $cookie,
+            CURLOPT_HTTPHEADER => ['X-Requested-With: XMLHttpRequest', 'Accept: application/json', 'Content-Type: application/x-www-form-urlencoded'],
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 25,
+        ]);
+        $body = curl_exec($ch);
+        $error = curl_error($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+    }
     $decoded = is_string($body) ? json_decode($body, true) : null;
     if ($body === false || $code < 200 || $code >= 300 || !is_array($decoded) || empty($decoded['success'])) {
         @unlink($cookie);
@@ -58,8 +65,16 @@ function yazidXuiLegacyRequest(array $session, string $method, string $path, arr
 {
     $url = rtrim((string) ($session['base'] ?? ''), '/') . '/' . ltrim($path, '/');
     if ($method === 'GET' && $data) $url .= (str_contains($url, '?') ? '&' : '?') . http_build_query($data);
-    $ch = curl_init($url);
-    $headers = ['X-Requested-With: XMLHttpRequest', 'Accept: application/json'];
+    $testTransport = $GLOBALS['YAZID_XUI_LEGACY_HTTP_TRANSPORT'] ?? null;
+    if (is_callable($testTransport)) {
+        $cookieContents = !empty($session['cookie']) && is_file($session['cookie']) ? (string)file_get_contents($session['cookie']) : '';
+        $response = $testTransport($method, $url, $data, $cookieContents);
+        $body = $response['body'] ?? false;
+        $error = (string)($response['error'] ?? '');
+        $code = (int)($response['http_code'] ?? 0);
+    } else {
+        $ch = curl_init($url);
+        $headers = ['X-Requested-With: XMLHttpRequest', 'Accept: application/json'];
     $options = [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_COOKIEJAR => (string) ($session['cookie'] ?? ''),
@@ -78,11 +93,12 @@ function yazidXuiLegacyRequest(array $session, string $method, string $path, arr
         $options[CURLOPT_CUSTOMREQUEST] = $method;
         if ($data) $options[CURLOPT_POSTFIELDS] = http_build_query($data);
     }
-    curl_setopt_array($ch, $options);
-    $body = curl_exec($ch);
-    $error = curl_error($ch);
-    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
+        curl_setopt_array($ch, $options);
+        $body = curl_exec($ch);
+        $error = curl_error($ch);
+        $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+    }
     if ($body === false || $code < 200 || $code >= 300) {
         return ['ok' => false, 'msg' => $error !== '' ? $error : '3x-ui HTTP ' . $code, 'http_code' => $code];
     }
