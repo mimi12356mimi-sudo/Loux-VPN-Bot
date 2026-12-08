@@ -123,6 +123,18 @@ return [
                                 'key' => 'textbot.afterPay',
                         ],
                         [
+                                'label' => 'پیام خرید برای پنل‌های دارای رمز عبور',
+                                'key' => 'textbot.afterPayIbsng',
+                        ],
+                        [
+                                'label' => 'پیام سرویس دستی',
+                                'key' => 'textbot.manual',
+                        ],
+                        [
+                                'label' => 'پیام سرویس WireGuard',
+                                'key' => 'textbot.wgDashboard',
+                        ],
+                        [
                                 'label' => 'پیام بعد از دریافت اکانت تست',
                                 'key' => 'textbot.afterText',
                         ],
