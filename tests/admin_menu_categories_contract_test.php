@@ -13,6 +13,7 @@ $categories = [
     'adminMenuFinance',
     'adminMenuSettings',
     'adminMenuSupport',
+    'adminMenuTools',
 ];
 foreach ($categories as $key) {
     if (!str_contains($lang, "'{$key}' =>")
@@ -53,6 +54,12 @@ $requiredSubmenuActions = [
         "\$textbotlang['keyboard']['educationSection']",
         "\$textbotlang['bottext']['open_button']",
     ],
+    'tools' => [
+        "\$textbotlang['keyboard']['activateWebPanel']",
+        "\$textbotlang['keyboard']['optimizeBot']",
+        "\$textbotlang['keyboard']['setBotCommands']",
+        "\$textbotlang['keyboard']['reWebhookAgentBots']",
+    ],
 ];
 $menuVariables = [
     'reports' => '$adminMenuReportsKeyboard',
@@ -60,6 +67,7 @@ $menuVariables = [
     'users' => '$adminMenuUsersKeyboard',
     'finance' => '$adminMenuFinanceKeyboard',
     'settings' => '$adminMenuSettingsKeyboard',
+    'tools' => '$adminMenuToolsKeyboard',
     'support' => '$adminMenuSupportKeyboard',
 ];
 $menuOrder = array_values($menuVariables);
