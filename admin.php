@@ -2158,6 +2158,8 @@ elseif ($datain == "systemsms") {
             ['command' => 'wallet', 'description' => $textbotlang['textbot']['accountWallet']],
             ['command' => 'help', 'description' => $textbotlang['textbot']['help']],
             ['command' => 'support', 'description' => $textbotlang['textbot']['support']],
+            ['command' => 'store', 'description' => 'ورود به فروشگاه دستی'],
+            ['command' => 'orders', 'description' => 'مشاهده سفارش‌های فروشگاه'],
         ], JSON_UNESCAPED_UNICODE),
     ]);
     sendmessage($from_id, !empty($response['ok']) ? $textbotlang['Admin']['botCommandsSet'] : ($response['description'] ?? $textbotlang['Admin']['invalidValue']), $setting_panel, 'HTML');
