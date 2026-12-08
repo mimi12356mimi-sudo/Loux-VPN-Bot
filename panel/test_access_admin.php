@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
 
-function yazid_main_test_access_admin_handle(int $adminId, string $text, string $callbackData, int $messageId, array $update, string $keyboardAdmin): bool
+function yazid_main_test_access_admin_handle(int $adminId, string $text, string $callbackData, int $messageId, array $update, array $user, string $keyboardAdmin): bool
 {
-    $stepName = (string) (($GLOBALS['user']['step'] ?? ''));
+    $stepName = (string) ($user['step'] ?? '');
     $settings = config_all('setting');
     $modes = [
         'all' => 'همه کاربران (قدیمی و جدید)',
@@ -48,7 +48,15 @@ function yazid_main_test_access_admin_handle(int $adminId, string $text, string 
             config_set('setting', 'test_access_cohort_cutoff_at', (string) time());
         }
         telegram('answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id'] ?? '', 'text' => 'حالت دسترسی ذخیره شد.']);
-        $show();
+        $currentLimit = max(0, (int) (config_get('setting', 'test_limit_per_user', config_get('setting', 'limit_usertest_all', 1))));
+        $rows = [];
+        foreach ($modes as $key => $label) {
+            $rows[] = [['text' => (($newMode === $key) ? '✅ ' : '') . $label, 'callback_data' => 'main_test_mode_' . $key]];
+        }
+        $rows[] = [['text' => '🔢 سقف تست هر کاربر: ' . $currentLimit, 'callback_data' => 'main_test_limit']];
+        $body = "🧪 <b>محدودیت سرویس تست</b>\\n\\nحالت فعلی: " . $modes[$newMode]
+            . "\\nسقف تست هر کاربر: <b>{$currentLimit}</b> بار\\n\\nسوابق موفق تست همین ربات محاسبه می‌شود؛ تست‌های قبلی پاک نمی‌شوند.";
+        Editmessagetext($adminId, $messageId, $body, json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE), 'HTML');
         return true;
     }
     if ($callbackData === 'main_test_limit') {
