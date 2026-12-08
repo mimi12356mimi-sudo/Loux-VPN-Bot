@@ -63,7 +63,7 @@ $checks = [
         && strpos($admin, '$enteredAgentId !== $selectedAgentId') === false
         && strpos($admin, 'این شناسه در سیستم نماینده ثبت‌شده نیست') === false
         && strpos($admin, '$backCallback = ($agent &&') !== false
-        && strpos($admin, 'ybf_create() enforces the three-bot quota') !== false,
+        && strpos($admin, 'enforces the three-bot quota against that entered ID') !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
