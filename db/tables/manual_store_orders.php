@@ -1,0 +1,20 @@
+<?php
+return [
+    'create' => <<<SQL
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        bot_token VARCHAR(200) NOT NULL,
+        telegram_update_id BIGINT UNSIGNED NULL,
+        user_id VARCHAR(64) NOT NULL,
+        product_id BIGINT UNSIGNED NOT NULL,
+        product_title VARCHAR(160) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+        price BIGINT UNSIGNED NOT NULL,
+        currency VARCHAR(10) NOT NULL DEFAULT 'TOMAN',
+        inventory_id BIGINT UNSIGNED NULL,
+        delivery_type VARCHAR(12) NOT NULL,
+        delivery_payload MEDIUMBLOB NOT NULL,
+        file_name VARCHAR(255) NULL,
+        status VARCHAR(16) NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        delivered_at TIMESTAMP NULL DEFAULT NULL
+        SQL,
+];
