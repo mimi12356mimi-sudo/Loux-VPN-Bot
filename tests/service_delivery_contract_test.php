@@ -88,7 +88,7 @@ $checks = [
         && strpos($admin, 'enforces the three-bot quota against that entered ID') !== false,
     'service QR images are delivered through the shared test and paid service path' =>
         strpos($function, 'function sendServiceQrCodes(') !== false
-        && strpos($function, 'sendServiceQrCodes($user_id, $subscription, $configItems, $wireguard') !== false
+        && strpos($function, '$receiptHasQr = sendServiceQrCodes(') !== false
         && strpos($function, "telegram('sendphoto'") !== false,
     'new generated service usernames never include the Telegram user ID' =>
         strpos($function, "$fallback = 'yzd_' . bin2hex(random_bytes(5));") !== false
