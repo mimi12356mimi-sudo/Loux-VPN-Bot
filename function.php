@@ -2963,12 +2963,24 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
     $caption = preg_replace('/(?:لینک اتصال|کانفیگ اتصال)\s*:\s*/u', '', $caption);
     $caption = trim(preg_replace("/\n{3,}/", "\n\n", $caption));
 
-    $configItems = is_array($config) ? $config : (is_string($config) ? [$config] : []);
-    $configItems = array_values(array_filter($configItems, static function ($item) {
-        if (!is_string($item)) return false;
+    $configItems = is_array($config) ? $config : (is_string($config) ? (preg_split('/\r\n|\r|\n/', $config) ?: []) : []);
+    $wireguardItems = is_array($wireguard) ? $wireguard : (is_string($wireguard) ? [$wireguard] : []);
+    $regularConfigItems = [];
+    foreach (array_merge($configItems, $wireguardItems) as $item) {
+        if (!is_string($item)) continue;
         $item = trim($item);
-        return $item !== '' && strcasecmp($item, 'OpenVPN') !== 0 && stripos($item, 'wireguard://') !== 0;
-    }));
+        if ($item === '') continue;
+        if (stripos($item, 'wireguard://') === 0) {
+            $wireguardItems[] = $item;
+            continue;
+        }
+        if (strcasecmp($item, 'OpenVPN') !== 0) $regularConfigItems[] = $item;
+    }
+    $wireguard = array_values(array_unique(array_filter(
+        array_map(static fn($item) => is_string($item) ? trim($item) : '', $wireguardItems),
+        static fn($item) => $item !== '' && stripos($item, 'wireguard://') === 0
+    )));
+    $configItems = array_values(array_unique($regularConfigItems));
 
     // Keep the subscription URL visible in the service receipt; the button below
     // remains a separate one-tap copy action. WGDashboard's value is a .conf file.
