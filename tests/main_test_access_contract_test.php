@@ -7,7 +7,9 @@ $main = file_get_contents($root . '/index.php');
 $admin = file_get_contents($root . '/admin.php');
 $keyboard = file_get_contents($root . '/keyboard.php');
 $config = file_get_contents($root . '/db/tables/config.php');
+$userSchema = file_get_contents($root . '/db/tables/user.php');
 
+if (!str_contains($userSchema, 'test_limit_override')) throw new RuntimeException('Per-user lifetime test quota override column is missing.');
 foreach (['test_access_mode', 'test_limit_per_user', 'test_access_activated_at', 'test_access_cohort_cutoff_at'] as $key) {
     if (!str_contains($config, "'" . $key . "'")) throw new RuntimeException('Main test access setting missing: ' . $key);
 }
