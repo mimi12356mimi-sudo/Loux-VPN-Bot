@@ -164,18 +164,31 @@ class MarzneshinPanelDriver extends BasePanelDriver
         $username = $vars['username'];
         $Output = $vars['Output'];
         $UsernameData = removeuserm($Get_Data_Panel['name_panel'], $username);
-        if (isset($UsernameData['detail']) && $UsernameData['detail']) {
-            $Output = array(
+        if (!empty($UsernameData['error'])) {
+            return [
                 'status' => 'Unsuccessful',
-                'msg' => $UsernameData['detail']
-            );
-        } else {
-            $Output = array(
-                'status' => 'successful',
-                'username' => $username,
-            );
+                'msg' => $UsernameData['error']
+            ];
         }
-        return $Output;
+        $httpStatus = (int) ($UsernameData['status'] ?? 0);
+        if ($httpStatus < 200 || $httpStatus >= 300) {
+            $errorBody = json_decode((string) ($UsernameData['body'] ?? ''), true);
+            return [
+                'status' => 'Unsuccessful',
+                'msg' => is_array($errorBody) ? ($errorBody['detail'] ?? $errorBody['message'] ?? ('HTTP ' . $httpStatus)) : ('HTTP ' . $httpStatus)
+            ];
+        }
+        $deleteBody = json_decode((string) ($UsernameData['body'] ?? ''), true);
+        if (is_array($deleteBody) && !empty($deleteBody['detail'])) {
+            return [
+                'status' => 'Unsuccessful',
+                'msg' => $deleteBody['detail']
+            ];
+        }
+        return [
+            'status' => 'successful',
+            'username' => $username,
+        ];
     }
 
     public function modify(array $vars)
