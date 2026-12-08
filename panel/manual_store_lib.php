@@ -296,3 +296,42 @@ function yazid_manual_store_send_telegram(array $order, int $chatId): array
     $caption = $type === 'url' ? '🔗 لینک تحویل سفارش:' : '📦 اطلاعات تحویل سفارش:';
     return sendmessage($chatId, $caption . "\n<code>" . $safePayload . '</code>', null, 'HTML');
 }
+
+/** Atomically adjust the legacy per-reseller JSON wallet while cooperating with the storefront lock. */
+function yazid_manual_store_update_json_wallet(string $userId, int $delta, ?int $minimumBalance = null): int
+{
+    if (!preg_match('/^[1-9][0-9]{4,19}$/', $userId)) throw new InvalidArgumentException('شناسه کیف پول معتبر نیست.');
+    $path = 'data/' . $userId . '/' . $userId . '.json';
+    $handle = @fopen($path, 'c+');
+    if (!is_resource($handle) || !flock($handle, LOCK_EX)) {
+        if (is_resource($handle)) fclose($handle);
+        throw new RuntimeException('فایل کیف پول کاربر در دسترس نیست.');
+    }
+    try {
+        rewind($handle);
+        $raw = stream_get_contents($handle);
+        $wallet = json_decode((string) $raw, true);
+        if (!is_array($wallet) || !array_key_exists('Balance', $wallet)) {
+            throw new RuntimeException('ساختار کیف پول کاربر معتبر نیست.');
+        }
+        $newBalance = (int) $wallet['Balance'] + $delta;
+        if ($minimumBalance !== null && $newBalance < $minimumBalance) {
+            throw new RuntimeException('موجودی کیف پول کافی نیست.');
+        }
+        $wallet['Balance'] = $newBalance;
+        $encoded = json_encode($wallet, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        if (!is_string($encoded)) throw new RuntimeException('رمزگذاری کیف پول ناموفق بود.');
+        rewind($handle);
+        if (!ftruncate($handle, 0) || fwrite($handle, $encoded) === false || !fflush($handle)) {
+            rewind($handle);
+            ftruncate($handle, 0);
+            fwrite($handle, (string) $raw);
+            fflush($handle);
+            throw new RuntimeException('ذخیره کیف پول ناموفق بود.');
+        }
+        return $newBalance;
+    } finally {
+        flock($handle, LOCK_UN);
+        fclose($handle);
+    }
+}
