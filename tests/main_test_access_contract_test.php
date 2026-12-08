@@ -21,7 +21,8 @@ if (str_contains($main, '$limit_usertest = $userlimit[\'limit_usertest\'] - 1'))
     throw new RuntimeException('Main bot still consumes legacy remaining counters instead of lifetime history.');
 }
 if (!str_contains($admin, 'yazid_main_test_access_admin_handle')
-    || !str_contains($keyboard, '🧪 محدودیت سرویس تست')) {
+    || !str_contains($keyboard, 'setTestAccountLimitAll')
+    || !str_contains(file_get_contents($root . '/panel/test_access_admin.php'), "\$textbotlang['keyboard']['setTestAccountLimitAll']")) {
     throw new RuntimeException('Main bot Telegram admin test access controls are missing.');
 }
 foreach (['all', 'new', 'no_history', 'has_history', 'disabled'] as $mode) {
