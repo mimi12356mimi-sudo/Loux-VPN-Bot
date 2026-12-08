@@ -161,3 +161,107 @@ function yazid_secure_backup_send(string $label = 'YAZID SQL backup', string $re
     }
     return $ok;
 }
+
+
+/**
+ * Send one plain SQL dump for every active or paused standalone Factory bot.
+ * Reseller runtimes share the Suite database and are covered by the main SQL dump.
+ * Each standalone dump is produced by the privileged helper using its exact bot_id
+ * and admin_id, then deleted from temporary storage immediately after delivery.
+ */
+function yazid_secure_backup_send_factory_sql_exports(): array
+{
+    global $pdo, $APIKEY, $setting;
+    $summary = ['sent' => 0, 'failed' => 0, 'skipped' => 0];
+    if (!$pdo instanceof PDO) {
+        error_log('YAZID Factory SQL backup skipped: primary database connection unavailable');
+        return $summary;
+    }
+
+    $settings = isset($setting) && is_array($setting) ? $setting : config_all('setting');
+    $chat = (string)($settings['Channel_Report'] ?? '');
+    if ($chat === '' || (function_exists('isTelegramChatIdEmpty') && isTelegramChatIdEmpty($chat))) {
+        error_log('YAZID Factory SQL backup skipped: report group is not configured');
+        return $summary;
+    }
+
+    $root = dirname(__DIR__);
+    require_once $root . '/panel/factory_telegram_lib.php';
+    require_once $root . '/panel/factory_bot_admin_lib.php';
+    require_once $root . '/panel/factory_backup_lib.php';
+
+    try {
+        $rows = $pdo->query("SELECT * FROM yazid_bot_instances WHERE status IN ('active','paused') ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        // Older Suite installations may not have enabled the Factory registry yet.
+        error_log('YAZID Factory SQL backup registry unavailable: ' . $e->getMessage());
+        return $summary;
+    }
+
+    $tokens = [(string)$APIKEY];
+    try {
+        foreach (select('botsaz', 'bot_token', null, null, 'FETCH_COLUMN') ?: [] as $agentToken) {
+            $tokens[] = (string)$agentToken;
+        }
+    } catch (Throwable $ignored) {}
+
+    $tmp = sys_get_temp_dir() . '/yazid-factory-nightly-' . bin2hex(random_bytes(6));
+    if (!@mkdir($tmp, 0700, true)) {
+        error_log('YAZID Factory SQL backup could not create temporary directory');
+        $summary['failed'] = count($rows);
+        return $summary;
+    }
+
+    try {
+        foreach ($rows as $row) {
+            $botId = (string)($row['bot_id'] ?? '');
+            $adminId = (string)($row['admin_id'] ?? '');
+            $file = null;
+            try {
+                [$validatedBotId, , , $runtimeType] = yazid_factory_admin_validate_row($row);
+                if ($runtimeType !== 'standalone') {
+                    // Reseller bot records/runtime are part of the central Suite database.
+                    $summary['skipped']++;
+                    continue;
+                }
+                $export = yazid_factory_backup_export_sql($pdo, $row);
+                $sql = base64_decode((string)($export['file_base64'] ?? ''), true);
+                if (!is_string($sql) || strlen($sql) < 20 || strlen($sql) > 48 * 1024 * 1024
+                    || !hash_equals((string)($export['sha256'] ?? ''), hash('sha256', $sql))) {
+                    throw new RuntimeException('Standalone SQL export failed integrity validation.');
+                }
+                $file = $tmp . '/YAZID-' . $validatedBotId . '-' . date('Ymd-His') . '.sql';
+                if (file_put_contents($file, $sql, LOCK_EX) !== strlen($sql)) {
+                    throw new RuntimeException('Could not write temporary standalone SQL export.');
+                }
+                $caption = "🗄 بکاپ SQL ربات اختصاصی YAZID\n"
+                    . "🤖 Bot ID: {$validatedBotId}\n"
+                    . "👤 مالک: {$adminId}\n"
+                    . "🕒 زمان: " . date('Y-m-d H:i:s') . "\n"
+                    . "فرمت: SQL خام، بدون رمز و بدون فایل فشرده";
+                $sent = yazid_backup_send_with_token('sendDocument', [
+                    'chat_id' => $chat,
+                    'message_thread_id' => config_get('topic', 'backupfile') ?: null,
+                    'document' => new CURLFile($file),
+                    'caption' => $caption,
+                ], $tokens);
+                if (empty($sent['ok'])) throw new RuntimeException('Telegram delivery of standalone SQL backup failed.');
+                $summary['sent']++;
+            } catch (Throwable $e) {
+                $summary['failed']++;
+                error_log('YAZID standalone SQL backup failed bot=' . $botId . ': ' . $e->getMessage());
+                yazid_backup_send_with_token('sendMessage', [
+                    'chat_id' => $chat,
+                    'message_thread_id' => config_get('topic', 'backupfile') ?: null,
+                    'text' => "❌ بکاپ SQL ربات اختصاصی ناموفق بود\nBot ID: {$botId}\n" . mb_substr($e->getMessage(), 0, 350),
+                ], $tokens);
+            } finally {
+                if (is_string($file) && is_file($file) && !is_link($file)) @unlink($file);
+            }
+        }
+    } finally {
+        @rmdir($tmp);
+    }
+
+    return $summary;
+}
