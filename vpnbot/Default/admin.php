@@ -1068,10 +1068,15 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     $invoice = null;
     $stmt->execute([$user['Processing_value'], $randomString, $dateacc, $text, $payment_Status, $Payment_Method, $invoice, $ApiToken]);
     sendmessage($from_id, $textbotlang['Admin']['manageUser']['addBalanced'], $keyboardadmin, 'html');
-    $userbalance = json_decode(file_get_contents("data/{$user['Processing_value']}/{$user['Processing_value']}.json"), true);
-    $Balance_add_user = $userbalance['Balance'] + $text;
-    $userbalance['Balance'] = $Balance_add_user;
-    file_put_contents("data/{$user['Processing_value']}/{$user['Processing_value']}.json", json_encode($userbalance));
+    try {
+        $Balance_add_user = yazid_manual_store_update_json_wallet((string) $user['Processing_value'], (int) $text);
+    } catch (Throwable $e) {
+        $pdo->prepare('DELETE FROM payment_report WHERE id_order = ? AND bottype = ?')->execute([$randomString, $ApiToken]);
+        error_log('YAZID reseller admin wallet top-up failed: ' . $e->getMessage());
+        sendmessage($from_id, '❌ افزایش موجودی ناموفق بود؛ دوباره تلاش کن.', $keyboardadmin, 'HTML');
+        step('home', $from_id);
+        return;
+    }
     $heibalanceuser = number_format($text, 0);
     $textadd = "💎 کاربر عزیز مبلغ $heibalanceuser تومان به موجودی کیف پول تان اضافه گردید.";
     sendmessage($user['Processing_value'], $textadd, null, 'HTML');
@@ -1098,10 +1103,15 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     $invoice = null;
     $stmt->execute([$user['Processing_value'], $randomString, $dateacc, $text, $payment_Status, $Payment_Method, $invoice, $ApiToken]);
     sendmessage($from_id, $textbotlang['Admin']['manageUser']['lowBalanced'], $keyboardadmin, 'html');
-    $userbalance = json_decode(file_get_contents("data/{$user['Processing_value']}/{$user['Processing_value']}.json"), true);
-    $Balance_add_user = intval($userbalance['Balance']) - intval($text);
-    $userbalance['Balance'] = $Balance_add_user;
-    file_put_contents("data/{$user['Processing_value']}/{$user['Processing_value']}.json", json_encode($userbalance));
+    try {
+        $Balance_add_user = yazid_manual_store_update_json_wallet((string) $user['Processing_value'], -(int) $text);
+    } catch (Throwable $e) {
+        $pdo->prepare('DELETE FROM payment_report WHERE id_order = ? AND bottype = ?')->execute([$randomString, $ApiToken]);
+        error_log('YAZID reseller admin wallet deduction failed: ' . $e->getMessage());
+        sendmessage($from_id, '❌ کسر موجودی ناموفق بود؛ دوباره تلاش کن.', $keyboardadmin, 'HTML');
+        step('home', $from_id);
+        return;
+    }
     $lowbalanceuser = number_format($text, 0);
     $textkam = "❌ کاربر عزیز مبلغ $lowbalanceuser تومان از  موجودی کیف پول تان کسر گردید.";
     sendmessage($user['Processing_value'], $textkam, null, 'HTML');
