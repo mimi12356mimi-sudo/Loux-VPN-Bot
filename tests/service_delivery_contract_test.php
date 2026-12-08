@@ -19,10 +19,10 @@ $checks = [
         && strpos($function, '🔗 <b>لینک اشتراک:</b>') === false,
     'QR photo and full service receipt are sent together before separate config actions' =>
         strpos($function, "'📥 <b>کانفیگ اتصال</b>'") !== false
-        && strpos($function, 'sendServiceQrCodes(') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
+        && strpos($function, '$receiptHasQr = sendServiceQrCodes(') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
         && strpos($function, "'caption' => \$receiptCaption") !== false
-        && strpos($function, "'reply_markup' => \$replyMarkup") !== false
-        && strpos($function, 'sendmessage($user_id, $caption') === false,
+        && strpos($function, "\$payload['reply_markup'] = \$replyMarkup;") !== false
+        && strpos($function, 'if (!$receiptHasQr)') !== false,
     'raw WireGuard URI is excluded from text configs' =>
         strpos($function, "stripos(\$item, 'wireguard://') === 0") !== false
         && strpos($function, '$configItems = array_values(array_unique($regularConfigItems));') !== false,
