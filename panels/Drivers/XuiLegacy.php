@@ -249,20 +249,32 @@ class XuiLegacyPanelDriver extends BasePanelDriver
 
     public function extendService(array $vars)
     {
-        return $this->applyModify((string) $vars['username'], (string) $vars['panel']['name_panel'], [
-            'totalGB' => (int) $vars['data_limit_new'],
-            'expiryTime' => (int) $vars['time_new'] * 1000,
-            'enable' => true,
+        return $this->modify([
+            'Get_Data_Panel' => $vars['panel'],
+            'username' => (string) $vars['username'],
+            'config' => [
+                'totalGB' => (int) $vars['data_limit_new'],
+                'expiryTime' => (int) $vars['time_new'] * 1000,
+                'enable' => true,
+            ],
         ]);
     }
 
     public function extraVolume(array $vars)
     {
-        return $this->applyModify((string) $vars['username_account'], (string) $vars['panel']['name_panel'], ['totalGB' => (int) $vars['new_limit']]);
+        return $this->modify([
+            'Get_Data_Panel' => $vars['panel'],
+            'username' => (string) $vars['username_account'],
+            'config' => ['totalGB' => (int) $vars['new_limit']],
+        ]);
     }
 
     public function extraTime(array $vars)
     {
-        return $this->applyModify((string) $vars['username_account'], (string) $vars['panel']['name_panel'], ['expiryTime' => (int) $vars['new_limit'] * 1000]);
+        return $this->modify([
+            'Get_Data_Panel' => $vars['panel'],
+            'username' => (string) $vars['username_account'],
+            'config' => ['expiryTime' => (int) $vars['new_limit'] * 1000],
+        ]);
     }
 }
