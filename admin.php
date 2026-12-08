@@ -10575,13 +10575,19 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
         step('home', $from_id);
         return;
     }
-    if (($panel['type'] ?? '') !== 'vpn_ui') {
-        sendmessage($from_id, 'ℹ️ راهنمای OpenVPN و تنظیم اختصاصی لینک ساب فقط برای VPN-UI است؛ این پنل به این تنظیم نیاز ندارد.', $backadmin, 'HTML');
+    $panelType = (string) ($panel['type'] ?? '');
+    if ($panelType === 'vpn_ui') {
+        $prompt = "📌 <b>تنظیم لینک Subscription پنل VPN-UI / OpenVPN</b>\n\nلینک کامل Subscription یک کاربر آزمایشی VPN-UI را ارسال کن.";
+    } elseif ($panelType === 'x-ui_legacy') {
+        $prompt = "🔗 <b>تنظیم لینک Subscription در 3x-ui قدیمی</b>\n\nلینک کامل Subscription یک کاربر آزمایشی را بفرست؛ لینک ورود پنل قابل قبول نیست.";
+    } elseif (in_array($panelType, ['x-ui_single', 'hiddify'], true)) {
+        $prompt = $textbotlang['Admin']['managepanel']['askSubLinkSample'];
+    } else {
+        sendmessage($from_id, 'ℹ️ این نوع پنل لینک اشتراک را از طریق API خودش مدیریت می‌کند و به تنظیم دستی دامنه لینک ساب نیاز ندارد.', $backadmin, 'HTML');
         step('home', $from_id);
         return;
     }
     $currentSubBase = trim((string) ($panel['linksubx'] ?? ''));
-    $prompt = "📌 <b>تنظیم لینک Subscription پنل VPN-UI / OpenVPN</b>\n\nلینک کامل Subscription یک کاربر آزمایشی VPN-UI را ارسال کن.";
     if ($currentSubBase !== '') $prompt .= "\n\nپایه فعلی: <code>" . htmlspecialchars($currentSubBase, ENT_QUOTES, 'UTF-8') . "</code>";
     sendmessage($from_id, $prompt, $backadmin, 'HTML');
     step('GeturlNewx', $from_id);
