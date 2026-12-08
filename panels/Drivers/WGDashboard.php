@@ -8,7 +8,7 @@ class WGDashboardPanelDriver extends BasePanelDriver
         $file = $payload['data']['file'] ?? '';
         if (!is_string($file)) return '';
         $file = trim($file);
-        if ($file === '' || !preg_match('/^\\s*\\[Interface\\]/mi', $file) || !preg_match('/^\\s*\\[Peer\\]/mi', $file)) return '';
+        if ($file === '' || !preg_match('/^\s*\[Interface\]/mi', $file) || !preg_match('/^\s*\[Peer\]/mi', $file)) return '';
         return $file;
     }
 
