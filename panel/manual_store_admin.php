@@ -55,6 +55,10 @@ function yazid_manual_store_admin_handle(PDO $pdo, string $botToken, int $adminI
         update('user', 'Processing_value', json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'id', $adminId);
         step($step, $adminId);
     };
+    $finish = static function () use ($adminId): void {
+        update('user', 'Processing_value', '0', 'id', $adminId);
+        $finish();
+    };
     $menu = static function () use ($reply): void {
         $reply('🛍 <b>مدیریت فروشگاه دستی</b>\n\nدسته‌بندی، محصول و موجودی فروش را از این بخش مدیریت کن.', json_decode(yazid_manual_store_admin_keyboard(), true));
     };
