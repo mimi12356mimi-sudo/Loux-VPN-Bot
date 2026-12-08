@@ -7,7 +7,7 @@ $agent = file_get_contents($root . '/vpnbot/Default/index.php');
 $checks = [
     'subscription URL is visible in the service message and has a separate copy button' =>
         strpos($function, '🔗 <b>لینک اشتراک:</b>') !== false
-        && strpos($function, "'copy_text' => ['text' => $subscription]") !== false,
+        && strpos($function, "'copy_text' => ['text' => \$subscription]") !== false,
     'config message follows the subscription details as a separate message' =>
         strpos($function, "'📥 <b>کانفیگ اتصال</b>'") !== false
         && strpos($function, '🔗 <b>لینک اشتراک:</b>') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
