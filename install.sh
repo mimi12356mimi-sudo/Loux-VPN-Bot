@@ -1591,7 +1591,7 @@ function renew_ssl() {
     if ! certbot plugins 2>&1 | grep -qiE "apache"; then
         run_step "Installing Apache certbot plugin" \
             "apt-get update -o DPkg::Lock::Timeout=180 && apt-get install -y -o DPkg::Lock::Timeout=180 python3-certbot-apache" \
-            || { show_step_error; echo -e "\\n ${C_BAD}●${CR} ${C_BAD}Could not install the Apache certbot plugin.${CR}"; printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "; read -r _; show_menu; return 1; }
+            || { show_step_error; echo -e "\n ${C_BAD}●${CR} ${C_BAD}Could not install the Apache certbot plugin.${CR}"; printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "; read -r _; show_menu; return 1; }
     fi
     if ! certbot plugins 2>&1 | grep -qiE "apache"; then
         echo -e " ${C_BAD}●${CR} ${C_BAD}Apache certbot plugin is still unavailable after installation.${CR}"
@@ -2773,7 +2773,7 @@ function install_bot() {
                 || { show_step_error; install_pause "Opening firewall ports"; }
             run_step "Stopping Apache for certificate issuance" "systemctl stop apache2 && systemctl disable apache2" \
                 || { show_step_error; install_pause "Stopping Apache"; }
-            # Debian's certbot only Suggests the apache plugin; menu renew uses --apache.
+            # Install the Apache authenticator on every supported distro; renewal uses --apache.
             local _cb_pkg="certbot python3-certbot-apache"
             run_step "Installing Let's Encrypt (certbot + Apache plugin)" "apt-get install -y -o DPkg::Lock::Timeout=180 $_cb_pkg && systemctl enable certbot.timer" \
                 || { show_step_error; install_pause "Installing certbot"; }
