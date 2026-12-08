@@ -16,11 +16,14 @@ $checks = [
     'driver bootstrap' => is_string($bootstrap) && strpos($bootstrap, 'x-ui_legacy.php') !== false,
     'admin type selection' => is_string($admin) && strpos($admin, '"x-ui_legacy"') !== false && is_string($keyboard) && strpos($keyboard, 'typepanel#x-ui_legacy') !== false,
     'legacy management has inbound and subscription settings' => is_string($keyboard) && strpos($keyboard, "'x-ui_legacy' =>") !== false && strpos($keyboard, "'setProtocolInbound'") !== false && strpos($keyboard, "'subLinkDomain'") !== false,
-    'legacy inbound selection is restricted to enabled inbounds' => is_string($admin) && strpos($admin, "empty(" . '$legacyInbound' . "['enable'])") !== false,
+    'legacy inbound is detected from the sample username, not preselected' => is_string($admin) && strpos($admin, 'yazidXuiLegacyFindClient($legacyInbound, $sampleUsername)') !== false && strpos($admin, 'تنظیم Inbound در 3x-ui قدیمی') !== false,
+    'legacy inbound matcher rejects missing and duplicate sample users' => is_string($admin) && strpos($admin, 'count($matches) !== 1') !== false,
+    'legacy menu hides inbound deactivation' => is_string($keyboard) && strpos($keyboard, "$panelType === 'x-ui_legacy'") !== false && strpos($keyboard, "'inboundDeactivate'") !== false,
+    '3x-ui version labels are clean' => is_string($keyboard) && strpos($keyboard, '3x-ui نسخه 3.0 به بالا') !== false && strpos($keyboard, '3x-ui نسخه 3.0 به پایین قدیمی') !== false && strpos($keyboard, 'Sanaei/API') === false,
     'legacy panel creation never starts with deactivated inbound' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), "'inbound_deactive' => \"0\"") !== false,
-    'legacy setup note explains subscription base URL' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), 'آدرس پایه Subscription') !== false,
+    'legacy setup note instructs sample inbound user and subscription link' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), 'نام کاربری (Email)') !== false && strpos(file_get_contents($root . '/function.php'), 'لینک کامل Subscription') !== false,
     'legacy panel credentials are verified before save' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), 'yazidXuiLegacyLogin') !== false,
-    'legacy subscription base URL has a dedicated prompt and validation' => is_string($admin) && strpos($admin, 'آدرس پایه‌ای مثل') !== false && strpos($admin, 'آدرس صفحه ورود پنل') !== false,
+    'legacy subscription setting asks for and validates a real sample user link' => is_string($admin) && strpos($admin, 'لینک کامل Subscription همان کاربر آزمایشی') !== false && strpos($admin, 'hasConfig') !== false && strpos($admin, 'dirname($path)') !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
