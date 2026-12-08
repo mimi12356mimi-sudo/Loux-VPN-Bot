@@ -2649,7 +2649,7 @@ function install_bot() {
         # Never silently install an older release when the YAZID branch was selected.
         if [[ "$SRC_LABEL_RESUME" == "YAZID customization"* ]]; then
             source_marker="$(tr -d '[:space:]' < "$EXTRACTED_DIR/YAZID_BUILD_CHANNEL" 2>/dev/null || true)"
-            if [ "$source_marker" != "dev/yazid-customization" ]; then
+            if [ "$source_marker" != "main" ]; then
                 echo -e "\e[91mError: Downloaded source is not the latest YAZID customization branch.\033[0m"
                 install_pause "Verifying YAZID source version"
             fi

@@ -19,3 +19,7 @@ echo "Installer core entrypoint integration checks passed."
 [[ "$(grep -c '^run_locked_installer()' "$ROOT/install.sh")" -eq 1 ]]
 grep -q 'installer_lock || return 1' "$ROOT/install.sh"
 ! grep -q 'zz-mirza-recovery.cnf\|disabled-by-mirza\|\.mirza\.bak' "$ROOT/install.sh"
+
+# Fresh installs select the exact branch whose build marker they validate.
+[[ "$(tr -d '[:space:]' < "$ROOT/YAZID_BUILD_CHANNEL")" == "main" ]]
+grep -q 'source_marker" != "main"' "$ROOT/install.sh"
