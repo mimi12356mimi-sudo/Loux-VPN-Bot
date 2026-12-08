@@ -38,13 +38,24 @@ $replacements = [
     'text_wheel_luck' => $textbotlang['textbot']['wheelLuck'],
     'text_extend' => $textbotlang['textbot']['extend'],
     'text_agentpanel' => $textbotlang['textbot']['agentPanel'],
-    'text_requestagent' => $textbotlang['textbot']['requestAgent']
+    'text_requestagent' => $textbotlang['textbot']['requestAgent'],
+    'text_manual_store' => '🛍 فروشگاه دستی'
 ];
 $temp_addtional_key = [];
 $keyboardLayout = json_decode($setting['keyboardmain'], true);
 $keyboardRows = [];
 if (is_array($keyboardLayout) && isset($keyboardLayout['keyboard']) && is_array($keyboardLayout['keyboard'])) {
     $keyboardRows = $keyboardLayout['keyboard'];
+}
+// The independent manual storefront is always reachable without changing legacy VPN sales buttons.
+$manualStoreButtonExists = false;
+foreach ($keyboardRows as $manualStoreRow) {
+    foreach (is_array($manualStoreRow) ? $manualStoreRow : [] as $manualStoreButton) {
+        if (($manualStoreButton['text'] ?? '') === 'text_manual_store') $manualStoreButtonExists = true;
+    }
+}
+if (!$manualStoreButtonExists) {
+    $keyboardRows[] = [['text' => 'text_manual_store', 'callback_data' => 'manual_store']];
 }
 
 $agentPanelAllowed = $users['agent'] != "f";
@@ -53,7 +64,7 @@ $inlineMainReady = true;
 $inlineMainActions = [
     'text_sell', 'accountwallet', 'text_Tariff_list', 'text_wheel_luck',
     'text_affiliates', 'text_extend', 'text_support', 'text_Purchased_services',
-    'text_help', 'text_usertest', 'text_agentpanel', 'text_requestagent',
+    'text_help', 'text_usertest', 'text_agentpanel', 'text_requestagent', 'text_manual_store',
 ];
 foreach ($keyboardRows as $inlineRow) {
     foreach (is_array($inlineRow) ? $inlineRow : [] as $inlineButton) {
@@ -134,6 +145,9 @@ if ($useInlineMain && $inlineMainReady && !empty($keyboardRows)) {
             if ($keyboard['text'] == "text_requestagent") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "requestagent";
             }
+            if ($keyboard['text'] == "text_manual_store") {
+                $trace_keyboard[$key][$keyboard_key]['callback_data'] = "manual_store";
+            }
             if ($keyboard['text'] == "text_about") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "aboutbot";
             }
@@ -187,6 +201,9 @@ if ($adminrulecheck['rule'] == "administrator") {
         [
             ['text' => $textbotlang['Admin']['btnKeyboard']['manageUser']],
             ['text' => $textbotlang['keyboard']['shopSettings']],
+        ],
+        [
+            ['text' => '🛍 مدیریت فروشگاه دستی'],
         ],
         [
             ['text' => $textbotlang['keyboard']['financial']],
