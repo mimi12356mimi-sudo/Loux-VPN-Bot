@@ -1541,7 +1541,7 @@ function renew_ssl() {
     banner
     _sec "SSL certificate management"
     local cfg="$BOT_DIR_DEFAULT/config.php" current_domain="" action domain force_flag="--keep-until-expiring"
-    if [ -f "$cfg" ]; then current_domain=$(grep -E "\\\$domainhosts" "$cfg" 2>/dev/null | head -1 | cut -d"'" -f2); fi
+    if [ -f "$cfg" ]; then current_domain=$(awk -F"'" '/^\$domainhosts[[:space:]]*=/ {print $2; exit}' "$cfg"); fi
     [ -z "$current_domain" ] && current_domain="$(state_get DOMAIN)"
     echo -e " $C_DIM Current domain: $current_domain $CR"
     _mi 1 "Keep current domain and renew/check SSL"
@@ -1561,8 +1561,21 @@ function renew_ssl() {
     local http_vhost="/etc/apache2/sites-available/$domain.conf" ssl_vhost="/etc/apache2/sites-available/$domain-ssl.conf"
     if [ "$action" = "3" ]; then
         local primary_domain=""
-        [ -f "$cfg" ] && primary_domain=$(grep -E "\\\$domainhosts" "$cfg" 2>/dev/null | head -1 | cut -d"'" -f2)
-        [ "$domain" = "$primary_domain" ] && echo -e " $C_WARN WARNING: this is still the primary domain in config.php; webhooks stop until a replacement is configured. $CR"
+        [ -f "$cfg" ] && primary_domain=$(awk -F"'" '/^\$domainhosts[[:space:]]*=/ {print $2; exit}' "$cfg")
+        if [ "$domain" = "$primary_domain" ]; then
+            printf "This is the primary domain. Enter an already-installed replacement domain (blank cancels): "; local replacement_domain; read -r replacement_domain
+            if [[ ! "$replacement_domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]] || [ ! -f "/etc/letsencrypt/live/$replacement_domain/fullchain.pem" ] || [ ! -f "/etc/apache2/sites-available/$replacement_domain-ssl.conf" ]; then
+                echo -e " $C_BAD Replacement domain has no verified YAZID SSL vhost; old domain kept. $CR"
+                printf "Press Enter... "; read -r _; show_menu; return 1
+            fi
+            sed -i "s|^\\\$domainhosts[[:space:]]*=.*|\\\$domainhosts = '$replacement_domain';|" "$cfg" || { echo "Could not switch primary domain; old domain kept."; return 1; }
+            if ! curl -fsS --connect-timeout 8 --max-time 25 "https://$replacement_domain/table.php" -o /dev/null; then
+                sed -i "s|^\\\$domainhosts[[:space:]]*=.*|\\\$domainhosts = '$primary_domain';|" "$cfg"
+                echo -e " $C_BAD New domain webhook/table check failed; primary domain restored and old domain kept. $CR"
+                printf "Press Enter... "; read -r _; show_menu; return 1
+            fi
+            primary_domain="$replacement_domain"
+        fi
         printf "Remove this domain's YAZID vhosts and certificate? [y/N]: "; local confirm; read -r confirm
         if [[ ! "$confirm" =~ ^[Yy]$ ]]; then echo "Cancelled."; sleep 1; show_menu; return 0; fi
         for vf in "$http_vhost" "$ssl_vhost"; do
@@ -1573,7 +1586,8 @@ function renew_ssl() {
         done
         a2dissite "$domain.conf" >/dev/null 2>&1 || true
         a2dissite "$domain-ssl.conf" >/dev/null 2>&1 || true
-        rm -f "$http_vhost" "$ssl_vhost"
+        a2dissite "$domain-le-ssl.conf" >/dev/null 2>&1 || true
+        rm -f "$http_vhost" "$ssl_vhost" "/etc/apache2/sites-available/$domain-le-ssl.conf"
         if command -v certbot >/dev/null 2>&1 && [ -d "/etc/letsencrypt/live/$domain" ]; then
             certbot delete --cert-name "$domain" --non-interactive || { echo -e " $C_BAD Certbot certificate deletion failed. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1; }
         fi
@@ -1589,12 +1603,14 @@ function renew_ssl() {
     fi
     if ! certbot plugins 2>&1 | grep -qiE "apache"; then echo -e " $C_BAD Apache Certbot plugin unavailable. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1; fi
 
+    local created_http_vhost=0
     if [ "$action" = "2" ]; then
         [ "$domain" = "$current_domain" ] && { echo "This is already the primary domain; choose option 1."; sleep 2; show_menu; return 0; }
         if [ -f "$http_vhost" ] && { ! grep -Fq "ServerName $domain" "$http_vhost" || ! grep -Fq "DocumentRoot $BOT_DIR_DEFAULT" "$http_vhost"; }; then
             echo -e " $C_BAD Conflicting Apache vhost exists; nothing overwritten. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1
         fi
         if [ ! -f "$http_vhost" ]; then
+            created_http_vhost=1
             cat > "$http_vhost" <<EOF
 <VirtualHost *:80>
     ServerName $domain
@@ -1604,7 +1620,6 @@ function renew_ssl() {
         AllowOverride All
         Require all granted
     </Directory>
-    Include /etc/apache2/conf-available/phpmyadmin.conf
     ErrorLog \${APACHE_LOG_DIR}/$domain-error.log
     CustomLog \${APACHE_LOG_DIR}/$domain-access.log combined
 </VirtualHost>
@@ -1621,7 +1636,7 @@ EOF
     fi
     run_step "Issuing/checking SSL for $domain" "certbot certonly --apache --non-interactive --agree-tos --register-unsafely-without-email $force_flag --cert-name '$domain' -d '$domain'" || {
         show_step_error
-        if [ "$action" = "2" ]; then a2dissite "$domain.conf" >/dev/null 2>&1 || true; rm -f "$http_vhost"; apachectl configtest && systemctl reload apache2; fi
+        if [ "$action" = "2" ] && [ "$created_http_vhost" = "1" ]; then a2dissite "$domain.conf" >/dev/null 2>&1 || true; rm -f "$http_vhost"; apachectl configtest && systemctl reload apache2; fi
         echo -e " $C_BAD SSL failed; other domains/certificates were not changed. $CR"
         printf "Press Enter... "; read -r _; show_menu; return 1
     }
@@ -1641,7 +1656,6 @@ EOF
         AllowOverride All
         Require all granted
     </Directory>
-    Include /etc/apache2/conf-available/phpmyadmin.conf
     ErrorLog \${APACHE_LOG_DIR}/$domain-ssl-error.log
     CustomLog \${APACHE_LOG_DIR}/$domain-ssl-access.log combined
 </VirtualHost>
@@ -1651,7 +1665,23 @@ EOF
     if ! apachectl configtest; then echo -e " $C_BAD Apache config test failed; SSL vhost not reloaded. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1; fi
     systemctl reload apache2 2>/dev/null || systemctl restart apache2
     _sec "SSL operation completed"; _kv "Domain" "$domain"
-    if [ "$action" = "2" ]; then echo -e " $C_OK New domain added; old domain remains active. $CR"; echo -e " $C_DIM Update config.php/webhook separately if this should become primary. $CR"; else echo -e " $C_OK Current domain kept; SSL checked/renewed. $CR"; fi
+    if [ "$action" = "2" ]; then
+        printf "Make this the primary YAZID domain and update the Telegram webhook now? [Y/n]: "; local promote_answer; read -r promote_answer
+        if [[ ! "$promote_answer" =~ ^[Nn]$ ]]; then
+            local old_primary="$current_domain"
+            if [ -f "$cfg" ]; then
+                sed -i "s|^\\\$domainhosts[[:space:]]*=.*|\\\$domainhosts = '$domain';|" "$cfg" || { echo -e " $C_BAD Could not update config.php; new domain remains secondary. $CR"; }
+                if ! curl -fsS --connect-timeout 8 --max-time 25 "https://$domain/table.php" -o /dev/null; then
+                    [ -n "$old_primary" ] && sed -i "s|^\\\$domainhosts[[:space:]]*=.*|\\\$domainhosts = '$old_primary';|" "$cfg"
+                    echo -e " $C_BAD Webhook/table check failed; primary domain was restored. $CR"
+                else
+                    echo -e " $C_OK Primary domain and Telegram webhook switched to $domain. Old domain is still active and can now be removed. $CR"
+                fi
+            fi
+        fi
+    else
+        echo -e " $C_OK Current domain kept; SSL checked/renewed. $CR"
+    fi
     printf "Press Enter... "; read -r _; show_menu
 }
 
@@ -3199,6 +3229,9 @@ function update_bot() {
         printf " ${C_BAD}●${CR} ${C_BAD}No internet connection (even after DNS reset). Try again later.${CR}\n"
         sleep 2; show_menu; return 1
     fi
+    # Updates default to the latest maintained main branch so users receive fixes,
+    # not an older stable tag that lacks current menu and delivery behavior.
+    [ -z "$ARG_VERSION" ] && [ -z "$ARG_CHANNEL" ] && ARG_CHANNEL="main"
     choose_source
     local _rc=$?
     if [ "$_rc" -eq 2 ]; then show_menu; return 0; fi
@@ -3325,17 +3358,16 @@ function update_bot() {
     else
         rm -rf "$VPNBOT_BACKUP"
     fi
-    if [ -f "$BOT_DIR/install.sh" ]; then
-        sed -i 's/\r$//' "$BOT_DIR/install.sh"
-        if bash -n "$BOT_DIR/install.sh" 2>/dev/null; then
-            sudo cp "$BOT_DIR/install.sh" /root/install.sh
-            sudo sed -i 's/\r$//' /root/install.sh
-            echo -e "\n\e[92mCopied latest install.sh to /root/install.sh.\033[0m"
-        else
-            echo -e "\n\e[91mWarning: downloaded install.sh failed syntax check; keeping the existing /root/install.sh.\033[0m"
-        fi
+    LATEST_INSTALLER="$TEMP_DIR/latest-install.sh"
+    if curl -fsSL --retry 3 --retry-all-errors --max-time 45 \
+        "https://raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/install.sh" \
+        -o "$LATEST_INSTALLER" && bash -n "$LATEST_INSTALLER"; then
+        cp -a /root/install.sh "/root/install.sh.backup.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
+        install -m 755 "$LATEST_INSTALLER" /root/install.sh
+        ln -sf /root/install.sh /usr/local/bin/yazid
+        echo -e "\n\e[92mLatest GitHub main installer installed and syntax-checked.\033[0m"
     else
-        echo -e "\n\e[91mWarning: install.sh not found in update files.\033[0m"
+        echo -e "\n\e[91mCould not fetch/validate the latest GitHub installer; existing installer preserved.\033[0m"
     fi
     sudo chown -R www-data:www-data "$BOT_DIR"
     sudo chmod -R 755 "$BOT_DIR"
@@ -3438,6 +3470,7 @@ EOF
         sudo ln -sf /root/install.sh /usr/local/bin/yazid
         sudo rm -f /usr/local/bin/mirza
         echo -e "\e[92mEnsured /root/install.sh is executable and 'yazid' command is linked.\033[0m"
+        exec /root/install.sh menu
     else
         echo -e "\e[91mError: /root/install.sh not found after update attempt.\033[0m"
     fi
