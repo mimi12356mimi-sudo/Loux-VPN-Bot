@@ -3082,12 +3082,12 @@ function sendOpenVpnFile($user_id, $openvpn, $protocol = null)
 function sendWireguardConfigFile($user_id, $content, $fileName, $caption = '📥 فایل کانفیگ WireGuard')
 {
     $content = is_string($content) ? trim($content) : '';
-    if ($content === '' || !preg_match('/^\\s*\\[Interface\\]/mi', $content) || !preg_match('/^\\s*\\[Peer\\]/mi', $content)) {
+    if ($content === '' || !preg_match('/^\s*\[Interface\]/mi', $content) || !preg_match('/^\s*\[Peer\]/mi', $content)) {
         error_log('[YAZID] Refusing to send empty/malformed WireGuard config to user ' . (string) $user_id);
         return false;
     }
     $filePath = qrTempPath(bin2hex(random_bytes(8)) . '.conf');
-    if (@file_put_contents($filePath, rtrim($content) . "\\n", LOCK_EX) === false) {
+    if (@file_put_contents($filePath, rtrim($content) . "\n", LOCK_EX) === false) {
         error_log('[YAZID] Could not write temporary WireGuard file for user ' . (string) $user_id);
         return false;
     }
@@ -3127,15 +3127,15 @@ function sendWireguardFiles($user_id, $links, $username)
             error_log('[YAZID] WireGuard URI missing endpoint/private/public key; user=' . (string) $user_id . ', item=' . ($index + 1));
             continue;
         }
-        $conf = "[Interface]\\nPrivateKey = $privateKey\\n";
-        $conf .= !empty($query['address']) ? "Address = {$query['address']}\\n" : '';
-        $conf .= !empty($query['dns']) ? "DNS = {$query['dns']}\\n" : '';
-        $conf .= !empty($query['mtu']) ? "MTU = {$query['mtu']}\\n" : '';
-        $conf .= "\\n[Peer]\\nPublicKey = $publicKey\\n";
-        $conf .= !empty($query['presharedkey']) ? "PresharedKey = {$query['presharedkey']}\\n" : '';
-        $conf .= "AllowedIPs = " . ($query['allowedips'] ?? '0.0.0.0/0, ::/0') . "\\n";
-        $conf .= "Endpoint = $endpoint\\n";
-        $conf .= "PersistentKeepalive = " . ($query['keepalive'] ?? ($query['persistentkeepalive'] ?? '25')) . "\\n";
+        $conf = "[Interface]\nPrivateKey = $privateKey\n";
+        $conf .= !empty($query['address']) ? "Address = {$query['address']}\n" : '';
+        $conf .= !empty($query['dns']) ? "DNS = {$query['dns']}\n" : '';
+        $conf .= !empty($query['mtu']) ? "MTU = {$query['mtu']}\n" : '';
+        $conf .= "\n[Peer]\nPublicKey = $publicKey\n";
+        $conf .= !empty($query['presharedkey']) ? "PresharedKey = {$query['presharedkey']}\n" : '';
+        $conf .= "AllowedIPs = " . ($query['allowedips'] ?? '0.0.0.0/0, ::/0') . "\n";
+        $conf .= "Endpoint = $endpoint\n";
+        $conf .= "PersistentKeepalive = " . ($query['keepalive'] ?? ($query['persistentkeepalive'] ?? '25')) . "\n";
         $safeName = substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username), 0, 20) ?: 'wireguard';
         $fileName = $safeName . (count($wireguardLinks) > 1 ? '_' . ($index + 1) : '') . '.conf';
         if (sendWireguardConfigFile($user_id, $conf, $fileName, $textbotlang['users']['status']['wireguardFile'] ?? '📥 فایل کانفیگ WireGuard')) $sent++;
