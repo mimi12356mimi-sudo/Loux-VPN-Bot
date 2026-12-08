@@ -8,6 +8,8 @@ $checks = [
     'panels/Api/x-ui_single.php' => ['$limitHwid = 0', '$data["limitHwid"]'],
     'panels/Drivers/XuiSingle.php' => ["limit_hwid", "limitHwid"],
     'panels/Drivers/VpnUi.php' => ['HWID', "limitIp"],
+    'panels/BasePanelDriver.php' => ['supportsIpLimit', 'supportsHwidLimit'],
+    'panels.php' => ['does not provide verified simultaneous-IP limit enforcement', 'does not provide verified HWID/device limit enforcement'],
     'db/migrations/017_product_hwid_limit.php' => ["hasColumn('product', 'limit_hwid')", "INT NOT NULL DEFAULT 0"],
 ];
 foreach ($checks as $path => $needles) {

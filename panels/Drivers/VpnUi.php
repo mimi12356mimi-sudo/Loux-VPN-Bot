@@ -2,6 +2,9 @@
 
 class VpnUiPanelDriver extends BasePanelDriver
 {
+    public function supportsIpLimit(): bool { return true; }
+    public function supportsHwidLimit(): bool { return false; }
+
     private function session(array $panel): array
     {
         return yazidVpnUiLogin($panel);

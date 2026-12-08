@@ -2,6 +2,9 @@
 
 class XuiLegacyPanelDriver extends BasePanelDriver
 {
+    public function supportsIpLimit(): bool { return true; }
+    public function supportsHwidLimit(): bool { return true; }
+
     private function inboundId(array $panel): int
     {
         return max(0, (int) ($panel['inboundid'] ?? 0));

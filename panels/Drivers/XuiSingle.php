@@ -2,6 +2,9 @@
 
 class XuiSinglePanelDriver extends BasePanelDriver
 {
+    public function supportsIpLimit(): bool { return true; }
+    public function supportsHwidLimit(): bool { return true; }
+
     /**
      * Split native WireGuard share URIs from Xray/VLESS links.
      * Private keys remain inside the WireGuard URI and are only passed to the

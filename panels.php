@@ -66,6 +66,14 @@ class ManagePanel
         $data_limit = $Data_Config['data_limit'];
         $note = "{$Data_Config['from_id']} | {$Data_Config['username']} | {$Data_Config['type']}";
         $driver = PanelRegistry::driver($Get_Data_Panel['type'], $this);
+        $productIpLimit = is_array($Get_Data_Product ?? null) ? max(0, (int) ($Get_Data_Product['limit_ip'] ?? 0)) : 0;
+        $productHwidLimit = is_array($Get_Data_Product ?? null) ? max(0, (int) ($Get_Data_Product['limit_hwid'] ?? 0)) : 0;
+        if ($productIpLimit > 0 && ($driver === null || !$driver->supportsIpLimit())) {
+            return ['status' => 'Unsuccessful', 'msg' => 'The selected panel driver does not provide verified simultaneous-IP limit enforcement; the service was not created.'];
+        }
+        if ($productHwidLimit > 0 && ($driver === null || !$driver->supportsHwidLimit())) {
+            return ['status' => 'Unsuccessful', 'msg' => 'The selected panel driver does not provide verified HWID/device limit enforcement; the service was not created.'];
+        }
         if ($driver !== null) {
             try {
                 $result = $driver->create(get_defined_vars());

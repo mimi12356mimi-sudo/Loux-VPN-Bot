@@ -11,6 +11,16 @@ abstract class BasePanelDriver
         $this->manager = $manager;
     }
 
+    public function supportsIpLimit(): bool
+    {
+        return false;
+    }
+
+    public function supportsHwidLimit(): bool
+    {
+        return false;
+    }
+
     public function create(array $vars)
     {
         return self::UNSUPPORTED;
