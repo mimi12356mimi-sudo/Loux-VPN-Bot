@@ -219,9 +219,11 @@ function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $ord
         if ($delivered) {
             $finish = $pdo->prepare("UPDATE manual_store_orders SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP WHERE id = ? AND bot_token = ? AND status = 'delivering'");
             $finish->execute([$orderId, $botToken]);
+            if ($finish->rowCount() !== 1) throw new RuntimeException('ثبت وضعیت تحویل سفارش ناموفق بود.');
             if (!empty($order['inventory_id'])) {
-                $pdo->prepare("UPDATE manual_store_inventory SET status = 'sold' WHERE id = ? AND bot_token = ? AND order_id = ? AND status = 'reserved'")
-                    ->execute([(int) $order['inventory_id'], $botToken, $orderId]);
+                $sold = $pdo->prepare("UPDATE manual_store_inventory SET status = 'sold' WHERE id = ? AND bot_token = ? AND order_id = ? AND status = 'reserved'");
+                $sold->execute([(int) $order['inventory_id'], $botToken, $orderId]);
+                if ($sold->rowCount() !== 1) throw new RuntimeException('ثبت فروش موجودی ناموفق بود.');
             }
         } else {
             if (($order['wallet_type'] ?? 'sql') === 'json') {
@@ -245,14 +247,16 @@ function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $ord
                 }
             } else {
                 $refund = $pdo->prepare('UPDATE user SET Balance = Balance + ? WHERE id = ? AND ((bottype = ?) OR (bottype IS NULL AND ? IS NULL))');
-                $refund->execute([(int) $order['price'], (string) $order['user_id'], $order['user_bottype'], $order['user_bottype']]);
+                $refund->execute([(int) ($order['wallet_debit'] ?? $order['price']), (string) $order['user_id'], $order['user_bottype'], $order['user_bottype']]);
                 if ($refund->rowCount() !== 1) throw new RuntimeException('بازگرداندن موجودی کیف پول ناموفق بود.');
             }
-            $pdo->prepare("UPDATE manual_store_orders SET status = 'refunded' WHERE id = ? AND bot_token = ? AND status = 'delivering'")
-                ->execute([$orderId, $botToken]);
+            $refunded = $pdo->prepare("UPDATE manual_store_orders SET status = 'refunded' WHERE id = ? AND bot_token = ? AND status = 'delivering'");
+            $refunded->execute([$orderId, $botToken]);
+            if ($refunded->rowCount() !== 1) throw new RuntimeException('ثبت بازپرداخت سفارش ناموفق بود.');
             if (!empty($order['inventory_id'])) {
-                $pdo->prepare("UPDATE manual_store_inventory SET status = 'available', order_id = NULL WHERE id = ? AND bot_token = ? AND order_id = ? AND status = 'reserved'")
-                    ->execute([(int) $order['inventory_id'], $botToken, $orderId]);
+                $released = $pdo->prepare("UPDATE manual_store_inventory SET status = 'available', order_id = NULL WHERE id = ? AND bot_token = ? AND order_id = ? AND status = 'reserved'");
+                $released->execute([(int) $order['inventory_id'], $botToken, $orderId]);
+                if ($released->rowCount() !== 1) throw new RuntimeException('آزادسازی موجودی پس از بازپرداخت ناموفق بود.');
             }
         }
         $pdo->commit();
