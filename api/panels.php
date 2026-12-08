@@ -139,7 +139,12 @@ function panel_panel_add(array $data, string $method): void
     global $pdo;
 
     validateMethod('POST', $method);
-    requireFields($data, ['name', 'url', 'username_panel', 'password_panel']);
+    requireFields($data, ['name']);
+    $panelType = trim((string) ($data['type'] ?? 'marzban'));
+    $isManualSale = $panelType === 'Manualsale';
+    if (!$isManualSale) {
+        requireFields($data, ['url', 'username_panel', 'password_panel']);
+    }
 
     // readJsonBody() HTML-escapes every string. Decode only the panel label,
     // then allow Telegram custom emoji markup while rejecting all other tags.
@@ -162,14 +167,14 @@ function panel_panel_add(array $data, string $method): void
         $panelData = [
             'code_panel' => bin2hex(random_bytes(3)),
             'name_panel' => $data['name'],
-            'url_panel' => normalizePanelUrl(htmlspecialchars_decode((string) $data['url'], ENT_QUOTES)),
-            'username_panel' => htmlspecialchars_decode((string) $data['username_panel'], ENT_QUOTES),
-            'password_panel' => htmlspecialchars_decode((string) $data['password_panel'], ENT_QUOTES),
+            'url_panel' => $isManualSale ? 'null' : normalizePanelUrl(htmlspecialchars_decode((string) $data['url'], ENT_QUOTES)),
+            'username_panel' => $isManualSale ? 'null' : htmlspecialchars_decode((string) $data['username_panel'], ENT_QUOTES),
+            'password_panel' => $isManualSale ? 'null' : htmlspecialchars_decode((string) $data['password_panel'], ENT_QUOTES),
             'status' => empty($data['status']) ? "active" : $data['status'],
             'agent' => empty($data['agent']) ? "all" : $data['agent'],
             'sublink' => empty($data['sublink']) ? "onsublink" : $data['sublink'],
             'config' => empty($data['config']) ? "offconfig" : $data['config'],
-            'type' => empty($data['type']) ? "marzban" : $data['type'],
+            'type' => $panelType,
             'MethodUsername' => empty($data['MethodUsername']) ? null : usernameMethodKey($data['MethodUsername']),
             'Methodextend' => empty($data['Methodextend']) ? null : extendMethodKey($data['Methodextend']),
             'TestAccount' => empty($data['TestAccount']) ? "ONTestAccount" : $data['TestAccount'],

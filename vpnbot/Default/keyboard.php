@@ -19,7 +19,6 @@ $keyboarddate = [
     'text_Purchased_services' => ['text' => $buttonLabel('my_service', '🛒 سرویس‌های من'), 'callback_data' => 'backorder', 'style' => 'primary'],
     'accountwallet' => ['text' => $buttonLabel('wallet', '👤 حساب کاربری و کیف پول'), 'callback_data' => 'account', 'style' => 'primary'],
     'text_support' => ['text' => $buttonLabel('support', '☎️ پشتیبانی'), 'callback_data' => 'support', 'style' => 'danger'],
-    'text_manual_store' => ['text' => $buttonLabel('store', '🛍 فروشگاه دستی'), 'callback_data' => 'manual_store', 'style' => 'success'],
     'text_Admin' => ['text' => '🛠 پنل مدیریت', 'callback_data' => 'admin', 'style' => 'primary'],
 ];
 $list_admin = select("botsaz", "*", "bot_token", $ApiToken, "select");
@@ -117,9 +116,6 @@ $keyboardadmin = json_encode([
         ],
         [
             ['text' => "🧪 محدودیت سرویس تست"]
-        ],
-        [
-            ['text' => "🛍 مدیریت فروشگاه دستی"]
         ],
         [
             ['text' => "💳 مالی"]
