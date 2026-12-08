@@ -1115,7 +1115,7 @@ if ($datain == "paygwback") {
         sendmessage($from_id, $textbotlang['Admin']['managepanel']['invalidName'], $backadmin, 'HTML');
         return;
     }
-    if (containsHtmlMarkup($text)) {
+    if (containsUnsafeHtmlMarkup($text)) {
         sendmessage($from_id, $textbotlang['common']['htmlNotAllowed'], $backadmin, 'HTML');
         return;
     }
@@ -1935,8 +1935,8 @@ elseif ($datain == "systemsms") {
         step('gettimereset', $from_id);
         return;
     }
-    sendmessage($from_id, $textbotlang['Admin']['Product']['getLimit'], $backadmin, 'HTML');
-    step('get_time', $from_id);
+    sendmessage($from_id, "حداکثر تعداد اتصال هم‌زمان (محدودیت کاربر/IP) را به عدد وارد کن.\n۰ یعنی نامحدود.", $backadmin, 'HTML');
+    step('get_product_ip_limit', $from_id);
 } elseif ($user['step'] == "getcategory") {
     $category = select("category", "*", "remark", $text, "count");
     if ($category == 0) {
@@ -1953,6 +1953,22 @@ elseif ($datain == "systemsms") {
         step('gettimereset', $from_id);
         return;
     }
+    sendmessage($from_id, $textbotlang['Admin']['Product']['getLimit'], $backadmin, 'HTML');
+    step('get_time', $from_id);
+} elseif ($user['step'] == "get_product_ip_limit") {
+    if (!ctype_digit($text) || (int) $text > 1000) {
+        sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن. برای نامحدود بودن ۰ بفرست.", $backadmin, 'HTML');
+        return;
+    }
+    savedata("save", "limit_ip", (int) $text);
+    sendmessage($from_id, "حداکثر تعداد دستگاه مجاز (HWID) را وارد کن.\n۰ یعنی نامحدود.", $backadmin, 'HTML');
+    step('get_product_hwid_limit', $from_id);
+} elseif ($user['step'] == "get_product_hwid_limit") {
+    if (!ctype_digit($text) || (int) $text > 1000) {
+        sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن. برای نامحدود بودن ۰ بفرست.", $backadmin, 'HTML');
+        return;
+    }
+    savedata("save", "limit_hwid", (int) $text);
     sendmessage($from_id, $textbotlang['Admin']['Product']['getLimit'], $backadmin, 'HTML');
     step('get_time', $from_id);
 } elseif ($user['step'] == "get_time") {
@@ -1997,7 +2013,7 @@ elseif ($datain == "systemsms") {
     $varhide_panel = "{}";
     if (!isset($userdata['category']))
         $userdata['category'] = null;
-    $stmt = $pdo->prepare("INSERT IGNORE INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status) VALUES (:name_product,:code_product,:price_product,:Volume_constraint,:Service_time,:Location,:agent,:data_limit_reset,:note,:category,:hide_panel,'0')");
+    $stmt = $pdo->prepare("INSERT IGNORE INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status,limit_ip,limit_hwid) VALUES (:name_product,:code_product,:price_product,:Volume_constraint,:Service_time,:Location,:agent,:data_limit_reset,:note,:category,:hide_panel,'0',:limit_ip,:limit_hwid)");
     $stmt->bindParam(':name_product', $userdata['name_product']);
     $stmt->bindParam(':code_product', $randomString);
     $stmt->bindParam(':price_product', $userdata['price_product']);
@@ -2009,6 +2025,10 @@ elseif ($datain == "systemsms") {
     $stmt->bindParam(':category', $userdata['category'], PDO::PARAM_STR);
     $stmt->bindParam(':note', $text, PDO::PARAM_STR);
     $stmt->bindParam(':hide_panel', $varhide_panel, PDO::PARAM_STR);
+    $limitIp = max(0, (int) ($userdata['limit_ip'] ?? 0));
+    $limitHwid = max(0, (int) ($userdata['limit_hwid'] ?? 0));
+    $stmt->bindValue(':limit_ip', $limitIp, PDO::PARAM_INT);
+    $stmt->bindValue(':limit_hwid', $limitHwid, PDO::PARAM_INT);
     $stmt->execute();
     $pdo->prepare("UPDATE product SET display_order = id WHERE id = ?")->execute([$pdo->lastInsertId()]);
     sendmessage($from_id, $textbotlang['Admin']['Product']['saveProduct'], $shopkeyboard, 'HTML');
@@ -3110,7 +3130,12 @@ elseif ($datain == "systemsms") {
     sendmessage($from_id, $textbotlang['Admin']['managepanel']['getNameNew'], $backadmin, 'HTML');
     step('GetNameNew', $from_id);
 } elseif ($user['step'] == "GetNameNew") {
-    if (containsHtmlMarkup($text)) {
+    $text = trim($text);
+    if ($text === '' || mb_strlen($text, 'UTF-8') > 100) {
+        sendmessage($from_id, $textbotlang['Admin']['managepanel']['invalidName'], $backadmin, 'HTML');
+        return;
+    }
+    if (containsUnsafeHtmlMarkup($text)) {
         sendmessage($from_id, $textbotlang['common']['htmlNotAllowed'], $backadmin, 'HTML');
         return;
     }
