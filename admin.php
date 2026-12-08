@@ -3109,7 +3109,12 @@ elseif ($datain == "systemsms") {
     update("marzban_panel", "agent", $text, "name_panel", $user['Processing_value']);
     step('home', $from_id);
 } elseif ($text == $textbotlang['Admin']['managepanel']['btnSubLinkDomain'] && $adminrulecheck['rule'] == "administrator") {
-    sendmessage($from_id, $textbotlang['Admin']['managepanel']['askSubLinkSample'], $backadmin, 'HTML');
+    $subPanel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
+    if (($subPanel['type'] ?? '') === 'x-ui_legacy') {
+        sendmessage($from_id, "🔗 <b>تنظیم آدرس پایه Subscription برای 3x-ui قدیمی</b>\n\nآدرس پایه سابسکریپشن را بدون شناسه کاربر وارد کن. ربات هنگام ساخت هر اکانت، شناسه اختصاصی همان کاربر را به انتهای آدرس اضافه می‌کند.\n\nمثال: <code>https://sub.example.com:2096/sub</code>\n\nآدرس صفحه ورود پنل یا لینک کامل یک کاربر را وارد نکن.", $backadmin, 'HTML');
+    } else {
+        sendmessage($from_id, $textbotlang['Admin']['managepanel']['askSubLinkSample'], $backadmin, 'HTML');
+    }
     step('GeturlNewx', $from_id);
 } elseif ($user['step'] == "GeturlNewx") {
     if (!filter_var($text, FILTER_VALIDATE_URL)) {
@@ -3117,6 +3122,15 @@ elseif ($datain == "systemsms") {
         return;
     }
     $typepanel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
+    if (($typepanel['type'] ?? '') === 'x-ui_legacy') {
+        $baseUrl = rtrim($text, '/');
+        $panelUrl = rtrim((string) ($typepanel['url_panel'] ?? ''), '/');
+        if ($baseUrl === $panelUrl || parse_url($baseUrl, PHP_URL_PATH) === '' || parse_url($baseUrl, PHP_URL_PATH) === '/') {
+            sendmessage($from_id, "❌ این آدرس، آدرس ورود پنل یا فاقد مسیر Subscription است. آدرس پایه‌ای مثل <code>https://sub.example.com:2096/sub</code> را بدون شناسه کاربر ارسال کن.", $backadmin, 'HTML');
+            return;
+        }
+        $text = $baseUrl;
+    }
     if ($typepanel['type'] == "x-ui_single") {
         $req = new CurlRequest($text);
         $response = $req->get();
