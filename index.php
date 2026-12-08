@@ -3307,8 +3307,9 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         return;
     }
     $userlimit = select("user", "*", "id", $from_id, "select");
-    $testServiceName = (string) ($textbotlang['common']['labels']['testServiceName'] ?? 'سرویس تست');
-    $testAccess = yazid_reseller_test_access($pdo, $userlimit, $setting, $APIKEY, (int) ($setting['limit_usertest_all'] ?? 1), $testServiceName);
+    $testServiceName = (string) ($textbotlang['common']['labels']['testService5'] ?? 'سرویس تست');
+    // Main-bot legacy test invoices have NULL bottype; reseller invoices carry their exact bot token.
+    $testAccess = yazid_reseller_test_access($pdo, $userlimit, $setting, $APIKEY, (int) ($setting['limit_usertest_all'] ?? 1), $testServiceName, true);
     if (!in_array($from_id, $admin_ids) && empty($testAccess['allowed'])) {
         sendmessage($from_id, $textbotlang['users']['usertest']['limitwarning'], $keyboard_buy, 'html');
         return;
