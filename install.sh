@@ -19,6 +19,12 @@ export DEBIAN_FRONTEND=noninteractive
 export NEEDRESTART_MODE=a
 export NEEDRESTART_SUSPEND=1
 export APT_LISTCHANGES_FRONTEND=none
+# Prevent dpkg conffile questions (for example cloud.cfg) on unattended installs.
+mkdir -p /etc/apt/apt.conf.d
+cat > /etc/apt/apt.conf.d/99yazid-noninteractive <<'YAZID_APT_EOF'
+Dpkg::Options { "--force-confdef"; "--force-confold"; };
+DPkg::Lock::Timeout "180";
+YAZID_APT_EOF
 
 # ── Progress / ETA state ─────────────────────────────────────
 ETA_REMAINING=0   # estimated seconds left for the whole install
@@ -537,10 +543,11 @@ apt_repair_state() {
     export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
     apt_wait_for_lock || return 1
     echo "YAZID package recovery: configuring pending packages..."
-    dpkg --configure -a || {
+    dpkg --configure -a --force-confdef --force-confold || {
         echo "DPKG configuration reported an error; attempting dependency repair..."
-        apt-get -f install -y -o DPkg::Lock::Timeout=180 || return 1
-        dpkg --configure -a || return 1
+        apt-get -f install -y -o DPkg::Lock::Timeout=180 \
+            -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold || return 1
+        dpkg --configure -a --force-confdef --force-confold || return 1
     }
     apt-get check -o DPkg::Lock::Timeout=180 || {
         echo "APT dependency check failed; repairing dependencies..."
@@ -565,7 +572,8 @@ system_update_upgrade() {
         fix_update_issues || return 1
         apt-get update --allow-releaseinfo-change -o DPkg::Lock::Timeout=180 || return 1
     fi
-    if ! apt-get upgrade -y -o DPkg::Lock::Timeout=180; then
+    if ! apt-get upgrade -y -o DPkg::Lock::Timeout=180 \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold; then
         echo "Package upgrade failed; YAZID is repairing interrupted package configuration..."
         apt_repair_state || return 1
         echo "Retrying the system upgrade after package repair..."
@@ -1031,7 +1039,7 @@ install_php_deps() {
 
     COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_NO_INTERACTION=1 \
         composer install --working-dir="$dir" \
-        --no-dev --optimize-autoloader --prefer-dist --no-progress || return 1
+        --no-dev --no-interaction --optimize-autoloader --prefer-dist --no-progress || return 1
 
     if [ ! -f "$dir/vendor/autoload.php" ]; then
         echo "composer install finished but $dir/vendor/autoload.php is missing." >&2
