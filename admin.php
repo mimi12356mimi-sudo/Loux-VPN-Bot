@@ -415,7 +415,9 @@ $backmenu_register(["apiiranpay4", "endpointiranpay4", "getcashiranpay4", "getda
 $backmenu_register(["getmaindigitaltron", "getmaxdigitaltron", "helpofflinearze"], $tronnowpayments);
 $backmenu_register(["chashbackstar", "gethelpstar", "getmainaqstar", "maxbalancestar"], $Startelegram);
 $backmenu_register(["variza_api_token", "variza_webhook_secret", "getcashvariza", "getmainvariza", "getmaaxvariza", "helpvariza"], $keyboardvariza);
-$backmenu_register(["addchannelid"], $adminMenuReportsKeyboard);
+if ($adminrulecheck['rule'] == "administrator") {
+    $backmenu_register(["addchannelid"], $adminMenuReportsKeyboard);
+}
 $backmenu_register([
     "limit_usertest_allusers", "getimagebackgroundqr", "getpricereqagent",
     "getcronvolumere", "on_hold_day", "getdaycron", "getvolumewarn", "getdaywarn", "getlowbalancealert"
