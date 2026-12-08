@@ -5,11 +5,9 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../botapi.php';
 require_once __DIR__ . '/../function.php';
 require_once __DIR__ . '/message_queue.php';
+yazid_message_queue_process($pdo, 20);
 $textbotlang = languagechange();
-if (!is_file('info') || !is_file('users.json')) {
-    yazid_message_queue_process($pdo, 20);
-    return;
-}
+if (!is_file('info') || !is_file('users.json')) return;
 
 
 $userid = json_decode(file_get_contents('users.json'));
@@ -143,4 +141,3 @@ for ($i = 0; $i < 20; $i++) {
 }
 
 file_put_contents('users.json', json_encode(array_values($userid), true));
-yazid_message_queue_process($pdo, 20);

@@ -9,7 +9,7 @@ $checks = [
     'deduplication' => is_string($queue) && strpos($queue, 'idempotency_key') !== false,
     'stale worker recovery' => is_string($queue) && strpos($queue, "INTERVAL 5 MINUTE") !== false,
     'retry-after support' => is_string($queue) && strpos($queue, "retry_after") !== false,
-    'generic Telegram media methods' => is_string($queue) && strpos($queue, "telegram($method, $payload)") !== false,
+    'generic Telegram media methods' => is_string($queue) && strpos($queue, 'telegram($method, $payload)') !== false,
     'bulk queue integration' => is_string($worker) && strpos($worker, 'yazid_message_queue_enqueue') !== false && strpos($worker, 'yazid_message_queue_process') !== false,
     'schema registration' => is_string($tables) && strpos($tables, "'message_queue'") !== false,
 ];
