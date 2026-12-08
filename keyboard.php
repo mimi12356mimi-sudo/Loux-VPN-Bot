@@ -225,6 +225,8 @@ if ($adminrulecheck['rule'] == "administrator") {
     $adminMenuToolsKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['keyboard']['activateWebPanel']]],
         [['text' => $textbotlang['keyboard']['optimizeBot']]],
+        [['text' => $textbotlang['keyboard']['setBotCommands']]],
+        [['text' => $textbotlang['keyboard']['reWebhookAgentBots']]],
     ]);
     $adminMenuSupportKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['keyboard']['supportSection']]],
@@ -320,8 +322,6 @@ $setting_panel = json_encode([
         [['text' => $textbotlang['keyboard']['channelSettings']]],
         [['text' => $textbotlang['keyboard']['agentMembershipFee']], ['text' => $textbotlang['keyboard']['qrBackground']]],
         [['text' => $textbotlang['keyboard']['setTestAccountLimitAll']]],
-        [['text' => $textbotlang['keyboard']['setBotCommands']]],
-        [['text' => $textbotlang['keyboard']['reWebhookAgentBots']]],
         [['text' => $textbotlang['Admin']['backAdminBtn']], ['text' => $textbotlang['Admin']['backMenuBtn']]]
     ],
     'resize_keyboard' => true
