@@ -9,7 +9,7 @@ function yazid_reseller_test_usage(PDO $pdo, string $userId, string $botToken, ?
 {
     $tenantFilter = $allowNullBotToken ? '(bottype = ? OR bottype IS NULL)' : 'bottype = ?';
     $sql = "SELECT COUNT(*) FROM invoice
-            WHERE id_user = ? AND {$tenantFilter} AND name_product = ?
+            WHERE id_user = ? AND {$tenantFilter} AND (is_test = 1 OR name_product = ?)
               AND (Status IS NULL OR Status NOT IN ('Unsuccessful', 'failed', 'cancelled'))";
     $params = [$userId, $botToken, $testProductName];
     if ($before !== null && $before > 0) {
