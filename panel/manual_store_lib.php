@@ -180,6 +180,8 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
  */
 function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $orderId, callable $deliver): array
 {
+    $walletHandle = null;
+    $walletOriginal = null;
     $pdo->beginTransaction();
     try {
         $stmt = $pdo->prepare("SELECT * FROM manual_store_orders WHERE id = ? AND bot_token = ? FOR UPDATE");
@@ -229,21 +231,17 @@ function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $ord
                     throw new RuntimeException('بازگرداندن موجودی کیف پول نمایندگی ناموفق بود.');
                 }
                 rewind($walletHandle);
-                $walletContent = stream_get_contents($walletHandle);
-                $walletData = json_decode((string) $walletContent, true);
+                $walletOriginal = stream_get_contents($walletHandle);
+                $walletData = json_decode((string) $walletOriginal, true);
                 if (!is_array($walletData) || !array_key_exists('Balance', $walletData)) {
-                    flock($walletHandle, LOCK_UN); fclose($walletHandle); $walletHandle = null;
                     throw new RuntimeException('فایل کیف پول برای بازپرداخت معتبر نیست.');
                 }
                 $walletData['Balance'] = (int) $walletData['Balance'] + (int) $order['price'];
                 $walletEncoded = json_encode($walletData, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
                 rewind($walletHandle);
                 if (!is_string($walletEncoded) || !ftruncate($walletHandle, 0) || fwrite($walletHandle, $walletEncoded) === false || !fflush($walletHandle)) {
-                    rewind($walletHandle); ftruncate($walletHandle, 0); fwrite($walletHandle, (string) $walletContent); fflush($walletHandle);
-                    flock($walletHandle, LOCK_UN); fclose($walletHandle); $walletHandle = null;
                     throw new RuntimeException('ذخیره بازپرداخت کیف پول ناموفق بود.');
                 }
-                flock($walletHandle, LOCK_UN); fclose($walletHandle); $walletHandle = null;
             } else {
                 $refund = $pdo->prepare('UPDATE user SET Balance = Balance + ? WHERE id = ? AND ((bottype = ?) OR (bottype IS NULL AND ? IS NULL))');
                 $refund->execute([(int) $order['price'], (string) $order['user_id'], $order['user_bottype'], $order['user_bottype']]);
@@ -257,7 +255,14 @@ function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $ord
             }
         }
         $pdo->commit();
+        if (is_resource($walletHandle)) { flock($walletHandle, LOCK_UN); fclose($walletHandle); $walletHandle = null; }
     } catch (Throwable $e) {
+        if (is_resource($walletHandle)) {
+            if (is_string($walletOriginal)) {
+                rewind($walletHandle); ftruncate($walletHandle, 0); fwrite($walletHandle, $walletOriginal); fflush($walletHandle);
+            }
+            flock($walletHandle, LOCK_UN); fclose($walletHandle);
+        }
         if ($pdo->inTransaction()) $pdo->rollBack();
         error_log('YAZID manual store order settlement failed: ' . $e->getMessage());
         throw new RuntimeException('تحویل/تسویه سفارش کامل نشد؛ سفارش در گزارش خطا باقی ماند.', 0, $e);
