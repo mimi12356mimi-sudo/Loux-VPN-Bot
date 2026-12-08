@@ -2963,11 +2963,9 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
     $caption = preg_replace('/(?:لینک اتصال|کانفیگ اتصال)\s*:\s*/u', '', $caption);
     $caption = trim(preg_replace("/\n{3,}/", "\n\n", $caption));
 
-    $configItems = is_array($config) ? $config : (is_string($config) ? (preg_split('/\r\n|\r|\n/', $config) ?: []) : []);
     $wireguardItems = is_array($wireguard) ? $wireguard : (is_string($wireguard) ? [$wireguard] : []);
     $openvpn = is_array($openvpn) ? $openvpn : [];
     if (!is_array($openvpn['profiles'] ?? null)) $openvpn['profiles'] = [];
-    $regularConfigItems = [];
     $isOpenVpnProfile = static function (string $content): bool {
         $hasRemote = preg_match('/^\s*remote\s+\S+/mi', $content) === 1;
         $hasProto = preg_match('/^\s*proto\s+(?:udp|tcp)(?:-client)?\b/mi', $content) === 1;
@@ -2976,13 +2974,21 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
             || stripos($content, '<ca>') !== false;
         return $hasRemote && $hasProto && $hasClientOrDevice;
     };
+    $isRawWireguardConfig = static fn($content): bool => is_string($content)
+        && preg_match('/^\s*\[Interface\]/mi', trim($content)) === 1
+        && preg_match('/^\s*\[Peer\]/mi', trim($content)) === 1;
+    $configItems = is_array($config) ? $config : [];
+    if (is_string($config)) {
+        $configItems = ($isRawWireguardConfig($config) || $isOpenVpnProfile($config))
+            ? [$config]
+            : (preg_split('/\r\n|\r|\n/', $config) ?: []);
+    }
     $regularConfigItems = [];
     foreach (array_merge($configItems, $wireguardItems) as $item) {
         if (!is_string($item)) continue;
         $item = trim($item);
         if ($item === '') continue;
-        if (stripos($item, 'wireguard://') === 0
-            || (preg_match('/^\\s*\\[Interface\\]/mi', $item) === 1 && preg_match('/^\\s*\\[Peer\\]/mi', $item) === 1)) {
+        if (stripos($item, 'wireguard://') === 0 || $isRawWireguardConfig($item)) {
             $wireguardItems[] = $item;
             continue;
         }
