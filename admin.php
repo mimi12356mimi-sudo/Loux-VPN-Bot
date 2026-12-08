@@ -21,7 +21,6 @@ if (($user['step'] ?? '') === 'factory_bot_token') {
         sendmessage($from_id, '❌ افزودن ربات فقط از ربات اصلی YAZID امکان‌پذیر است.', $keyboardadmin, 'HTML'); return;
     }
     $factoryState = json_decode((string) ($user['Processing_value'] ?? ''), true);
-    $selectedAgentId = is_array($factoryState) ? (string) ($factoryState['factory_agent_id'] ?? '') : '';
     if (!preg_match('/^[1-9][0-9]{4,19}$/', $selectedAgentId)) {
         step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
         sendmessage($from_id, '❌ نشست افزودن ربات معتبر نیست؛ دوباره از مدیریت ربات نماینده شروع کن.', $keyboardadmin, 'HTML'); return;
@@ -59,7 +58,6 @@ if (($user['step'] ?? '') === 'factory_bot_agent_id') {
         sendmessage($from_id, '❌ افزودن ربات فقط از ربات اصلی YAZID امکان‌پذیر است.', $keyboardadmin, 'HTML'); return;
     }
     $factoryState = json_decode((string) ($user['Processing_value'] ?? ''), true);
-    $selectedAgentId = is_array($factoryState) ? (string) ($factoryState['factory_agent_id'] ?? '') : '';
     $tokenCipher = is_array($factoryState) ? (string) ($factoryState['factory_bot_token_cipher'] ?? '') : '';
     if ($tokenCipher === '') {
         step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
