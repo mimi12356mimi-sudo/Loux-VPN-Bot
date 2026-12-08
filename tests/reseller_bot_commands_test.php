@@ -5,7 +5,7 @@ require_once dirname(__DIR__) . '/panel/reseller_bot_commands.php';
 
 $commands = yazid_reseller_bot_commands();
 $names = array_column($commands, 'command');
-$expected = ['start', 'buy', 'free', 'services', 'wallet', 'support'];
+$expected = ['start', 'buy', 'free', 'services', 'wallet', 'support', 'store', 'orders'];
 if ($names !== $expected) {
     throw new RuntimeException('Reseller command menu must match the customer-facing bot actions.');
 }
