@@ -2313,6 +2313,46 @@ elseif ($datain == "systemsms") {
     $stmt->execute();
     sendmessage($from_id, $textbotlang['Admin']['Product']['priceUpdated'], $shopkeyboard, 'HTML');
     step('home', $from_id);
+} elseif ($text == 'محدودیت کاربر/IP' && $adminrulecheck['rule'] == "administrator") {
+    $currentProduct = select("product", "*", "id", $user['Processing_value'], "select");
+    $currentLimit = (int) ($currentProduct['limit_ip'] ?? 0);
+    sendmessage($from_id, "محدودیت فعلی اتصال هم‌زمان: {$currentLimit}\nعدد جدید را از ۰ تا ۱۰۰۰ بفرست. ۰ یعنی نامحدود.", $backadmin, 'HTML');
+    step('change_product_limit_ip', $from_id);
+} elseif ($user['step'] == "change_product_limit_ip") {
+    if (!ctype_digit($text) || (int) $text > 1000) {
+        sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن.", $backadmin, 'HTML');
+        return;
+    }
+    $panel = select("marzban_panel", "*", "code_panel", $user['Processing_value_one'], "select");
+    if (!$panel) {
+        sendmessage($from_id, $textbotlang['Admin']['managepanel']['invalidSelection'], $change_product, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    $stmt = $pdo->prepare("UPDATE product SET limit_ip = :limit_ip WHERE id = :id AND (Location = :Location OR Location = '/all') AND agent = :agent");
+    $stmt->execute([':limit_ip' => (int) $text, ':id' => $user['Processing_value'], ':Location' => $panel['name_panel'], ':agent' => $user['Processing_value_tow']]);
+    sendmessage($from_id, "✅ محدودیت کاربر/IP ذخیره شد.", $change_product, 'HTML');
+    step('home', $from_id);
+} elseif ($text == 'محدودیت دستگاه (HWID)' && $adminrulecheck['rule'] == "administrator") {
+    $currentProduct = select("product", "*", "id", $user['Processing_value'], "select");
+    $currentLimit = (int) ($currentProduct['limit_hwid'] ?? 0);
+    sendmessage($from_id, "محدودیت فعلی دستگاه: {$currentLimit}\nعدد جدید را از ۰ تا ۱۰۰۰ بفرست. ۰ یعنی نامحدود.", $backadmin, 'HTML');
+    step('change_product_limit_hwid', $from_id);
+} elseif ($user['step'] == "change_product_limit_hwid") {
+    if (!ctype_digit($text) || (int) $text > 1000) {
+        sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن.", $backadmin, 'HTML');
+        return;
+    }
+    $panel = select("marzban_panel", "*", "code_panel", $user['Processing_value_one'], "select");
+    if (!$panel) {
+        sendmessage($from_id, $textbotlang['Admin']['managepanel']['invalidSelection'], $change_product, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    $stmt = $pdo->prepare("UPDATE product SET limit_hwid = :limit_hwid WHERE id = :id AND (Location = :Location OR Location = '/all') AND agent = :agent");
+    $stmt->execute([':limit_hwid' => (int) $text, ':id' => $user['Processing_value'], ':Location' => $panel['name_panel'], ':agent' => $user['Processing_value_tow']]);
+    sendmessage($from_id, "✅ محدودیت دستگاه ذخیره شد.", $change_product, 'HTML');
+    step('home', $from_id);
 } elseif ($text == $textbotlang['keyboard']['note'] && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['Admin']['Product']['askNewNote'], $backadmin, 'HTML');
     step('change_note', $from_id);
