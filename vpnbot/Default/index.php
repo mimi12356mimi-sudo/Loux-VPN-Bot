@@ -16,6 +16,7 @@ require_once $Pathfiles . 'jdf.php';
 require_once $Pathfiles . 'panels.php';
 require_once 'func.php';
 require_once 'botapi.php';
+require_once __DIR__ . '/support_media.php';
 require_once 'keyboard.php';
 require_once $Pathfiles . 'vendor/autoload.php';
 $ManagePanel = new ManagePanel();

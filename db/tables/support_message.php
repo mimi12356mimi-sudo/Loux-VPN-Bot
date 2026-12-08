@@ -10,9 +10,13 @@ return [
         text TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
         result TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
         time VARCHAR(200) NOT NULL,
-        status ENUM('Answered','Pending','Unseen','Customerresponse','close') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL
+        status ENUM('Answered','Pending','Unseen','Customerresponse','close') CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
+        source_payload LONGTEXT NULL,
+        reply_payload LONGTEXT NULL
         SQL,
     'columns' => [
         ['result', '0', 'TEXT'],
+        ['source_payload', null, 'LONGTEXT'],
+        ['reply_payload', null, 'LONGTEXT'],
     ],
 ];
