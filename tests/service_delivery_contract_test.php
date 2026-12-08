@@ -62,7 +62,8 @@ $checks = [
         && strpos($admin, 'هر آیدی عددی معتبر را می‌توانی وارد کنی') !== false
         && strpos($admin, '$enteredAgentId !== $selectedAgentId') === false
         && strpos($admin, '$agentCheck = select(\'user\', \'*\', \'id\', $enteredAgentId') === false
-        && strpos($admin, '$backCallback = ($agent &&') !== false,
+        && strpos($admin, '$backCallback = ($agent &&') !== false
+        && strpos($admin, 'ybf_create() enforces the three-bot quota') !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
