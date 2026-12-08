@@ -1580,10 +1580,13 @@ if (($text == $text_bot_var['btn_keyboard']['buy'] || $datain == 'buy') && $sett
         $datafactor['price_productMain'] = $datafactor['price_productMain'] - $resultper;
     }
     if (intval($datafactor['price_product']) != 0) {
-        $Balance_prim = $user['Balance'] - $datafactor['price_product'];
-        $userbalance = json_decode(file_get_contents("data/$from_id/$from_id.json"), true);
-        $userbalance['Balance'] = $Balance_prim;
-        file_put_contents("data/$from_id/$from_id.json", json_encode($userbalance));
+        try {
+            $Balance_prim = yazid_manual_store_update_json_wallet((string) $from_id, -(int) $datafactor['price_product'], 0);
+        } catch (Throwable $e) {
+            error_log('YAZID reseller normal purchase wallet debit failed: ' . $e->getMessage());
+            sendmessage($from_id, '❌ کسر موجودی ناموفق بود؛ خرید انجام نشد.', $keyboard, 'HTML');
+            return;
+        }
     }
     $Balancebot = $userbotbalance['Balance'] - $datafactor['price_productMain'];
     $stmt = $pdo->prepare("UPDATE user SET Balance = Balance - :price WHERE id = :id");
