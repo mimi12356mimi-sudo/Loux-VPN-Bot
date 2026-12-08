@@ -2279,7 +2279,7 @@ export -f restore_factory_bots
 set_vpnbot_webhooks() {
     local config="$1"
     [ -f "$config" ] || return 0
-    local dbhost dbname dbuser dbpass domain rows id user token secret hook_url fail=0
+    local dbhost dbname dbuser dbpass domain rows id user token secret hook_url response curl_status fail=0
     dbhost=$(grep '^\$dbhost' "$config" | cut -d"'" -f2)
     dbname=$(grep '^\$dbname' "$config" | cut -d"'" -f2)
     dbuser=$(grep '^\$usernamedb' "$config" | cut -d"'" -f2)
@@ -2294,7 +2294,7 @@ set_vpnbot_webhooks() {
             -e "SELECT id_user, username, bot_token, '__YAZID_EMPTY_SECRET__', IFNULL(setting, '{}') FROM botsaz;" "$dbname" 2>/dev/null) \
         || return 0
     [ -n "$rows" ] || return 0
-    while IFS=$'\\t' read -r id user token secret setting; do
+    while IFS=$'\t' read -r id user token secret setting; do
         [ -n "$id" ] && [ -n "$user" ] && [ -n "$token" ] || continue
         # A deliberately paused reseller bot must stay paused after an update.
         if printf '%s' "$setting" | grep -Eq '"agent_bot_paused"[[:space:]]*:[[:space:]]*true'; then
@@ -2309,9 +2309,24 @@ set_vpnbot_webhooks() {
         fi
         hook_url="https://${domain}/vpnbot/${id}${user}/index.php"
         [ -n "$secret" ] && hook_url="${hook_url}?secret=${secret}"
-        curl -s --max-time 15 -o /dev/null \
+
+        # Retry transient network/TLS failures and validate Telegram's JSON response.
+        response=$(curl --silent --show-error --max-time 15 --retry 2 --retry-all-errors --retry-delay 2 \
             -F "url=${hook_url}" \
-            "https://api.telegram.org/bot${token}/setWebhook" || fail=$((fail + 1))
+            "https://api.telegram.org/bot${token}/setWebhook" 2>/dev/null)
+        curl_status=$?
+        if [ "$curl_status" -ne 0 ]; then
+            echo "Webhook request failed for $user (curl exit $curl_status)."
+            fail=$((fail + 1))
+            continue
+        fi
+        if ! printf '%s' "$response" | grep -Eq '"ok"[[:space:]]*:[[:space:]]*true'; then
+            local api_error
+            api_error=$(printf '%s' "$response" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("description", "Telegram returned an invalid response"))' 2>/dev/null)
+            [ -n "$api_error" ] || api_error="Telegram returned an invalid response"
+            echo "Telegram rejected webhook for $user: $api_error"
+            fail=$((fail + 1))
+        fi
     done <<< "$rows"
     [ "$fail" -eq 0 ]
 }
