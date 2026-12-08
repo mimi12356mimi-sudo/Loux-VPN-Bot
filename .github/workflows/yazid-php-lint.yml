@@ -40,6 +40,8 @@ jobs:
         run: php tests/message_queue_contract_test.php
       - name: Verify legacy 3x-ui session driver contract
         run: php tests/xui_legacy_contract_test.php
+      - name: Verify unified subscription, config and native file delivery
+        run: php tests/service_delivery_contract_test.php
       - name: Verify two-way Telegram support media contract
         run: php tests/support_media_contract_test.php
       - name: Verify Python-to-PHP HMAC compatibility and replay protection
