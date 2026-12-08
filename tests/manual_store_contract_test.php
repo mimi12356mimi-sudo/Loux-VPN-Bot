@@ -7,6 +7,11 @@ $runtime = file_get_contents($root . '/panel/manual_store_runtime.php');
 $admin = file_get_contents($root . '/panel/manual_store_admin.php');
 $tables = file_get_contents($root . '/db/tables.php');
 $indexes = file_get_contents($root . '/db/indexes.php');
+$resellerWalletWriters = [
+    file_get_contents($root . '/vpnbot/Default/func.php'),
+    file_get_contents($root . '/vpnbot/Default/admin.php'),
+    file_get_contents($root . '/vpnbot/Default/index.php'),
+];
 
 $checks = [
     'all manual storefront tables are registered for install/update' =>
@@ -30,6 +35,8 @@ $checks = [
     'single-use stock is reserved then sold only after delivery' =>
         str_contains($lib, "status = 'reserved'")
         && str_contains($lib, "status = 'sold'"),
+    'reseller top-ups, admin balance changes and VPN purchases share the wallet lock' =>
+        count(array_filter($resellerWalletWriters, static fn(string $source): bool => str_contains($source, 'yazid_manual_store_update_json_wallet'))) === 3,
     'delivery failure refunds wallet and releases stock' =>
         str_contains($lib, "status = 'refunded'")
         && str_contains($lib, 'Balance = Balance + ?')
