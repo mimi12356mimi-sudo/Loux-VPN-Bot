@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/factory_customizations.php';
+require_once __DIR__ . '/reseller_bot_commands.php';
 
 function ybf_telegram(string $method, array $data, string $token): array {
     if (!function_exists('curl_init')) {
@@ -312,6 +313,13 @@ function ybf_create(string $token, string $adminId): array {
         ], $token);
         if (empty($hook['ok'])) throw new RuntimeException('ثبت وب‌هوک ربات نمایندگی ناموفق بود: ' . ($hook['description'] ?? 'خطای تلگرام'));
 
+        $commandMenu = ybf_telegram('setMyCommands', [
+            'commands' => json_encode(yazid_reseller_bot_commands(), JSON_UNESCAPED_UNICODE),
+        ], $token);
+        if (empty($commandMenu['ok'])) {
+            error_log('YAZID reseller command menu setup failed for bot ' . $botId . ': ' . (string) ($commandMenu['description'] ?? 'Telegram API error'));
+        }
+
         $pdo->prepare("UPDATE yazid_bot_instances SET status = 'active' WHERE bot_id = ?")->execute([(int) $botId]);
         $pdo->prepare("SELECT RELEASE_LOCK(?)")->execute([$quotaLock]);
         return [
@@ -400,6 +408,12 @@ function ybf_convert_existing_to_reseller(PDO $pdo, array $row): array {
         $hook = ybf_telegram('setWebhook', ['url' => 'https://' . $domainhosts . '/' . $targetFolder . '/index.php?secret=' . $secret], $token);
         if (empty($hook['ok'])) throw new RuntimeException('وب‌هوک ربات نمایندگی ثبت نشد: ' . ($hook['description'] ?? 'خطای تلگرام'));
         $newWebhookSet = true;
+        $commandMenu = ybf_telegram('setMyCommands', [
+            'commands' => json_encode(yazid_reseller_bot_commands(), JSON_UNESCAPED_UNICODE),
+        ], $token);
+        if (empty($commandMenu['ok'])) {
+            error_log('YAZID reseller command menu setup failed during conversion for bot ' . $botId . ': ' . (string) ($commandMenu['description'] ?? 'Telegram API error'));
+        }
 
         // The restricted helper validates the old DB name while status=deleting,
         // so retire that DB before changing the registry to its reseller runtime path.

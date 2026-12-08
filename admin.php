@@ -10,6 +10,14 @@ if (!in_array((string) $from_id, array_map('strval', is_array($admin_ids ?? null
     && (($adminrulecheck['rule'] ?? '') !== 'administrator')) {
     return;
 }
+require_once __DIR__ . '/panel/manual_store_admin.php';
+if (yazid_manual_store_admin_handle($pdo, (string) $APIKEY, (int) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [], is_array($user) ? $user : [], (string) $keyboardadmin)) {
+    return;
+}
+require_once __DIR__ . '/panel/test_access_admin.php';
+if (yazid_main_test_access_admin_handle((int) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [], is_array($user) ? $user : [], (string) $keyboardadmin)) {
+    return;
+}
 
 require_once __DIR__ . '/panel/factory_bot_admin_lib.php';
 require_once __DIR__ . '/panel/factory_telegram_lib.php';
@@ -676,6 +684,7 @@ if ($datain == "paygwback") {
     sendmessage($from_id, $textbotlang['Admin']['getlimitusertest']['setLimit'], $keyboardadmin, 'HTML');
     step('home', $from_id);
     update("user", "limit_usertest", $text, "id", $user['Processing_value']);
+    update("user", "test_limit_override", (int) $text, "id", $user['Processing_value']);
 } elseif ($text == $textbotlang['Admin']['getlimitusertest']['setLimitBtn'] && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['Admin']['getlimitusertest']['limitAll'], $backadmin, 'HTML');
     step('limit_usertest_allusers', $from_id);
@@ -688,6 +697,7 @@ if ($datain == "paygwback") {
     step('home', $from_id);
     update("user", "limit_usertest", $text);
     config_set('setting', "limit_usertest_all", $text);
+    config_set('setting', 'test_limit_per_user', (string) (int) $text);
 } elseif ($text == $textbotlang['keyboard']['channelSettings'] && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['Admin']['channel']['description'], $channelkeyboard, 'HTML');
 } elseif ($text == $textbotlang['Admin']['Status']['btn'] || $datain == "stat_all_bot") {
@@ -2149,6 +2159,8 @@ elseif ($datain == "systemsms") {
             ['command' => 'wallet', 'description' => $textbotlang['textbot']['accountWallet']],
             ['command' => 'help', 'description' => $textbotlang['textbot']['help']],
             ['command' => 'support', 'description' => $textbotlang['textbot']['support']],
+            ['command' => 'store', 'description' => 'ورود به فروشگاه دستی'],
+            ['command' => 'orders', 'description' => 'مشاهده سفارش‌های فروشگاه'],
         ], JSON_UNESCAPED_UNICODE),
     ]);
     sendmessage($from_id, !empty($response['ok']) ? $textbotlang['Admin']['botCommandsSet'] : ($response['description'] ?? $textbotlang['Admin']['invalidValue']), $setting_panel, 'HTML');
@@ -2834,6 +2846,7 @@ elseif ($datain == "systemsms") {
     } else {
         $text_expie_agent = "";
     }
+    $user['limit_usertest'] = $user['test_limit_override'] ?? $user['limit_usertest'];
     $textinfouser = sprintf($textbotlang['Admin']['manageUser']['infoSummary'], $user['User_Status'], $user['username'], $id_user, $id_user, $user['codeInvitation'], $userjoin, $lastmessage, $user['limit_usertest'], $roll_Status, $user['number'], $user['agent'], $user['affiliatescount'], $user['affiliates'], $userverify, $showcart, $user['score'], $sumvolume['SUM(Volume)'], $text_expie_agent, $user['Balance'], $dayListSell['COUNT(*)'], $balanceall['SUM(price)'], $subbuyuser['SUM(price_product)'], $user['pricediscount'], $listhours, $suminvoicehours, $listmonth, $suminvoicemonth);
     if (isset($datain[0]) && $datain[0] == "u") {
         telegram('answerCallbackQuery', array(
@@ -5529,12 +5542,6 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     $typepanel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
     outtypepanel($typepanel['type'], $textbotlang['Admin']['algorithmExtend']['saveData']);
     step('home', $from_id);
-} elseif ($text == $textbotlang['keyboard']['apiToken'] && $adminrulecheck['rule'] == "administrator") {
-    $token = bin2hex(random_bytes(16));
-    config_set('setting', "api_token", $token);
-    sendmessage($from_id, sprintf($textbotlang['Admin']['api']['token'], $token), null, 'HTML');
-    $apiDocsUrl = "https://$domainhostsEscaped/api/index.html";
-    sendmessage($from_id, sprintf($textbotlang['Admin']['api']['docsLink'], $apiDocsUrl), null, 'HTML');
 } elseif ($text == $textbotlang['keyboard']['activateWebPanel'] && $adminrulecheck['rule'] == "administrator") {
     $randomString = bin2hex(random_bytes(6));
     update("admin", "username", $from_id, "id_admin", $from_id);

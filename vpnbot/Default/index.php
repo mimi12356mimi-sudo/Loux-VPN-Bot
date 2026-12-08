@@ -16,6 +16,9 @@ require_once $Pathfiles . 'jdf.php';
 require_once $Pathfiles . 'panels.php';
 require_once 'func.php';
 require_once 'botapi.php';
+require_once $Pathfiles . 'panel/reseller_bot_commands.php';
+require_once $Pathfiles . 'panel/reseller_test_access.php';
+require_once $Pathfiles . 'panel/manual_store_runtime.php';
 require_once __DIR__ . '/support_media.php';
 require_once 'keyboard.php';
 require_once $Pathfiles . 'vendor/autoload.php';
@@ -131,6 +134,15 @@ $setting = json_decode($dataBase['setting'], true);
 if (!is_array($setting)) {
     $setting = [];
 }
+// Keep existing reseller bots' BotFather menu in sync when their customers start the bot.
+if (preg_match('/^\\/start(?:@\\w+)?(?:\\s|$)/i', trim((string) $text))) {
+    $commandMenuResult = telegram('setMyCommands', [
+        'commands' => json_encode(yazid_reseller_bot_commands(), JSON_UNESCAPED_UNICODE),
+    ], $ApiToken);
+    if (empty($commandMenuResult['ok'])) {
+        error_log('YAZID reseller command menu refresh failed: ' . (string) ($commandMenuResult['description'] ?? 'Telegram API error'));
+    }
+}
 $storedAgentMessages = is_array($setting['agent_bot_messages'] ?? null) ? $setting['agent_bot_messages'] : [];
 if (!is_array($text_bot_var['messages'] ?? null)) {
     $text_bot_var['messages'] = [];
@@ -238,6 +250,7 @@ if (empty($datain) && strtolower((string) $Chat_type) === 'private' && in_array(
         'پروفایل' => 'account',
         'کیف پول' => 'account',
         'پشتیبانی' => 'support',
+        'فروشگاه دستی' => 'manual_store',
         'پنل مدیریت' => 'admin',
     ];
     foreach ($defaultReplyActions as $label => $action) {
@@ -251,6 +264,7 @@ if (empty($datain) && strtolower((string) $Chat_type) === 'private' && in_array(
         'my_service' => 'backorder',
         'wallet' => 'account',
         'support' => 'support',
+        'store' => 'manual_store',
     ];
     foreach ($replyButtonKeys as $buttonKey => $action) {
         $label = (string) ($text_bot_var['btn_keyboard'][$buttonKey] ?? '');
@@ -488,7 +502,14 @@ if ($text == "/start") {
     update("user", "Processing_value_four", "0", "id", $from_id);
     step('home', $from_id);
     return;
-} elseif ($text == "🏠 بازگشت به منوی اصلی" || $datain == "backuser") {
+}
+if (yazid_manual_store_handle_customer($pdo, $ApiToken, (int) $from_id, (string) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [])) {
+    return;
+}
+if ($text === '/store') $datain = 'manual_store';
+if ($text === '/orders') $datain = 'manual_store_orders';
+
+if ($text == "🏠 بازگشت به منوی اصلی" || $datain == "backuser") {
     if ($datain == "backuser")
         deletemessage($from_id, $message_id);
     sendmessage($from_id, (string) ($text_bot_var['messages']['back_home'] ?? "🏠 به منوی اصلی برگشتی."), $keyboard, 'html');
@@ -763,8 +784,12 @@ if ($text == "/start") {
         return;
     }
     if ($locationproduct != 1) {
-        if ($user['limit_usertest'] <= 0) {
-            sendmessage($from_id, (string) ($text_bot_var['messages']['test_limit'] ?? "⏳ سهمیه دریافت سرویس تست شما به پایان رسیده است."), $keyboard, 'html');
+        $testAccess = yazid_reseller_test_access($pdo, $user, $setting, $ApiToken, (int) ($settingmain['limit_usertest_all'] ?? 1));
+        if (empty($testAccess['allowed'])) {
+            $blockedText = ($testAccess['reason'] ?? '') === 'disabled'
+                ? (string) ($text_bot_var['messages']['test_disabled'] ?? "🧪 سرویس تست در حال حاضر غیرفعال است.")
+                : (string) ($text_bot_var['messages']['test_limit'] ?? "⏳ سهمیه دریافت سرویس تست شما به پایان رسیده است.");
+            sendmessage($from_id, $blockedText, $keyboard, 'html');
             return;
         }
         sendmessage($from_id, "📌 موقعیت سرویس خود را انتخاب کنید.", $list_marzban_usertest, 'html');
@@ -772,8 +797,12 @@ if ($text == "/start") {
 }
 if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $datain, $dataget) || ($text == $text_bot_var['btn_keyboard']['test']) || $datain == 'test') {
     $userlimit = select("user", "*", "id", $from_id, "select");
-    if ($userlimit['limit_usertest'] <= 0) {
-        sendmessage($from_id, "⚠️ محدودیت دریافت اکانت تست شما به پایان رسیده است .", $keyboard, 'html');
+    $testAccess = yazid_reseller_test_access($pdo, $userlimit, $setting, $ApiToken, (int) ($settingmain['limit_usertest_all'] ?? 1));
+    if (empty($testAccess['allowed'])) {
+        $blockedText = ($testAccess['reason'] ?? '') === 'disabled'
+            ? (string) ($text_bot_var['messages']['test_disabled'] ?? "🧪 سرویس تست در حال حاضر غیرفعال است.")
+            : (string) ($text_bot_var['messages']['test_limit'] ?? "⏳ سهمیه دریافت سرویس تست شما به پایان رسیده است.");
+        sendmessage($from_id, $blockedText, $keyboard, 'html');
         return;
     }
     $locationproduct = select("marzban_panel", "*", "TestAccount", "ONTestAccount", "count");
@@ -830,8 +859,7 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
             return;
         }
     }
-    $limit_usertest = $userlimit['limit_usertest'] - 1;
-    update("user", "limit_usertest", $limit_usertest, "id", $from_id);
+    // Successful test invoices are the lifetime quota ledger; failed creations do not consume quota.
     $randomString = bin2hex(random_bytes(4));
     $text = strtolower($text);
     $marzban_list_get = select("marzban_panel", "*", "code_panel", $name_panel, "select");
@@ -855,12 +883,12 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
         'volume' => false,
         'time' => false,
     ));
-    $stmt = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,bottype,notifctions) VALUES (?, ?, ?, ?, ?, ?, ?,?,?,?,?,?)");
+    $stmt = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,is_test,bottype,notifctions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $Status = "active";
     $info_product['name_product'] = "سرویس تست";
     $info_product['price_product'] = "0";
     $Status = "active";
-    $stmt->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $info_product['price_product'], $marzban_list_get['val_usertest'], $marzban_list_get['time_usertest'], $Status, $ApiToken, $notifctions]);
+    $stmt->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $info_product['price_product'], $marzban_list_get['val_usertest'], $marzban_list_get['time_usertest'], $Status, 1, $ApiToken, $notifctions]);
     $dataoutput = $ManagePanel->createUser($marzban_list_get['name_panel'], "usertest", $username_ac, $datac);
     if (!is_array($dataoutput) || empty($dataoutput['username']) || ($dataoutput['status'] ?? '') === 'Unsuccessful') {
         $dataoutput['msg'] = json_encode($dataoutput['msg']);
@@ -1552,10 +1580,13 @@ if (($text == $text_bot_var['btn_keyboard']['buy'] || $datain == 'buy') && $sett
         $datafactor['price_productMain'] = $datafactor['price_productMain'] - $resultper;
     }
     if (intval($datafactor['price_product']) != 0) {
-        $Balance_prim = $user['Balance'] - $datafactor['price_product'];
-        $userbalance = json_decode(file_get_contents("data/$from_id/$from_id.json"), true);
-        $userbalance['Balance'] = $Balance_prim;
-        file_put_contents("data/$from_id/$from_id.json", json_encode($userbalance));
+        try {
+            $Balance_prim = yazid_manual_store_update_json_wallet((string) $from_id, -(int) $datafactor['price_product'], 0);
+        } catch (Throwable $e) {
+            error_log('YAZID reseller normal purchase wallet debit failed: ' . $e->getMessage());
+            sendmessage($from_id, '❌ کسر موجودی ناموفق بود؛ خرید انجام نشد.', $keyboard, 'HTML');
+            return;
+        }
     }
     $Balancebot = $userbotbalance['Balance'] - $datafactor['price_productMain'];
     $stmt = $pdo->prepare("UPDATE user SET Balance = Balance - :price WHERE id = :id");
@@ -2235,10 +2266,13 @@ $output
     $stmt->execute([$from_id, $nameloc['username'], $value, $type, $dateacc, $datafactor['price_product'], json_encode($extend)]);
     update("invoice", "Status", "active", "id_invoice", $id_invoice);
     if (intval($datafactor['price_product']) != 0) {
-        $Balance_prim = $user['Balance'] - $datafactor['price_product'];
-        $userbalance = json_decode(file_get_contents("data/$from_id/$from_id.json"), true);
-        $userbalance['Balance'] = $Balance_prim;
-        file_put_contents("data/$from_id/$from_id.json", json_encode($userbalance));
+        try {
+            $Balance_prim = yazid_manual_store_update_json_wallet((string) $from_id, -(int) $datafactor['price_product'], 0);
+        } catch (Throwable $e) {
+            error_log('YAZID reseller VPN purchase wallet debit failed: ' . $e->getMessage());
+            sendmessage($from_id, '❌ کسر موجودی کیف پول ناموفق بود؛ لطفاً با پشتیبانی تماس بگیر.', $keyboard, 'HTML');
+            return;
+        }
     }
     if (intval($userbotbalance['pricediscount']) != 0) {
         $resultper = ($datafactor['price_productMain'] * $userbotbalance['pricediscount']) / 100;

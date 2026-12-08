@@ -16,6 +16,8 @@ require_once 'config.php';
 require_once 'botapi.php';
 require_once 'jdf.php';
 require_once 'function.php';
+require_once __DIR__ . '/panel/reseller_test_access.php';
+require_once __DIR__ . '/panel/manual_store_runtime.php';
 mirzaEnsureInstallerRemoved();
 require_once 'keyboard.php';
 require_once 'vendor/autoload.php';
@@ -242,6 +244,9 @@ if ($from_id != 0) {
     }
 }
 $user = select("user", "*", "id", $from_id, "select");
+if (yazid_manual_store_handle_customer($pdo, (string) $APIKEY, (int) $from_id, (string) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [], true)) {
+    return;
+}
 
 // Dispatch reseller-bot management callbacks before the storefront's long
 // message/callback chain. Loading admin.php at the end is too late: an earlier
@@ -3302,7 +3307,10 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         return;
     }
     $userlimit = select("user", "*", "id", $from_id, "select");
-    if ($userlimit['limit_usertest'] <= 0 && !in_array($from_id, $admin_ids)) {
+    $testServiceName = (string) ($textbotlang['common']['labels']['testService5'] ?? 'سرویس تست');
+    // Main-bot legacy test invoices have NULL bottype; reseller invoices carry their exact bot token.
+    $testAccess = yazid_reseller_test_access($pdo, $userlimit, $setting, $APIKEY, (int) ($setting['limit_usertest_all'] ?? 1), $testServiceName, true);
+    if (empty($testAccess['allowed'])) {
         sendmessage($from_id, $textbotlang['users']['usertest']['limitwarning'], $keyboard_buy, 'html');
         return;
     }
@@ -3366,8 +3374,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             return;
         }
     }
-    $limit_usertest = $userlimit['limit_usertest'] - 1;
-    update("user", "limit_usertest", $limit_usertest, "id", $from_id);
+    // Successful test invoices are the lifetime quota ledger; failed creations do not consume quota.
     $randomString = bin2hex(random_bytes(4));
     $text = strtolower($text);
     $marzban_list_get = select("marzban_panel", "*", "code_panel", $name_panel, "select");
@@ -3391,12 +3398,12 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         'volume' => false,
         'time' => false,
     ));
-    $stmt = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,notifctions) VALUES (?, ?,  ?, ?, ?, ?, ?,?,?,?,?)");
+    $stmt = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,is_test,notifctions) VALUES (?, ?,  ?, ?, ?, ?, ?,?,?,?,?,?)");
     $Status = "active";
     $info_product['name_product'] = $textbotlang['common']['labels']['testService5'];
     $info_product['price_product'] = "0";
     $Status = "active";
-    $stmt->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $info_product['price_product'], $marzban_list_get['val_usertest'], $marzban_list_get['time_usertest'], $Status, $notifctions]);
+    $stmt->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $info_product['price_product'], $marzban_list_get['val_usertest'], $marzban_list_get['time_usertest'], $Status, 1, $notifctions]);
     $dataoutput = $ManagePanel->createUser($marzban_list_get['name_panel'], "usertest", $username_ac, $datac);
     if (!is_array($dataoutput) || empty($dataoutput['username'])) {
         $dataoutput['msg'] = json_encode($dataoutput['msg'] ?? $dataoutput ?? 'unknown error');
@@ -3412,7 +3419,6 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         }
         step('home', $from_id);
         update("invoice", "Status", "Unsuccessful", "id_invoice", $randomString);
-        update("user", "limit_usertest", $userlimit['limit_usertest'], "id", $from_id);
         return;
     }
     $output_config_link = "";

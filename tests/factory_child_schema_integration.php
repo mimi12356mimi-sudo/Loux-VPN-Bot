@@ -5,6 +5,7 @@ ini_set('log_errors', '1');
 error_reporting(E_ALL);
 
 $root = dirname(__DIR__);
+chdir($root);
 $host = getenv('YAZID_TEST_DB_HOST') ?: '127.0.0.1';
 $db = getenv('YAZID_TEST_DB_NAME') ?: 'yazid_factory_ci';
 $user = getenv('YAZID_TEST_DB_USER') ?: 'root';
@@ -59,6 +60,11 @@ try {
     $missing = array_values(array_diff($expectedTables, $actualTables));
     if ($missing) throw new RuntimeException('Missing tables after child init: ' . implode(', ', $missing));
 
+    $userColumns = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = " . $pdo->quote($db) . " AND TABLE_NAME = 'user'")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('test_limit_override', $userColumns, true)) {
+        throw new RuntimeException('Per-user lifetime test quota override column was not created.');
+    }
+
     $supportColumns = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = " . $pdo->quote($db) . " AND TABLE_NAME = 'support_message'")->fetchAll(PDO::FETCH_COLUMN);
     foreach (['source_payload', 'reply_payload', 'media_group_id'] as $requiredSupportColumn) {
         if (!in_array($requiredSupportColumn, $supportColumns, true)) {
@@ -85,6 +91,170 @@ try {
     require_once $root . '/function.php';
     require_once $root . '/botapi.php';
     require_once $root . '/panel/factory_customizations.php';
+
+    require_once $root . '/panel/manual_store_lib.php';
+
+    $createStoreTestUser = static function (string $id, int $balance, ?string $botType) use ($pdo): void {
+        $insert = $pdo->prepare('INSERT INTO user
+            (id, limit_usertest, roll_Status, username, Processing_value, Processing_value_one, Processing_value_tow,
+             Processing_value_four, step, number, Balance, User_Status, pagenumber, message_count, last_message_time,
+             agent, affiliatescount, affiliates, namecustom, number_username, register, verify, cardpayment, bottype)
+            VALUES (?, 1, 0, ?, \'0\', \'0\', \'0\', \'0\', \'none\', \'none\', ?, \'Active\', 1, \'0\', \'0\',
+                    \'f\', \'0\', \'0\', \'none\', \'100\', ?, \'1\', \'1\', ?)');
+        $insert->execute([$id, 'ci_' . $id, $balance, (string) time(), $botType]);
+    };
+
+    $mainStoreToken = 'ci-main-store-token';
+    $mainStoreUser = '9876543210';
+    $createStoreTestUser($mainStoreUser, 10000, null);
+    $categoryInsert = $pdo->prepare('INSERT INTO manual_store_categories (bot_token, title) VALUES (?, ?)');
+    $categoryInsert->execute([$mainStoreToken, 'CI Store']);
+    $mainCategoryId = (int) $pdo->lastInsertId();
+
+    $productInsert = $pdo->prepare('INSERT INTO manual_store_products (bot_token, category_id, title, description, price, currency, delivery_mode) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    $productInsert->execute([$mainStoreToken, $mainCategoryId, 'Single item', 'CI one-time stock', 1500, 'TOMAN', 'single']);
+    $singleProductId = (int) $pdo->lastInsertId();
+    $stockInsert = $pdo->prepare('INSERT INTO manual_store_inventory (bot_token, product_id, delivery_type, payload) VALUES (?, ?, ?, ?)');
+    $stockInsert->execute([$mainStoreToken, $singleProductId, 'text', 'ci-single-stock']);
+
+    $singlePurchase = yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $singleProductId, 910001, true);
+    if (!empty($singlePurchase['duplicate']) || (int) $pdo->query("SELECT Balance FROM user WHERE id = '{$mainStoreUser}'")->fetchColumn() !== 8500) {
+        throw new RuntimeException('Manual storefront SQL wallet debit or single-stock reservation failed.');
+    }
+    $pendingDuplicate = yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $singleProductId, 910009, true);
+    if (empty($pendingDuplicate['duplicate']) || (int) $pendingDuplicate['order_id'] !== (int) $singlePurchase['order_id']
+        || (int) $pdo->query("SELECT Balance FROM user WHERE id = '{$mainStoreUser}'")->fetchColumn() !== 8500) {
+        throw new RuntimeException('A pending storefront order was charged twice.');
+    }
+    $singleDelivered = yazid_manual_store_finish_purchase($pdo, $mainStoreToken, (int) $singlePurchase['order_id'], static fn(array $order): array => ['ok' => true]);
+    if (empty($singleDelivered['ok'])
+        || (string) $pdo->query("SELECT status FROM manual_store_orders WHERE id = " . (int) $singlePurchase['order_id'])->fetchColumn() !== 'delivered'
+        || (string) $pdo->query("SELECT status FROM manual_store_inventory WHERE product_id = {$singleProductId}")->fetchColumn() !== 'sold') {
+        throw new RuntimeException('Manual storefront delivery did not finalize and consume single-use stock.');
+    }
+    $duplicatePurchase = yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $singleProductId, 910001, true);
+    if (empty($duplicatePurchase['duplicate']) || (int) $pdo->query("SELECT Balance FROM user WHERE id = '{$mainStoreUser}'")->fetchColumn() !== 8500) {
+        throw new RuntimeException('Manual storefront duplicate Telegram update was charged twice.');
+    }
+    try {
+        yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $singleProductId, 910002, true);
+        throw new RuntimeException('Manual storefront sold a single-use inventory item twice.');
+    } catch (RuntimeException $expectedOutOfStock) {
+        if (!str_contains($expectedOutOfStock->getMessage(), 'موجودی')) throw $expectedOutOfStock;
+    }
+
+    $productInsert->execute([$mainStoreToken, $mainCategoryId, 'Refund item', 'CI refund stock', 500, 'TOMAN', 'single']);
+    $refundProductId = (int) $pdo->lastInsertId();
+    $stockInsert->execute([$mainStoreToken, $refundProductId, 'text', 'ci-refund-stock']);
+    $refundPurchase = yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $refundProductId, 910003, true);
+    $refundResult = yazid_manual_store_finish_purchase($pdo, $mainStoreToken, (int) $refundPurchase['order_id'], static fn(array $order): array => ['ok' => false]);
+    if (!empty($refundResult['ok'])
+        || (int) $pdo->query("SELECT Balance FROM user WHERE id = '{$mainStoreUser}'")->fetchColumn() !== 8500
+        || (string) $pdo->query("SELECT status FROM manual_store_orders WHERE id = " . (int) $refundPurchase['order_id'])->fetchColumn() !== 'refunded'
+        || (string) $pdo->query("SELECT status FROM manual_store_inventory WHERE product_id = {$refundProductId}")->fetchColumn() !== 'available') {
+        throw new RuntimeException('Manual storefront delivery failure did not refund wallet and release stock.');
+    }
+
+
+    require_once $root . '/panel/reseller_test_access.php';
+    $pdo->prepare('UPDATE user SET register = ? WHERE id = ?')->execute([(string) (time() - 3600), $mainStoreUser]);
+    $testInvoiceInsert = $pdo->prepare('INSERT INTO invoice
+        (id_user, id_invoice, username, time_sell, Service_location, name_product, price_product, Volume, Service_time, Status, is_test, notifctions)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)');
+    $testInvoiceInsert->execute([$mainStoreUser, 'ci-test-main-' . bin2hex(random_bytes(3)), 'ci_test_main', time() - 600, 'CI', 'Renamed test product', '0', '1', '1', 'active', '{}']);
+    $mainPolicySettings = ['test_access_mode' => 'all', 'test_limit_per_user' => 2];
+    $mainPolicy = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    if (empty($mainPolicy['allowed']) || (int) $mainPolicy['used'] !== 1 || (int) $mainPolicy['remaining'] !== 1) {
+        throw new RuntimeException('Main bot lifetime test history was not counted using the stable test marker.');
+    }
+    $mainPolicySettings['test_access_mode'] = 'no_history';
+    $mainPolicySettings['test_access_cohort_cutoff_at'] = (string) (time() - 300);
+    $mainNoHistory = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    $mainPolicySettings['test_access_mode'] = 'has_history';
+    $mainHasHistory = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    if (!empty($mainNoHistory['allowed']) || empty($mainHasHistory['allowed'])) {
+        throw new RuntimeException('Main bot no-history and has-history test cohorts are incorrect.');
+    }
+    $mainPolicySettings['test_access_mode'] = 'new';
+    $mainPolicySettings['test_access_activated_at'] = (string) time();
+    $mainNewOnly = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    $mainPolicySettings['test_access_mode'] = 'disabled';
+    $mainDisabled = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    if (!empty($mainNewOnly['allowed']) || !empty($mainDisabled['allowed'])) {
+        throw new RuntimeException('Main bot new-only or disabled test access mode was not enforced.');
+    }
+    $pdo->prepare('UPDATE user SET test_limit_override = 0 WHERE id = ?')->execute([$mainStoreUser]);
+    $mainPolicySettings['test_access_mode'] = 'all';
+    $mainOverride = yazid_reseller_test_access($pdo, $pdo->query("SELECT * FROM user WHERE id = '{$mainStoreUser}'")->fetch(PDO::FETCH_ASSOC), $mainPolicySettings, 'ci-main-store-token', 1, 'سرویس تست', true);
+    if (!empty($mainOverride['allowed'])) throw new RuntimeException('Per-user test quota override was ignored.');
+    $pdo->prepare('UPDATE user SET test_limit_override = NULL WHERE id = ?')->execute([$mainStoreUser]);
+
+
+    $productInsert->execute([$mainStoreToken, $mainCategoryId, 'Stale delivery retry', 'CI stale delivery', 250, 'TOMAN', 'single']);
+    $staleProductId = (int) $pdo->lastInsertId();
+    $stockInsert->execute([$mainStoreToken, $staleProductId, 'text', 'ci-stale-stock']);
+    $stalePurchase = yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $staleProductId, 910007, true);
+    $pdo->prepare("UPDATE manual_store_orders SET status = 'delivering', delivery_started_at = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 300 SECOND) WHERE id = ?")
+        ->execute([(int) $stalePurchase['order_id']]);
+    $staleRetry = yazid_manual_store_finish_purchase($pdo, $mainStoreToken, (int) $stalePurchase['order_id'], static fn(array $order): array => ['ok' => true]);
+    if (empty($staleRetry['ok']) || (string) $pdo->query("SELECT status FROM manual_store_orders WHERE id = " . (int) $stalePurchase['order_id'])->fetchColumn() !== 'delivered') {
+        throw new RuntimeException('Stale storefront delivery could not be safely retried.');
+    }
+
+    $resellerStoreToken = 'ci-reseller-store-token';
+    $resellerStoreUser = '9876543211';
+    $createStoreTestUser($resellerStoreUser, 0, $resellerStoreToken);
+    $pdo->prepare('INSERT INTO invoice
+        (id_user, id_invoice, username, time_sell, Service_location, name_product, price_product, Volume, Service_time, Status, is_test, bottype, notifctions)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')->execute([
+            $resellerStoreUser, 'ci-test-reseller-' . bin2hex(random_bytes(3)), 'ci_test_reseller', time() - 600,
+            'CI', 'سرویس تست', '0', '1', '1', 'active', $resellerStoreToken, '{}'
+        ]);
+    $resellerUserRow = $pdo->query("SELECT * FROM user WHERE id = '{$resellerStoreUser}'")->fetch(PDO::FETCH_ASSOC);
+    $resellerPolicy = yazid_reseller_test_access($pdo, $resellerUserRow, ['test_access_mode' => 'all', 'test_limit_per_user' => 2], $resellerStoreToken, 1);
+    $wrongTenantPolicy = yazid_reseller_test_access($pdo, $resellerUserRow, ['test_access_mode' => 'all', 'test_limit_per_user' => 2], 'wrong-token', 1);
+    if (empty($resellerPolicy['allowed']) || (int) $resellerPolicy['used'] !== 1 || (int) $wrongTenantPolicy['used'] !== 0) {
+        throw new RuntimeException('Reseller test quota history is not isolated by bot token.');
+    }
+
+    $dataRoot = $root . '/data';
+    $walletDir = $dataRoot . '/' . $resellerStoreUser;
+    if (!is_dir($dataRoot) && !mkdir($dataRoot, 0775, true) && !is_dir($dataRoot)) throw new RuntimeException('Unable to create CI wallet data directory.');
+    if (!mkdir($walletDir, 0775, true) && !is_dir($walletDir)) throw new RuntimeException('Unable to create CI reseller wallet directory.');
+    $walletPath = $walletDir . '/' . $resellerStoreUser . '.json';
+    file_put_contents($walletPath, json_encode(['Balance' => 5000]), LOCK_EX);
+    $categoryInsert->execute([$resellerStoreToken, 'Reseller CI Store']);
+    $resellerCategoryId = (int) $pdo->lastInsertId();
+    $sharedInsert = $pdo->prepare('INSERT INTO manual_store_products (bot_token, category_id, title, description, price, currency, delivery_mode, shared_delivery_type, shared_payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $sharedInsert->execute([$resellerStoreToken, $resellerCategoryId, 'Shared RIAL item', 'CI shared delivery', 10000, 'RIAL', 'shared', 'text', 'ci-shared-payload']);
+    $sharedProductId = (int) $pdo->lastInsertId();
+
+    $jsonPurchase = yazid_manual_store_purchase($pdo, $resellerStoreToken, $resellerStoreUser, $sharedProductId, 910004);
+    $walletData = json_decode((string) file_get_contents($walletPath), true);
+    if ((int) ($walletData['Balance'] ?? -1) !== 4000) {
+        throw new RuntimeException('Reseller storefront did not debit the correct Toman equivalent for a RIAL product.');
+    }
+    $jsonRefund = yazid_manual_store_finish_purchase($pdo, $resellerStoreToken, (int) $jsonPurchase['order_id'], static fn(array $order): array => ['ok' => false]);
+    $walletData = json_decode((string) file_get_contents($walletPath), true);
+    if (!empty($jsonRefund['ok']) || (int) ($walletData['Balance'] ?? -1) !== 5000) {
+        throw new RuntimeException('Reseller JSON wallet refund did not restore the exact Toman debit.');
+    }
+    $sharedFirst = yazid_manual_store_purchase($pdo, $resellerStoreToken, $resellerStoreUser, $sharedProductId, 910005);
+    $sharedFirstDone = yazid_manual_store_finish_purchase($pdo, $resellerStoreToken, (int) $sharedFirst['order_id'], static fn(array $order): array => ['ok' => true]);
+    $sharedSecond = yazid_manual_store_purchase($pdo, $resellerStoreToken, $resellerStoreUser, $sharedProductId, 910006);
+    $sharedSecondDone = yazid_manual_store_finish_purchase($pdo, $resellerStoreToken, (int) $sharedSecond['order_id'], static fn(array $order): array => ['ok' => true]);
+    $walletData = json_decode((string) file_get_contents($walletPath), true);
+    if (empty($sharedFirstDone['ok']) || empty($sharedSecondDone['ok']) || (int) ($walletData['Balance'] ?? -1) !== 3000) {
+        throw new RuntimeException('Shared reseller storefront product could not be sold repeatedly.');
+    }
+    if (yazid_manual_store_categories($pdo, 'wrong-tenant') !== []) {
+        throw new RuntimeException('Manual storefront category query leaked another tenant\'s products.');
+    }
+    @unlink($walletPath);
+    @rmdir($walletDir);
+    @rmdir($dataRoot);
+    echo "MANUAL_STOREFRONT_TRANSACTION_INTEGRATION_OK\\n";
+
 
     // Legacy web-editor files must migrate into the shared DB map, then reset cleanly.
     $legacyDir = $root . '/lang/override';
