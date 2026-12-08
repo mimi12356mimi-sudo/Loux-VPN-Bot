@@ -312,7 +312,7 @@ $NowPaymentsManage = json_encode([
 $setting_panel = json_encode([
     'keyboard' => [
         [['text' => $textbotlang['keyboard']['featureStatus']]],
-        [['text' => $textbotlang['keyboard']['channelSettings']],
+        [['text' => $textbotlang['keyboard']['channelSettings']]],
         [['text' => $textbotlang['keyboard']['agentMembershipFee']], ['text' => $textbotlang['keyboard']['qrBackground']]],
         [['text' => $textbotlang['keyboard']['setTestAccountLimitAll']]],
         [['text' => $textbotlang['keyboard']['activateWebPanel']], ['text' => $textbotlang['keyboard']['optimizeBot']]],
