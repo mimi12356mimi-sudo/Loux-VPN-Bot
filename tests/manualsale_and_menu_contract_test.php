@@ -49,7 +49,7 @@ $checks = [
         && !str_contains(file_get_contents($root . '/vpnbot/Default/index.php'), 'manual_store_handle_customer'),
     'test access policy entry is in general settings keyboard' =>
         str_contains($keyboard, "'setTestAccountLimitAll'")
-        && str_contains($keyboard, '🧪 محدودیت سرویس تست'),
+        && str_contains(file_get_contents($root . '/panel/test_access_admin.php'), "\$textbotlang['keyboard']['setTestAccountLimitAll']"),
 ];
 
 foreach ($checks as $name => $ok) {
