@@ -1874,7 +1874,7 @@ function finishAddPanel()
         'conecton' => "offconecton",
         'inboundid' => "1",
         'agent' => "all",
-        'inbound_deactive' => "1",
+        'inbound_deactive' => "0",
         'inboundstatus' => "offinbounddisable",
         'url_panel' => $userdata['url_panel'],
         'linksubx' => $userdata['url_panel'],
@@ -1897,6 +1897,11 @@ function finishAddPanel()
         'on_hold_test' => "1",
         'version_panel' => $userdata['type'] == "pasarguard" ? "1" : "0",
     ];
+    if ($userdata['type'] === 'x-ui_legacy') {
+        // The panel login URL is not a valid public subscription endpoint.
+        $panelData['linksubx'] = '';
+        $panelData['inbound_deactive'] = '0';
+    }
     if ($userdata['type'] === 'vpn_ui') {
         // VPN-UI returns real UDP/TCP .ovpn profiles and a separate subId URL.
         // Do not advertise a subscription until its public subscription base is configured.
@@ -1911,6 +1916,7 @@ function finishAddPanel()
     sendmessage($from_id, $textbotlang['Admin']['managepanel']['addedPanel'] . " 🥳", $keyboardadmin, 'HTML');
     $panelNotes = [
         "x-ui_single" => "noteSetInboundAndDomain",
+        "x-ui_legacy" => "noteSetLegacyInboundAndSubscription",
         "marzban" => "noteSetProtocolInbound",
         "WGDashboard" => "noteSetInboundId",
         "ibsng" => "noteSetGroupNameIbsng",
@@ -1920,6 +1926,8 @@ function finishAddPanel()
     ];
     if (isset($panelNotes[$panelData['type']])) {
         sendmessage($from_id, $textbotlang['Admin']['managepanel'][$panelNotes[$panelData['type']]], null, 'HTML');
+    } elseif ($panelData['type'] === 'x-ui_legacy') {
+        sendmessage($from_id, "⚙️ <b>تنظیمات ضروری 3x-ui قدیمی</b>\n\n۱) از مدیریت همین پنل، «تنظیم پروتکل و Inbound» را بزن و یک Inbound فعال انتخاب کن.\n۲) گزینه «تنظیم لینک ساب» را بزن و آدرس پایه Subscription را وارد کن؛ آدرس ورود پنل قابل استفاده نیست.\n۳) پس از ذخیره هر دو مورد، ساخت کانفیگ را تست کن.\n\nهیچ Inbound یا اکانتی به‌صورت خودکار غیرفعال نمی‌شود.", null, 'HTML');
     }
 }
 function addFieldToTable($tableName, $fieldName, $defaultValue = null, $datatype = "VARCHAR(500)")
