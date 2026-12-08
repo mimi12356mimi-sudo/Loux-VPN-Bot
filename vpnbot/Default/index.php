@@ -679,6 +679,7 @@ if ($text == "/start") {
     update("user", "pagenumber", $previous_page, "id", $from_id);
     Editmessagetext($from_id, $message_id, "🛍 برای مشاهده اطلاعات سرویس خود از لیست زیر سرویس خود را انتخاب نمایید", $keyboard_json);
 } elseif ($user['step'] == 'support_message') {
+    if (!yazidSupportEnsureSchema($pdo)) { sendmessage($from_id, '❌ به‌روزرسانی ساختار پشتیبانی ناموفق بود؛ مدیر باید مهاجرت دیتابیس را اجرا کند.', $keyboard, 'HTML'); return; }
     $supportIncoming = is_array($update['message'] ?? null) ? $update['message'] : [];
     $supportType = yazidSupportMessageType($supportIncoming);
     $supportText = trim((string) ($supportIncoming['text'] ?? $supportIncoming['caption'] ?? ''));

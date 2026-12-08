@@ -18,6 +18,40 @@ function yazidSupportCopyMessage($toChatId,$fromChatId,int $messageId,array $ext
  return telegram('copyMessage',array_merge(['chat_id'=>$toChatId,'from_chat_id'=>$fromChatId,'message_id'=>$messageId],$extra));
 }
 
+
+function yazidSupportEnsureSchema(PDO $pdo): bool
+{
+    static $done = false;
+    if ($done) return true;
+    $columns = [
+        'source_payload' => 'LONGTEXT NULL',
+        'reply_payload' => 'LONGTEXT NULL',
+        'media_group_id' => 'VARCHAR(128) NULL',
+    ];
+    foreach ($columns as $name => $definition) {
+        try {
+            $check = $pdo->query("SHOW COLUMNS FROM `support_message` LIKE " . $pdo->quote($name));
+            if ($check && $check->fetch(PDO::FETCH_ASSOC)) continue;
+            $pdo->exec("ALTER TABLE `support_message` ADD COLUMN `{$name}` {$definition}");
+        } catch (Throwable $e) {
+            // A concurrent webhook may have added the same column. Recheck
+            // before treating this as a real schema-upgrade failure.
+            try {
+                $check = $pdo->query("SHOW COLUMNS FROM `support_message` LIKE " . $pdo->quote($name));
+                if (!$check || !$check->fetch(PDO::FETCH_ASSOC)) {
+                    error_log('[YAZID support schema] ' . $e->getMessage());
+                    return false;
+                }
+            } catch (Throwable $verifyError) {
+                error_log('[YAZID support schema verify] ' . $verifyError->getMessage());
+                return false;
+            }
+        }
+    }
+    $done = true;
+    return true;
+}
+
 function yazidSupportCopyMessages($toChatId, $fromChatId, array $messageIds): array
 {
     $messageIds = array_values(array_unique(array_filter(array_map('intval', $messageIds), static fn($id) => $id > 0)));

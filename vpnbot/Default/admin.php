@@ -579,6 +579,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     sendmessage($from_id, "✍️ پاسخ خود را برای کاربر ارسال کنید.\nکد تیکت: <code>{$tracking}</code>\nبرای ارسال آلبوم، همه فایل‌ها را بفرست و در پایان /done را ارسال کن.", $keyboardadmin, 'HTML');
     return;
  } elseif ($user['step'] == "support_reply") {
+    if (!yazidSupportEnsureSchema($pdo)) { sendmessage($from_id, '❌ ساختار دیتابیس پشتیبانی به‌روزرسانی نشده است؛ مهاجرت دیتابیس را اجرا کنید.', $keyboardadmin, 'HTML'); return; }
     $tracking = (string) ($user['Processing_value'] ?? '');
     $ticket = select("support_message", "*", "Tracking", $tracking, "select");
     if (!$ticket || ($ticket['status'] ?? '') !== 'Pending') {
