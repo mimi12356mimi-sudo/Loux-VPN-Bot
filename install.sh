@@ -1603,12 +1603,14 @@ function renew_ssl() {
     fi
     if ! certbot plugins 2>&1 | grep -qiE "apache"; then echo -e " $C_BAD Apache Certbot plugin unavailable. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1; fi
 
+    local created_http_vhost=0
     if [ "$action" = "2" ]; then
         [ "$domain" = "$current_domain" ] && { echo "This is already the primary domain; choose option 1."; sleep 2; show_menu; return 0; }
         if [ -f "$http_vhost" ] && { ! grep -Fq "ServerName $domain" "$http_vhost" || ! grep -Fq "DocumentRoot $BOT_DIR_DEFAULT" "$http_vhost"; }; then
             echo -e " $C_BAD Conflicting Apache vhost exists; nothing overwritten. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1
         fi
         if [ ! -f "$http_vhost" ]; then
+            created_http_vhost=1
             cat > "$http_vhost" <<EOF
 <VirtualHost *:80>
     ServerName $domain
@@ -1634,7 +1636,7 @@ EOF
     fi
     run_step "Issuing/checking SSL for $domain" "certbot certonly --apache --non-interactive --agree-tos --register-unsafely-without-email $force_flag --cert-name '$domain' -d '$domain'" || {
         show_step_error
-        if [ "$action" = "2" ]; then a2dissite "$domain.conf" >/dev/null 2>&1 || true; rm -f "$http_vhost"; apachectl configtest && systemctl reload apache2; fi
+        if [ "$action" = "2" ] && [ "$created_http_vhost" = "1" ]; then a2dissite "$domain.conf" >/dev/null 2>&1 || true; rm -f "$http_vhost"; apachectl configtest && systemctl reload apache2; fi
         echo -e " $C_BAD SSL failed; other domains/certificates were not changed. $CR"
         printf "Press Enter... "; read -r _; show_menu; return 1
     }
@@ -3227,6 +3229,9 @@ function update_bot() {
         printf " ${C_BAD}●${CR} ${C_BAD}No internet connection (even after DNS reset). Try again later.${CR}\n"
         sleep 2; show_menu; return 1
     fi
+    # Updates default to the latest maintained main branch so users receive fixes,
+    # not an older stable tag that lacks current menu and delivery behavior.
+    [ -z "$ARG_VERSION" ] && [ -z "$ARG_CHANNEL" ] && ARG_CHANNEL="main"
     choose_source
     local _rc=$?
     if [ "$_rc" -eq 2 ]; then show_menu; return 0; fi
