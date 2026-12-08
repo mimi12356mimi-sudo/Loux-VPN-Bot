@@ -1,0 +1,56 @@
+<?php
+declare(strict_types=1);
+
+$root = dirname(__DIR__);
+$lib = file_get_contents($root . '/panel/manual_store_lib.php');
+$runtime = file_get_contents($root . '/panel/manual_store_runtime.php');
+$admin = file_get_contents($root . '/panel/manual_store_admin.php');
+$tables = file_get_contents($root . '/db/tables.php');
+$indexes = file_get_contents($root . '/db/indexes.php');
+
+$checks = [
+    'all manual storefront tables are registered for install/update' =>
+        str_contains($tables, "'manual_store_categories'")
+        && str_contains($tables, "'manual_store_products'")
+        && str_contains($tables, "'manual_store_inventory'")
+        && str_contains($tables, "'manual_store_orders'"),
+    'all customer and product queries are tenant scoped' =>
+        substr_count($lib, 'bot_token = ?') >= 8,
+    'purchase locks product, user and stock rows' =>
+        str_contains($lib, 'FOR UPDATE')
+        && str_contains($lib, "status = \'available\'"),
+    'wallet debit is conditional and inside the order transaction' =>
+        str_contains($lib, 'Balance = Balance - ?')
+        && str_contains($lib, 'Balance - ? >= ?')
+        && str_contains($lib, '$pdo->beginTransaction()'),
+    'single-use stock is reserved then sold only after delivery' =>
+        str_contains($lib, "status = \'reserved\'")
+        && str_contains($lib, "status = \'sold\'"),
+    'delivery failure refunds wallet and releases stock' =>
+        str_contains($lib, "status = \'refunded\'")
+        && str_contains($lib, 'Balance = Balance + ?')
+        && str_contains($lib, "status = \'available\', order_id = NULL"),
+    'duplicate Telegram updates and inventory reuse are constrained' =>
+        str_contains($indexes, 'uniq_store_order_update')
+        && str_contains($indexes, 'uniq_store_order_inventory'),
+    'file delivery validates extension, basename and size' =>
+        str_contains($lib, 'basename(')
+        && str_contains($lib, '(conf|ovpn|txt)')
+        && str_contains($lib, '1572864'),
+    'admin supports category, product and stock management' =>
+        str_contains($admin, 'manual_store_admin_add_category')
+        && str_contains($admin, 'manual_store_admin_add_product')
+        && str_contains($admin, 'manual_store_admin_stock_product_'),
+    'customer menu supports categories, products, purchase and order history' =>
+        str_contains($runtime, 'manual_store_category_')
+        && str_contains($runtime, 'manual_store_product_')
+        && str_contains($runtime, 'manual_store_buy_')
+        && str_contains($runtime, 'manual_store_orders'),
+];
+foreach ($checks as $name => $ok) {
+    if (!$ok) {
+        fwrite(STDERR, "Manual storefront contract failed: {$name}\n");
+        exit(1);
+    }
+}
+echo "YAZID_MANUAL_STOREFRONT_CONTRACT_OK\n";
