@@ -558,6 +558,10 @@ if ($datain == "paygwback") {
     step('home', $from_id);
     sendmessage($from_id, $textbotlang['keyboard']['adminMenuSupport'], $adminMenuSupportKeyboard, 'HTML');
     return;
+} elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuTools']) {
+    step('home', $from_id);
+    sendmessage($from_id, $textbotlang['keyboard']['adminMenuTools'], $adminMenuToolsKeyboard, 'HTML');
+    return;
 } elseif ($datain == "hide_mini_app_instruction") {
     if (!in_array($from_id, $admin_ids))
         return;
@@ -2184,7 +2188,7 @@ elseif ($datain == "systemsms") {
             ['command' => 'support', 'description' => $textbotlang['textbot']['support']],
         ], JSON_UNESCAPED_UNICODE),
     ]);
-    sendmessage($from_id, !empty($response['ok']) ? $textbotlang['Admin']['botCommandsSet'] : ($response['description'] ?? $textbotlang['Admin']['invalidValue']), $setting_panel, 'HTML');
+    sendmessage($from_id, !empty($response['ok']) ? $textbotlang['Admin']['botCommandsSet'] : ($response['description'] ?? $textbotlang['Admin']['invalidValue']), $adminMenuToolsKeyboard, 'HTML');
 } elseif ($text == $textbotlang['keyboard']['generalSettings'] && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['users']['selectoption'], $setting_panel, 'HTML');
 } elseif ($text == $textbotlang['keyboard']['supportSection'] && $adminrulecheck['rule'] == "administrator") {
