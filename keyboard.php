@@ -188,12 +188,6 @@ if ($adminrulecheck['rule'] == "administrator") {
             ['text' => $textbotlang['keyboard']['shopSettings']],
         ],
         [
-            ['text' => '🛍 مدیریت فروشگاه دستی'],
-        ],
-        [
-            ['text' => '🧪 محدودیت سرویس تست'],
-        ],
-        [
             ['text' => $textbotlang['keyboard']['financial']],
             ['text' => $textbotlang['keyboard']['pendingReceipts']],
         ],
@@ -307,6 +301,7 @@ $setting_panel = json_encode([
         [['text' => $textbotlang['keyboard']['channelSettings']], ['text' => $textbotlang['keyboard']['botReports']]],
         [['text' => $textbotlang['keyboard']['agentMembershipFee']], ['text' => $textbotlang['keyboard']['qrBackground']]],
         [['text' => $textbotlang['keyboard']['setTestAccountLimitAll']]],
+        [['text' => '🧪 محدودیت سرویس تست']],
         [['text' => $textbotlang['keyboard']['activateWebPanel']], ['text' => $textbotlang['keyboard']['optimizeBot']]],
         [['text' => $textbotlang['keyboard']['setBotCommands']]],
         [['text' => $textbotlang['keyboard']['reWebhookAgentBots']]],
