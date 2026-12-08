@@ -3140,11 +3140,23 @@ function sendWireguardFiles($user_id, $links, $username)
     global $textbotlang;
     if (is_string($links)) $links = [$links];
     if (!is_array($links)) return false;
-    $wireguardLinks = array_values(array_filter($links, static fn($link) => is_string($link) && stripos(trim($link), 'wireguard://') === 0));
+    $wireguardLinks = array_values(array_filter($links, static function ($link): bool {
+        if (!is_string($link)) return false;
+        $link = trim($link);
+        return stripos($link, 'wireguard://') === 0
+            || (preg_match('/^\\s*\\[Interface\\]/mi', $link) === 1 && preg_match('/^\\s*\\[Peer\\]/mi', $link) === 1);
+    }));
     if (!$wireguardLinks) return false;
     $sent = 0;
     foreach ($wireguardLinks as $index => $link) {
-        [$main] = explode('#', substr(trim($link), strlen('wireguard://')), 2);
+        $link = trim($link);
+        $safeName = substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username), 0, 20) ?: 'wireguard';
+        $fileName = $safeName . (count($wireguardLinks) > 1 ? '_' . ($index + 1) : '') . '.conf';
+        if (preg_match('/^\\s*\\[Interface\\]/mi', $link) === 1 && preg_match('/^\\s*\\[Peer\\]/mi', $link) === 1) {
+            if (sendWireguardConfigFile($user_id, $link, $fileName, $textbotlang['users']['status']['wireguardFile'] ?? '📥 فایل کانفیگ WireGuard')) $sent++;
+            continue;
+        }
+        [$main] = explode('#', substr($link, strlen('wireguard://')), 2);
         [$auth, $queryString] = array_pad(explode('?', $main, 2), 2, '');
         $at = strrpos($auth, '@');
         $endpoint = rtrim(substr($auth, $at === false ? 0 : $at + 1), '/');
@@ -3166,8 +3178,6 @@ function sendWireguardFiles($user_id, $links, $username)
         $conf .= "AllowedIPs = " . ($query['allowedips'] ?? '0.0.0.0/0, ::/0') . "\n";
         $conf .= "Endpoint = $endpoint\n";
         $conf .= "PersistentKeepalive = " . ($query['keepalive'] ?? ($query['persistentkeepalive'] ?? '25')) . "\n";
-        $safeName = substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username), 0, 20) ?: 'wireguard';
-        $fileName = $safeName . (count($wireguardLinks) > 1 ? '_' . ($index + 1) : '') . '.conf';
         if (sendWireguardConfigFile($user_id, $conf, $fileName, $textbotlang['users']['status']['wireguardFile'] ?? '📥 فایل کانفیگ WireGuard')) $sent++;
     }
     if ($sent === 0) sendmessage($user_id, '⚠️ لینک WireGuard دریافت شد، اما فایل کانفیگ قابل ساخت/ارسال نبود. مدیر از خطا مطلع شد.', null, 'HTML');
