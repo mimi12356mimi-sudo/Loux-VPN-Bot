@@ -15,7 +15,7 @@ echo "Installer core entrypoint integration checks passed."
 
 # The production installer must have one final dispatcher. A duplicated tail
 # would redefine functions after the first dispatch and can bypass the lock.
-[[ "$(grep -c '^process_arguments "\\$@"$' "$ROOT/install.sh")" -eq 1 ]]
+[[ "$(grep -Fxc 'process_arguments "$@"' "$ROOT/install.sh")" -eq 1 ]]
 [[ "$(grep -c '^run_locked_installer()' "$ROOT/install.sh")" -eq 1 ]]
 grep -q 'installer_lock || return 1' "$ROOT/install.sh"
 ! grep -q 'zz-mirza-recovery.cnf\|disabled-by-mirza\|\.mirza\.bak' "$ROOT/install.sh"
