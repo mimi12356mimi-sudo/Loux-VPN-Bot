@@ -48,7 +48,9 @@ function yazid_main_test_access_admin_handle(int $adminId, string $text, string 
             config_set('setting', 'test_access_cohort_cutoff_at', (string) time());
         }
         telegram('answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id'] ?? '', 'text' => 'حالت دسترسی ذخیره شد.']);
-        $currentLimit = max(0, (int) (config_get('setting', 'test_limit_per_user', config_get('setting', 'limit_usertest_all', 1))));
+        $currentLimitValue = config_get('setting', 'test_limit_per_user');
+        if ($currentLimitValue === null || $currentLimitValue === '') $currentLimitValue = config_get('setting', 'limit_usertest_all', 1);
+        $currentLimit = max(0, (int) $currentLimitValue);
         $rows = [];
         foreach ($modes as $key => $label) {
             $rows[] = [['text' => (($newMode === $key) ? '✅ ' : '') . $label, 'callback_data' => 'main_test_mode_' . $key]];
