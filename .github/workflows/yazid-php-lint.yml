@@ -30,6 +30,8 @@ jobs:
 
       - name: Verify encrypted backup envelope and tamper detection
         run: php tests/factory_backup_crypto_test.php
+      - name: Verify plain SQL backup and midnight schedule
+        run: php tests/plain_sql_backup_schedule_test.php
       - name: Verify Factory bridge payload contract
         run: php tests/factory_bridge_contract_test.php
       - name: Verify standalone provisioning retry reconciliation

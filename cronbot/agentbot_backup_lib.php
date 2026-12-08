@@ -2,8 +2,8 @@
 declare(strict_types=1);
 
 /**
- * Emergency backup for an agent bot. Uses the shared encrypted full-instance
- * archive so the group never receives clear-text tokens or customer records.
+ * Emergency agent alert backup. Sends the central database as plain SQL;
+ * no password, encrypted archive, or runtime bundle is created.
  */
 function yazidAgentBotSendRecoveryBackup(array $bot, string $reason = 'health failure'): bool
 {
