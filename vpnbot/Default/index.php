@@ -2266,10 +2266,13 @@ $output
     $stmt->execute([$from_id, $nameloc['username'], $value, $type, $dateacc, $datafactor['price_product'], json_encode($extend)]);
     update("invoice", "Status", "active", "id_invoice", $id_invoice);
     if (intval($datafactor['price_product']) != 0) {
-        $Balance_prim = $user['Balance'] - $datafactor['price_product'];
-        $userbalance = json_decode(file_get_contents("data/$from_id/$from_id.json"), true);
-        $userbalance['Balance'] = $Balance_prim;
-        file_put_contents("data/$from_id/$from_id.json", json_encode($userbalance));
+        try {
+            $Balance_prim = yazid_manual_store_update_json_wallet((string) $from_id, -(int) $datafactor['price_product'], 0);
+        } catch (Throwable $e) {
+            error_log('YAZID reseller VPN purchase wallet debit failed: ' . $e->getMessage());
+            sendmessage($from_id, '❌ کسر موجودی کیف پول ناموفق بود؛ لطفاً با پشتیبانی تماس بگیر.', $keyboard, 'HTML');
+            return;
+        }
     }
     if (intval($userbotbalance['pricediscount']) != 0) {
         $resultper = ($datafactor['price_productMain'] * $userbotbalance['pricediscount']) / 100;
