@@ -340,3 +340,24 @@ function yazid_manual_store_update_json_wallet(string $userId, int $delta, ?int 
         fclose($handle);
     }
 }
+
+function yazid_manual_store_wallet_balance(PDO $pdo, string $botToken, string $userId, bool $allowNullUserTenant = false): int
+{
+    if ($allowNullUserTenant) {
+        $stmt = $pdo->prepare('SELECT Balance FROM user WHERE id = ? AND (bottype = ? OR bottype IS NULL) LIMIT 1');
+        $stmt->execute([$userId, $botToken]);
+        $value = $stmt->fetchColumn();
+        return $value === false ? 0 : (int) $value;
+    }
+    $path = 'data/' . $userId . '/' . $userId . '.json';
+    $handle = @fopen($path, 'r');
+    if (!is_resource($handle)) return 0;
+    try {
+        if (!flock($handle, LOCK_SH)) return 0;
+        $wallet = json_decode((string) stream_get_contents($handle), true);
+        return is_array($wallet) ? (int) ($wallet['Balance'] ?? 0) : 0;
+    } finally {
+        flock($handle, LOCK_UN);
+        fclose($handle);
+    }
+}
