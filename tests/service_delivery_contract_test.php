@@ -46,7 +46,7 @@ $checks = [
         strpos($function, 'if ($isWireguardDashboard)') !== false
         && strpos($function, 'sendWireguardConfigFile($user_id, $subscription') !== false,
     'representative bot creation requires a numeric ID after token input' =>
-        strpos($admin, "step('factory_bot_agent_id', $from_id)") !== false
+        strpos($admin, "step('factory_bot_agent_id'") !== false
         && strpos($admin, '$enteredAgentId') !== false
         && strpos($admin, 'ybf_create($factoryBotToken, $enteredAgentId)') !== false,
 ];
