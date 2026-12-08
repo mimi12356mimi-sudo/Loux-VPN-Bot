@@ -5445,7 +5445,7 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     $stmt->bindParam(':Status', $Status, PDO::PARAM_STR);
     $stmt->bindParam(':notifctions', $notifctions, PDO::PARAM_STR);
     $stmt->execute();
-    $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? $DataUserOut['subscription_url'] : "";
+    $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') ? (string) ($DataUserOut['subscription_url'] ?? '') : '';
     $config = "";
     if ($marzban_list_get['config'] == "onconfig" && is_array($DataUserOut['configs'])) {
         foreach ($DataUserOut['configs'] as $link) {
@@ -5471,9 +5471,9 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
     $textcreatuser = str_replace('{day}', $info_product['Service_time'], $textcreatuser);
     $textcreatuser = str_replace('{volume}', $info_product['Volume_constraint'], $textcreatuser);
-    $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
-    $textcreatuser = str_replace('{links}', $config, $textcreatuser);
-    $textcreatuser = str_replace('{links2}', $output_config_link, $textcreatuser);
+    $textcreatuser = str_replace('{config}', '', $textcreatuser);
+    $textcreatuser = str_replace('{links}', '', $textcreatuser);
+    $textcreatuser = str_replace('{links2}', '', $textcreatuser);
     if (intval($info_product['Volume_constraint']) == 0) {
         $textcreatuser = str_replace($textbotlang['Admin']['unit']['gigabytes'], "", $textcreatuser);
     }
@@ -5481,7 +5481,7 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
         $textcreatuser = str_replace('{password}', $DataUserOut['subscription_url'], $textcreatuser);
         update("invoice", "user_info", $DataUserOut['subscription_url'], "id_invoice", $randomString);
     }
-    sendMessageService($marzban_list_get, $DataUserOut['configs'], $output_config_link, $DataUserOut['username'], $Shoppinginfo, $textcreatuser, $randomString, $user['Processing_value'], wireguard: $DataUserOut['wireguard'] ?? []);
+    sendMessageService($marzban_list_get, $DataUserOut['configs'], $output_config_link, $DataUserOut['username'], $Shoppinginfo, $textcreatuser, $randomString, $user['Processing_value'], wireguard: $DataUserOut['wireguard'] ?? [], openvpn: $DataUserOut['openvpn'] ?? []);
     $doneResult = sendmessage($from_id, $textbotlang['Admin']['addorder']['stepFive'], $keyboardadmin, 'HTML');
     if (!is_array($doneResult) || empty($doneResult['ok'])) {
         error_log('admin add-order: confirmation to admin ' . $from_id . ' was not delivered: ' . json_encode($doneResult));
@@ -5911,7 +5911,7 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
             return;
         }
         $randomString = bin2hex(random_bytes(5));
-        $output_config_link = $panel['sublink'] == "onsublink" ? $dataoutput['subscription_url'] : "";
+        $output_config_link = (($panel['sublink'] ?? '') === 'onsublink' || ($panel['type'] ?? '') === 'WGDashboard') ? (string) ($dataoutput['subscription_url'] ?? '') : '';
         $config = "";
         if ($panel['config'] == "onconfig" && is_array($dataoutput['configs'])) {
             foreach ($dataoutput['configs'] as $link) {
@@ -5928,14 +5928,14 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
         $textcreatuser = str_replace('{location}', $panel['name_panel'], $textcreatuser);
         $textcreatuser = str_replace('{day}', $text, $textcreatuser);
         $textcreatuser = str_replace('{volume}', $user['Processing_value_tow'], $textcreatuser);
-        $textcreatuser = str_replace('{config}', $output_config_link, $textcreatuser);
-        $textcreatuser = str_replace('{links}', $config, $textcreatuser);
-        $textcreatuser = str_replace('{links2}', $output_config_link, $textcreatuser);
+        $textcreatuser = str_replace('{config}', '', $textcreatuser);
+        $textcreatuser = str_replace('{links}', '', $textcreatuser);
+        $textcreatuser = str_replace('{links2}', '', $textcreatuser);
         if ($panel['type'] == "Manualsale" || $panel['type'] == "ibsng" || $panel['type'] == "mikrotik") {
             $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
             update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
         }
-        sendMessageService($panel, $dataoutput['configs'], $output_config_link, $dataoutput['username'], null, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? []);
+        sendMessageService($panel, $dataoutput['configs'], $output_config_link, $dataoutput['username'], null, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
     }
     update("user", "Processing_value", $panel['name_panel'], "id", $from_id);
     outtypepanel($panel['type'], $textbotlang['users']['selectoption']);

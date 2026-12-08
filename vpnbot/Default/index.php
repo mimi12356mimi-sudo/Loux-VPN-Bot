@@ -887,8 +887,8 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
     }
     $output_config_link = "";
     $config = "";
-    if ($marzban_list_get['sublink'] == "onsublink") {
-        $output_config_link = $dataoutput['subscription_url'];
+    if (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') {
+        $output_config_link = (string) ($dataoutput['subscription_url'] ?? '');
     }
     if ($marzban_list_get['config'] == "onconfig") {
         foreach ($dataoutput['configs'] as $configs) {
@@ -924,59 +924,22 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
     $textcreatuser = str_replace('{day}', $marzban_list_get['time_usertest'], $textcreatuser);
     $textcreatuser = str_replace('{volume}', $marzban_list_get['val_usertest'], $textcreatuser);
-    $textcreatuser = str_replace('{config}', "<code>{$config}{$output_config_link}</code>", $textcreatuser);
+    $textcreatuser = str_replace('{config}', '', $textcreatuser);
     if ($marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "ibsng") {
         $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
         update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
     }
-    if ($marzban_list_get['sublink'] == "onsublink") {
-        if ($marzban_list_get['type'] == "WGDashboard") {
-            $urlimage = "{$marzban_list_get['inboundid']}_{$dataoutput['username']}.conf";
-            file_put_contents($urlimage, $output_config_link);
-            telegram('senddocument', [
-                'chat_id' => $from_id,
-                'document' => new CURLFile($urlimage),
-                'caption' => $textcreatuser,
-                'parse_mode' => "HTML",
-            ]);
-            unlink($urlimage);
-        } else {
-            $urlimage = "$from_id$randomString.png";
-            $qrCode = createqrcode($output_config_link);
-            file_put_contents($urlimage, $qrCode->getString());
-            addBackgroundImage($urlimage, $qrCode, $Pathfiles . 'images.jpg');
-            telegram('sendphoto', [
-                'chat_id' => $from_id,
-                'photo' => new CURLFile($urlimage),
-                'caption' => $textcreatuser,
-                'parse_mode' => "HTML",
-            ]);
-            unlink($urlimage);
-        }
-    } elseif ($marzban_list_get['config'] == "onconfig") {
-        if (count($dataoutput['configs']) == 1) {
-            $urlimage = "$from_id$randomString.png";
-            $qrCode = createqrcode($config);
-            file_put_contents($urlimage, $qrCode->getString());
-            addBackgroundImage($urlimage, $qrCode, $Pathfiles . 'images.jpg');
-            telegram('sendphoto', [
-                'chat_id' => $from_id,
-                'photo' => new CURLFile($urlimage),
-                'caption' => $textcreatuser,
-                'parse_mode' => "HTML",
-            ]);
-            unlink($urlimage);
-        } else {
-            sendmessage($from_id, $textcreatuser, $usertestinfo, 'HTML');
-        }
-    } else {
-        sendmessage($from_id, $textcreatuser, $usertestinfo, 'HTML');
-    }
-    // Sanaei X-UI returns WireGuard share URIs separately from the subscription.
-    // Deliver the native .conf file as well as the subscription for test accounts.
-    if (($marzban_list_get['type'] ?? '') === 'x-ui_single' && !empty($dataoutput['wireguard'])) {
-        sendWireguardFiles($from_id, $dataoutput['wireguard'], (string)($dataoutput['username'] ?? $username_ac));
-    }
+    sendMessageService(
+        $marzban_list_get,
+        $dataoutput['configs'] ?? [],
+        $output_config_link,
+        $dataoutput['username'],
+        $usertestinfo,
+        $textcreatuser,
+        $randomString,
+        wireguard: $dataoutput['wireguard'] ?? [],
+        openvpn: $dataoutput['openvpn'] ?? []
+    );
     sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
     step('home', $from_id);
     if (in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customTextSequential', 'usernameSequential', 'numericIdSequential', 'agentCustomTextSequential'], true)) {
@@ -1543,137 +1506,46 @@ if (($text == $text_bot_var['btn_keyboard']['buy'] || $datain == 'buy') && $sett
         error_log('[YAZID reseller bot] Service created but invoice state could not be verified. invoice=' . $randomString . ' user=' . $from_id);
         sendmessage($from_id, "⚠️ سرویس در پنل ساخته شد؛ اما ثبت آن در فهرست سرویس‌ها نیاز به بررسی دارد. کد پیگیری: <code>{$randomString}</code>", null, 'HTML');
     }
-    $configqr = "";
-    $output_config_link = "";
-    $config = "";
-    if ($marzban_list_get['sublink'] == "onsublink") {
-        $output_config_link = $dataoutput['subscription_url'];
-    }
-    if ($marzban_list_get['config'] == "onconfig") {
-        if (isset($dataoutput['configs']) and count($dataoutput['configs']) != 0) {
-            foreach ($dataoutput['configs'] as $configs) {
-                $config .= "\n" . $configs;
-                $configqr .= $configs;
-            }
-        } else {
-            $config .= "";
-            $configqr .= "";
-        }
-    }
+    $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard')
+        ? (string) ($dataoutput['subscription_url'] ?? '')
+        : '';
     $textafterpay = "✅ سرویس با موفقیت ایجاد شد
 
 👤 نام کاربری سرویس : {username}
 🌿 نام سرویس:  {name_service}
 ‏🇺🇳 لوکیشن: {location}
 ⏳ مدت زمان: {day}  روز
-🗜 حجم سرویس:  {volume} گیگابایت
-
-لینک اتصال:
-{config}
-{links}
-";
+🗜 حجم سرویس:  {volume} گیگابایت";
     $textmanual = "✅ سرویس با موفقیت ایجاد شد
 
 👤 نام کاربری سرویس : {username}
 🌿 نام سرویس:  {name_service}
-🇺🇳 لوکیشن: {location}
-
- اطلاعات سرویس :
-{config}
-";
-    if ($marzban_list_get['type'] == "ibsng") {
-        $datatextbot['textafterpay'] = $datatextbot['textafterpayibsng'];
-    }
-    if ($marzban_list_get['type'] == "Manualsale") {
-        $textafterpay = $textmanual;
-    }
-    if ($marzban_list_get['type'] == "WGDashboard") {
-        $datatextbot['textafterpay'] = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  روز
-🗜 حجم سرویس:  {volume} گیگابایت
-
-🧑‍🦯 شما میتوانید شیوه اتصال را  با فشردن دکمه زیر و انتخاب سیستم عامل خود را دریافت کنید";
-    }
-    if (intval($datafactor['Service_time']) == 0)
-        $datafactor['Service_time'] = $textbotlang['users']['status']['unlimited'];
-    if (intval($datafactor['Volume_constraint']) == 0)
-        $datafactor['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
+🇺🇳 لوکیشن: {location}";
+    if (($marzban_list_get['type'] ?? '') === 'Manualsale') $textafterpay = $textmanual;
+    if (($marzban_list_get['type'] ?? '') === 'ibsng' && !empty($datatextbot['textafterpayibsng'])) $textafterpay = $datatextbot['textafterpayibsng'];
+    if (intval($datafactor['Service_time']) === 0) $datafactor['Service_time'] = $textbotlang['users']['status']['unlimited'];
+    if (intval($datafactor['Volume_constraint']) === 0) $datafactor['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
     $textcreatuser = str_replace('{username}', "<code>{$dataoutput['username']}</code>", $textafterpay);
     $textcreatuser = str_replace('{name_service}', $datafactor['name_product'], $textcreatuser);
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
     $textcreatuser = str_replace('{day}', $datafactor['Service_time'], $textcreatuser);
     $textcreatuser = str_replace('{volume}', $datafactor['Volume_constraint'], $textcreatuser);
-    $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
-    $textcreatuser = str_replace('{links}', "<code>{$config}</code>", $textcreatuser);
-    if (($marzban_list_get['type'] ?? '') === 'vpn_ui') {
-        $textcreatuser = str_replace("<code>OpenVPN</code>", "", $textcreatuser);
-        if ($marzban_list_get['sublink'] === 'onsublink' && !empty($dataoutput['subscription_url'])) {
-            $textcreatuser .= "\n\n🔗 لینک اشتراک:\n<code>" . htmlspecialchars((string) $dataoutput['subscription_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>";
-        }
-    }
-    if (intval($datafactor['Volume_constraint']) == 0) {
-        $textcreatuser = str_replace('گیگابایت', "", $textcreatuser);
-    }
-    if ($marzban_list_get['type'] == "ibsng") {
-        $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
+    if (intval($datafactor['Volume_constraint']) === 0) $textcreatuser = str_replace('گیگابایت', '', $textcreatuser);
+    if (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $textcreatuser = str_replace('{password}', (string) ($dataoutput['subscription_url'] ?? ''), $textcreatuser);
         update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
     }
-    if (($marzban_list_get['type'] ?? '') === 'vpn_ui') {
-        sendmessage($from_id, $textcreatuser, null, 'HTML');
-        $openVpnData = is_array($dataoutput['openvpn'] ?? null) ? $dataoutput['openvpn'] : [];
-        $sentOpenVpn = false;
-        foreach (['udp', 'tcp'] as $openVpnProtocol) {
-            if (!empty($openVpnData['profiles'][$openVpnProtocol])) {
-                $sent = sendOpenVpnFile($from_id, $openVpnData, $openVpnProtocol);
-                $sentOpenVpn = $sentOpenVpn || (is_array($sent) && !empty($sent['ok']));
-            }
-        }
-        if (!$sentOpenVpn) {
-            error_log('[YAZID reseller bot] VPN-UI account created but OpenVPN file delivery failed. invoice=' . $randomString);
-            sendmessage($from_id, "⚠️ سرویس ساخته شد اما ارسال فایل OpenVPN از تلگرام ناموفق بود. از بخش «سرویس‌های من» دوباره دریافت کن یا کد پیگیری را به پشتیبانی بده: <code>{$randomString}</code>", null, 'HTML');
-        }
-    } elseif ($marzban_list_get['type'] == "Manualsale" || $marzban_list_get['type'] == "ibsng") {
-        sendmessage($from_id, $textcreatuser, null, 'HTML');
-    } else {
-        if (count($dataoutput['configs']) != 1 and $marzban_list_get['config'] == "onconfig") {
-            sendmessage($from_id, $textcreatuser, null, 'HTML');
-        } else {
-            if ($marzban_list_get['sublink'] == "offsublink") {
-                $output_config_link = $configqr;
-            }
-            if ($marzban_list_get['type'] == "WGDashboard") {
-                $urlimage = "{$marzban_list_get['inboundid']}_{$dataoutput['username']}.conf";
-                file_put_contents($urlimage, $output_config_link);
-                telegram('senddocument', [
-                    'chat_id' => $from_id,
-                    'document' => new CURLFile($urlimage),
-                    'caption' => $textcreatuser,
-                    'parse_mode' => "HTML",
-                ]);
-                unlink($urlimage);
-            } else {
-                $urlimage = "$from_id$randomString.png";
-                $qrCode = createqrcode($output_config_link);
-                file_put_contents($urlimage, $qrCode->getString());
-                addBackgroundImage($urlimage, $qrCode, $Pathfiles . 'images.jpg');
-                telegram('sendphoto', [
-                    'chat_id' => $from_id,
-                    'photo' => new CURLFile($urlimage),
-                    'caption' => $textcreatuser,
-                    'parse_mode' => "HTML",
-                ]);
-                unlink($urlimage);
-            }
-        }
-    }
-    // Sanaei WireGuard configs are separate from the subscription URL; send each .conf file too.
-    if (($marzban_list_get['type'] ?? '') === 'x-ui_single' && !empty($dataoutput['wireguard'])) {
-        sendWireguardFiles($from_id, $dataoutput['wireguard'], (string)($dataoutput['username'] ?? 'wireguard'));
-    }
+    sendMessageService(
+        $marzban_list_get,
+        $dataoutput['configs'] ?? [],
+        $output_config_link,
+        $dataoutput['username'],
+        null,
+        $textcreatuser,
+        $randomString,
+        wireguard: $dataoutput['wireguard'] ?? [],
+        openvpn: $dataoutput['openvpn'] ?? []
+    );
     sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
     if (intval($userbotbalance['pricediscount']) != 0) {
         $resultper = ($datafactor['price_productMain'] * $userbotbalance['pricediscount']) / 100;

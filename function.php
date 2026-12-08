@@ -1411,7 +1411,7 @@ function DirectPayment($order_id, $image = 'images.jpg')
             }
             return;
         }
-        $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? ($dataoutput['subscription_url'] ?? '') : "";
+        $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') ? (string) ($dataoutput['subscription_url'] ?? '') : '';
         $deliveryButtons = [];
         if ($output_config_link !== '') {
             $deliveryButtons[] = ['text' => $textbotlang['users']['status']['linksub'], 'callback_data' => 'subscriptionurl_' . $get_invoice['id_invoice']];
@@ -2954,102 +2954,67 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
 {
     global $from_id, $textbotlang;
     $user_id = $user_id == null ? $from_id : $user_id;
-    if (isTelegramChatIdEmpty($user_id)) {
-        return;
+    if (isTelegramChatIdEmpty($user_id)) return;
+
+    $panelType = (string) ($panel_info['type'] ?? '');
+    $subscription = trim((string) $sub_link);
+    $isWireguardDashboard = $panelType === 'WGDashboard';
+    foreach (['{config}', '{links}', '{links2}'] as $placeholder) $caption = str_replace($placeholder, '', $caption);
+    $caption = preg_replace('/(?:لینک اتصال|کانفیگ اتصال)\s*:\s*/u', '', $caption);
+    $caption = trim(preg_replace("/\n{3,}/", "\n\n", $caption));
+
+    $configItems = is_array($config) ? $config : (is_string($config) ? [$config] : []);
+    $configItems = array_values(array_filter($configItems, static function ($item) {
+        if (!is_string($item)) return false;
+        $item = trim($item);
+        return $item !== '' && strcasecmp($item, 'OpenVPN') !== 0 && stripos($item, 'wireguard://') !== 0;
+    }));
+
+    // WGDashboard returns the actual .conf payload in subscription_url, not a URL.
+    $receiptRows = [];
+    if (!$isWireguardDashboard && $subscription !== '' && ($panel_info['sublink'] ?? 'offsublink') === 'onsublink') {
+        $label = $textbotlang['users']['status']['linksub'] ?? '🔗 کپی لینک اشتراک';
+        $id = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $invoice_id);
+        $button = ['text' => $label, 'copy_text' => ['text' => $subscription]];
+        if (!filter_var($subscription, FILTER_VALIDATE_URL) || mb_strlen($subscription, 'UTF-8') > 256) {
+            $button = ['text' => $label, 'callback_data' => 'subscriptionurl_' . $id];
+        }
+        $receiptRows[] = [$button];
+    }
+    sendmessage($user_id, $caption, $receiptRows ? json_encode(['inline_keyboard' => $receiptRows], JSON_UNESCAPED_UNICODE) : null, 'HTML');
+
+    if ($isWireguardDashboard && $subscription !== '') {
+        $filePath = qrTempPath(bin2hex(random_bytes(8)) . '.conf');
+        if (@file_put_contents($filePath, $subscription, LOCK_EX) !== false) {
+            telegram('sendDocument', [
+                'chat_id' => $user_id,
+                'document' => new CURLFile($filePath, 'text/plain', (substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username_service), 0, 24) ?: 'YAZID') . '.conf'),
+                'caption' => '📥 فایل کانفیگ WireGuard',
+            ]);
+        }
+        @unlink($filePath);
     }
 
-    // One clean receipt message: service details first, then exactly the
-    // available delivery actions in this order: subscription, configurations.
-    $markup = is_array($reply_markup) ? $reply_markup : json_decode((string) $reply_markup, true);
-    $delivery = [];
-    if (is_array($markup) && isset($markup['inline_keyboard']) && is_array($markup['inline_keyboard'])) {
-        foreach ($markup['inline_keyboard'] as $row) {
-            if (!is_array($row)) continue;
-            foreach ($row as $button) {
-                if (!is_array($button)) continue;
-                $callback = (string) ($button['callback_data'] ?? '');
-                if (str_starts_with($callback, 'subscriptionurl_')) {
-                    // Telegram CopyTextButton copies a short URL directly when tapped.
-                    // Test flows may append config lines after the URL; use the first line only.
-                    $subscriptionCandidate = trim(explode("\n", trim((string) $sub_link), 2)[0]);
-                    if (filter_var($subscriptionCandidate, FILTER_VALIDATE_URL)
-                        && mb_strlen($subscriptionCandidate, 'UTF-8') <= 256) {
-                        $button = [
-                            'text' => (string) ($button['text'] ?? '🔗 کپی لینک اشتراک'),
-                            'copy_text' => ['text' => $subscriptionCandidate],
-                        ];
-                    }
-                    $delivery['subscription'] = $button;
-                } elseif (str_starts_with($callback, 'config_')) {
-                    // Short single V2Ray links can be copied directly. VPN-UI
-                    // OpenVPN is still delivered as .ovpn files via its existing action.
-                    $configItems = is_array($config) ? $config : (is_string($config) ? [$config] : []);
-                    $copyConfig = count($configItems) === 1 ? trim((string) reset($configItems)) : '';
-                    if ($copyConfig !== '' && strcasecmp($copyConfig, 'OpenVPN') !== 0
-                        && filter_var($copyConfig, FILTER_VALIDATE_URL)
-                        && mb_strlen($copyConfig, 'UTF-8') <= 256) {
-                        $button = [
-                            'text' => (string) ($button['text'] ?? '📋 کپی کانفیگ'),
-                            'copy_text' => ['text' => $copyConfig],
-                        ];
-                    }
-                    $delivery['config'] = $button;
-                }
+    // Separate config action/message is deliberately placed after the subscription button.
+    // OpenVPN and WireGuard are file-only, never raw text configs.
+    if (($panel_info['config'] ?? 'offconfig') === 'onconfig' && $configItems) {
+        $id = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $invoice_id);
+        $button = ['text' => $textbotlang['users']['status']['config'] ?? '📥 دریافت کانفیگ', 'callback_data' => 'config_' . $id];
+        if (count($configItems) === 1) {
+            $candidate = trim((string) $configItems[0]);
+            if (filter_var($candidate, FILTER_VALIDATE_URL) && mb_strlen($candidate, 'UTF-8') <= 256) {
+                $button = ['text' => '📋 کپی کانفیگ', 'copy_text' => ['text' => $candidate]];
             }
         }
-    }
-    $orderedRows = [];
-    if (isset($delivery['subscription'])) $orderedRows[] = [$delivery['subscription']];
-    if (isset($delivery['config'])) $orderedRows[] = [$delivery['config']];
-    $hasConfigButton = isset($delivery['config']);
-    // Keep connection guidance directly under the two delivery actions.
-    if ($orderedRows) {
-        $orderedRows[] = [[
-            'text' => $textbotlang['keyboard']['viewTutorial'] ?? '📚 آموزش اتصال',
-            'callback_data' => 'helpbtn',
-        ]];
-    }
-    $cleanMarkup = $orderedRows ? json_encode(['inline_keyboard' => $orderedRows], JSON_UNESCAPED_UNICODE) : null;
-
-    // Always include the subscription URL in the purchase receipt as well as
-    // any subscription action button, so VPN-UI users receive both artifacts.
-    if (is_string($sub_link) && trim($sub_link) !== '') {
-        $caption .= "\n\n🔗 لینک اشتراک:\n<code>" . htmlspecialchars(trim($sub_link), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>";
-    }
-    sendmessage($user_id, $caption, $cleanMarkup, 'HTML');
-
-    if (($panel_info['config'] ?? 'offconfig') === 'onconfig') {
-        // Some legacy purchase paths passed config data here but forgot to create
-        // a config callback. Deliver those links directly so the customer never
-        // receives only a "service created" receipt without connection details.
-        if (!$hasConfigButton) {
-            $configItems = is_array($config) ? $config : (is_string($config) ? [$config] : []);
-            foreach ($configItems as $configItem) {
-                if (!is_string($configItem)) continue;
-                $configItem = trim($configItem);
-                if ($configItem === '' || strcasecmp($configItem, 'OpenVPN') === 0) continue;
-                sendmessage(
-                    $user_id,
-                    "📥 کانفیگ اتصال:\n<code>" . htmlspecialchars($configItem, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>",
-                    null,
-                    'HTML'
-                );
-            }
-        }
-
-        // Native WireGuard files respect the panel's config-delivery toggle.
-        sendWireguardFiles($user_id, $wireguard, $username_service);
+        sendmessage($user_id, '📥 <b>کانفیگ اتصال</b>', json_encode(['inline_keyboard' => [[$button]]], JSON_UNESCAPED_UNICODE), 'HTML');
     }
 
-    // OpenVPN profiles returned by VPN-UI are explicit per-customer credentials.
-    // Always deliver them when present; do not silently suppress them because
-    // a generic config toggle was left disabled in the panel record.
+    // Native WireGuard always arrives as a .conf file, even when generic config is disabled.
+    sendWireguardFiles($user_id, $wireguard, $username_service);
+
+    // VPN-UI/OpenVPN is delivered only as .ovpn files; subscription is a separate copy action.
     if (is_array($openvpn['profiles'] ?? null) && !empty($openvpn['profiles'])) {
-        foreach (['udp', 'tcp'] as $protocol) {
-            if (!empty($openvpn['profiles'][$protocol])) {
-                sendOpenVpnFile($user_id, $openvpn, $protocol);
-            }
-        }
+        foreach (['udp', 'tcp'] as $protocol) if (!empty($openvpn['profiles'][$protocol])) sendOpenVpnFile($user_id, $openvpn, $protocol);
     } elseif (!empty($openvpn['content'])) {
         sendOpenVpnFile($user_id, $openvpn);
     }

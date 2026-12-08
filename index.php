@@ -1515,7 +1515,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     // One tap delivers every available configuration together, rather than
     // sending the user into a confusing per-link selection menu.
     $allConfigLinks = array_values(array_filter($DataUserOut['links'], static function ($link) {
-        return is_string($link) && trim($link) !== '';
+        return is_string($link) && trim($link) !== '' && stripos(trim($link), 'wireguard://') !== 0;
     }));
     if (!$allConfigLinks) {
         sendmessage($from_id, $textbotlang['users']['status']['configReadError'], null, 'html');
@@ -3399,12 +3399,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     $output_config_link = "";
     $config = "";
-    $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? $dataoutput['subscription_url'] : "";
-    if ($marzban_list_get['config'] == "onconfig" && is_array($dataoutput['configs'])) {
-        for ($i = 0; $i < count($dataoutput['configs']); ++$i) {
-            $output_config_link .= "\n" . $dataoutput['configs'][$i];
-        }
-    }
+    $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') ? (string) ($dataoutput['subscription_url'] ?? '') : '';
+    // Subscription and configuration are delivered separately by sendMessageService.
 
     // Give test users direct access to their subscription and individual configs.
     $testDeliveryButtons = [];
@@ -4453,7 +4449,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     update("invoice", "Status", "active", "username", $username_ac);
     $output_config_link = "";
     $config = "";
-    $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? $dataoutput['subscription_url'] : "";
+    $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') ? (string) ($dataoutput['subscription_url'] ?? '') : '';
     if ($marzban_list_get['config'] == "onconfig" && is_array($dataoutput['configs'])) {
         foreach ($dataoutput['configs'] as $link) {
             $config .= "\n" . $link;
@@ -5036,7 +5032,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $Status = "active";
         $stmt->execute([$from_id, $randomString, $username_acc, $date, $user['Processing_value'], $info_product['name_product'], $single_price, $info_product['Volume_constraint'], $info_product['Service_time'], $Status, $notifctions]);
         $config = "";
-        $output_config_link = $marzban_list_get['sublink'] == "onsublink" ? $dataoutput['subscription_url'] : "";
+        $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') ? (string) ($dataoutput['subscription_url'] ?? '') : '';
         if ($marzban_list_get['config'] == "onconfig") {
             if (is_array($dataoutput['configs'])) {
                 foreach ($dataoutput['configs'] as $configs) {
