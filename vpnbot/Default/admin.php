@@ -1,6 +1,6 @@
 <?php
 
-require_once $Pathfiles . 'panel/manual_store_admin.php';
+require_once $Pathfiles . 'panel/manual_store_lib.php';
 
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
@@ -51,9 +51,6 @@ $saveAgentBotSetting = static function (array $newSetting) use ($ApiToken): bool
     return true;
 };
 
-if (yazid_manual_store_admin_handle($pdo, $ApiToken, (int) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [], is_array($user) ? $user : [], (string) $keyboardadmin)) {
-    return;
-}
 
 $agentTestAccessModes = [
     'all' => 'همه کاربران (قدیمی و جدید)',
