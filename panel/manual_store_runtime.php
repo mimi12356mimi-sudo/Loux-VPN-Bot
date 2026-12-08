@@ -158,6 +158,23 @@ function yazid_manual_store_handle_customer(
     }
 
     if ($callbackData === 'manual_store_orders' || trim($text) === '/orders') {
+        $pendingStmt = $pdo->prepare("SELECT id FROM manual_store_orders WHERE bot_token = ? AND user_id = ? AND status IN ('pending', 'delivering') ORDER BY id ASC LIMIT 3");
+        $pendingStmt->execute([$botToken, $userId]);
+        foreach ($pendingStmt->fetchAll(PDO::FETCH_COLUMN) as $pendingOrderId) {
+            try {
+                $retryResult = yazid_manual_store_finish_purchase(
+                    $pdo,
+                    $botToken,
+                    (int) $pendingOrderId,
+                    static fn(array $order): array => yazid_manual_store_send_telegram($order, $chatId)
+                );
+                if (!empty($retryResult['refunded'])) {
+                    sendmessage($chatId, '❌ تحویل سفارش ناموفق بود و مبلغ آن به کیف پولت برگشت داده شد.', null, 'HTML');
+                }
+            } catch (Throwable $e) {
+                error_log('YAZID manual store order retry failed: ' . $e->getMessage());
+            }
+        }
         $orders = yazid_manual_store_orders($pdo, $botToken, $userId, 10);
         if (!$orders) {
             $edit('📦 هنوز سفارشی از فروشگاه دستی ثبت نکرده‌ای.', [
