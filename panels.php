@@ -32,8 +32,10 @@ class ManagePanel
             return $hasRemote && $hasProto && $hasClientOrDevice;
         };
         $existingWireguard = $result['wireguard'] ?? [];
-        if (is_string($existingWireguard)) {
+        if (is_string($existingWireguard) && !$isWireguard($existingWireguard)) {
             $existingWireguard = preg_split('/\r\n|\r|\n/', $existingWireguard) ?: [];
+        } elseif (is_string($existingWireguard)) {
+            $existingWireguard = [$existingWireguard];
         }
         if (is_array($existingWireguard)) {
             foreach ($existingWireguard as $link) {
@@ -44,6 +46,15 @@ class ManagePanel
         foreach (['configs', 'links', 'links2'] as $key) {
             if (!array_key_exists($key, $result)) continue;
             $items = $result[$key];
+            if (is_string($items) && ($isWireguard($items) || $isOpenVpnProfile($items))) {
+                if ($isWireguard($items)) {
+                    $wireguard[] = trim($items);
+                    $result[$key] = [];
+                } else {
+                    $result[$key] = [trim($items)];
+                }
+                continue;
+            }
             if (is_string($items)) $items = preg_split('/\r\n|\r|\n/', $items) ?: [];
             if (!is_array($items)) continue;
             $regular = [];
