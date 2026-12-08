@@ -29,6 +29,7 @@ function yazid_manual_store_handle_customer(
     bool $allowNullUserTenant = false
 ): bool {
     $isCallback = $callbackData !== '' && !empty($update['callback_query']['id']);
+    if ($isCallback) telegram('answerCallbackQuery', ['callback_query_id' => $update['callback_query']['id']]);
     $edit = static function (string $message, array $keyboard = []) use ($chatId, $messageId, $isCallback): void {
         $markup = $keyboard ? json_encode($keyboard, JSON_UNESCAPED_UNICODE) : null;
         if ($isCallback && $messageId > 0) {
