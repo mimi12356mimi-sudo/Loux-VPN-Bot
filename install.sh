@@ -1541,7 +1541,7 @@ function renew_ssl() {
     banner
     _sec "SSL certificate management"
     local cfg="$BOT_DIR_DEFAULT/config.php" current_domain="" action domain force_flag="--keep-until-expiring"
-    if [ -f "$cfg" ]; then current_domain=$(sed -n "s/.*\\$domainhosts[[:space:]]*=[[:space:]]*['\\\"]\\([^'\\\"]*\\)['\\\"].*/\\1/p" "$cfg" | head -n1); fi
+    if [ -f "$cfg" ]; then current_domain=$(awk -F"'" '/^\$domainhosts[[:space:]]*=/ {print $2; exit}' "$cfg"); fi
     [ -z "$current_domain" ] && current_domain="$(state_get DOMAIN)"
     echo -e " $C_DIM Current domain: $current_domain $CR"
     _mi 1 "Keep current domain and renew/check SSL"
@@ -1561,7 +1561,7 @@ function renew_ssl() {
     local http_vhost="/etc/apache2/sites-available/$domain.conf" ssl_vhost="/etc/apache2/sites-available/$domain-ssl.conf"
     if [ "$action" = "3" ]; then
         local primary_domain=""
-        [ -f "$cfg" ] && primary_domain=$(sed -n "s/.*\\$domainhosts[[:space:]]*=[[:space:]]*['\\\"]\\([^'\\\"]*\\)['\\\"].*/\\1/p" "$cfg" | head -n1)
+        [ -f "$cfg" ] && primary_domain=$(awk -F"'" '/^\$domainhosts[[:space:]]*=/ {print $2; exit}' "$cfg")
         if [ "$domain" = "$primary_domain" ]; then
             printf "This is the primary domain. Enter an already-installed replacement domain (blank cancels): "; local replacement_domain; read -r replacement_domain
             if [[ ! "$replacement_domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]] || [ ! -f "/etc/letsencrypt/live/$replacement_domain/fullchain.pem" ] || [ ! -f "/etc/apache2/sites-available/$replacement_domain-ssl.conf" ]; then
@@ -1618,7 +1618,6 @@ function renew_ssl() {
         AllowOverride All
         Require all granted
     </Directory>
-    Include /etc/apache2/conf-available/phpmyadmin.conf
     ErrorLog \${APACHE_LOG_DIR}/$domain-error.log
     CustomLog \${APACHE_LOG_DIR}/$domain-access.log combined
 </VirtualHost>
@@ -1655,7 +1654,6 @@ EOF
         AllowOverride All
         Require all granted
     </Directory>
-    Include /etc/apache2/conf-available/phpmyadmin.conf
     ErrorLog \${APACHE_LOG_DIR}/$domain-ssl-error.log
     CustomLog \${APACHE_LOG_DIR}/$domain-ssl-access.log combined
 </VirtualHost>
