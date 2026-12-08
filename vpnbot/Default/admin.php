@@ -578,7 +578,7 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     step("support_reply", $from_id);
     sendmessage($from_id, "✍️ پاسخ خود را برای کاربر ارسال کنید.\nکد تیکت: <code>{$tracking}</code>", $keyboardadmin, 'HTML');
     return;
-} elseif ($user['step'] == "support_reply") {
+ } elseif ($user['step'] == "support_reply") {
     $tracking = (string) ($user['Processing_value'] ?? '');
     $ticket = select("support_message", "*", "Tracking", $tracking, "select");
     if (!$ticket || ($ticket['status'] ?? '') !== 'Pending') {
@@ -586,24 +586,32 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
         step("home", $from_id);
         return;
     }
-    $replyText = trim((string) $text);
-    if ($replyText === '' || mb_strlen($replyText, 'UTF-8') > 3500) {
-        sendmessage($from_id, "پاسخ باید بین ۱ تا ۳۵۰۰ کاراکتر باشد.", $keyboardadmin, 'HTML');
+    $replyIncoming = is_array($update['message'] ?? null) ? $update['message'] : [];
+    $replyType = yazidSupportMessageType($replyIncoming);
+    $replyText = trim((string) ($replyIncoming['text'] ?? $replyIncoming['caption'] ?? ''));
+    $replyAllowed = ['text','photo','video','document','audio','voice','video_note','animation','sticker','contact','location','venue'];
+    if (!in_array($replyType, $replyAllowed, true) || (int)($replyIncoming['message_id'] ?? 0) < 1
+        || ($replyType === 'text' && ($replyText === '' || mb_strlen($replyText, 'UTF-8') > 3500))) {
+        sendmessage($from_id, "❌ پاسخ باید متن یا یکی از رسانه‌های پشتیبانی‌شده باشد.", $keyboardadmin, 'HTML');
         return;
     }
-    $customerId = (string) $ticket['iduser'];
-    $replyMessage = "🎧 <b>پاسخ پشتیبانی</b>\nکد پیگیری: <code>{$tracking}</code>\n\n{$replyText}";
-    $sendResult = sendmessage($customerId, $replyMessage, null, 'HTML');
-    if (is_array($sendResult) && array_key_exists('ok', $sendResult) && !$sendResult['ok']) {
-        sendmessage($from_id, "❌ ارسال پاسخ به کاربر ناموفق بود؛ تیکت باز باقی ماند.", $keyboardadmin, 'HTML');
-        step("home", $from_id);
+    $customerId = (string)$ticket['iduser'];
+    $replyResult = yazidSupportCopyMessage($customerId,(string)$from_id,(int)$replyIncoming['message_id']);
+    if (empty($replyResult['ok'])) {
+        sendmessage($from_id,"❌ ارسال پاسخ ناموفق بود؛ تیکت باز باقی ماند.\n".htmlspecialchars((string)($replyResult['description'] ?? 'خطای تلگرام'),ENT_QUOTES,'UTF-8'),$keyboardadmin,'HTML');
+        step("home",$from_id);
         return;
     }
-    update("support_message", "result", $replyText, "Tracking", $tracking);
-    update("support_message", "idsupport", (string) $from_id, "Tracking", $tracking);
-    update("support_message", "status", "Answered", "Tracking", $tracking);
-    sendmessage($from_id, "✅ پاسخ تیکت {$tracking} برای کاربر ارسال شد.", $keyboardadmin, 'HTML');
-    step("home", $from_id);
+    $replyPayload = yazidSupportEncodePayload(['type'=>$replyType,'message_id'=>(int)$replyIncoming['message_id'],'chat_id'=>(string)($replyIncoming['chat']['id'] ?? $from_id),'telegram_message_id'=>(int)($replyResult['result']['message_id'] ?? 0),'message'=>$replyIncoming]);
+    $saveReply = $pdo->prepare("UPDATE support_message SET result = ?, idsupport = ?, status = 'Answered', reply_payload = ? WHERE Tracking = ? AND status = 'Pending'");
+    $saveReply->execute([yazidSupportMessageSummary($replyIncoming),(string)$from_id,$replyPayload,$tracking]);
+    if ($saveReply->rowCount() < 1) {
+        sendmessage($from_id,"⚠️ پاسخ ارسال شد اما وضعیت تیکت هم‌زمان تغییر کرده؛ کد پیگیری: {$tracking}",$keyboardadmin,'HTML');
+        step("home",$from_id);
+        return;
+    }
+    sendmessage($from_id,"✅ پاسخ رسانه‌ای/متنی تیکت {$tracking} برای کاربر ارسال شد.",$keyboardadmin,'HTML');
+    step("home",$from_id);
     return;
 } elseif (preg_match('/^manageuser_(\d+)$/', (string) $datain, $manageMatch)) {
     $targetUserId = $manageMatch[1];
