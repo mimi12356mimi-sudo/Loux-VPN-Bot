@@ -587,24 +587,65 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
         return;
     }
     $replyIncoming = is_array($update['message'] ?? null) ? $update['message'] : [];
+    $replyText = trim((string)($replyIncoming['text'] ?? ''));
+    $previousPayload = json_decode((string)($ticket['reply_payload'] ?? '{}'), true);
+    if (!is_array($previousPayload)) $previousPayload = [];
+    if ($replyText === '/done') {
+        $albumIds = is_array($previousPayload['message_ids'] ?? null) ? $previousPayload['message_ids'] : [];
+        if (empty($previousPayload['media_group_id']) || !$albumIds) {
+            sendmessage($from_id, "ℹ️ برای بستن پاسخ عادی، پیام را ارسال کن؛ دستور /done فقط برای پایان آلبوم است.", $keyboardadmin, 'HTML');
+            return;
+        }
+        $albumResult = yazidSupportCopyMessages((string)$ticket['iduser'], (string)$from_id, $albumIds);
+        if (empty($albumResult['ok'])) {
+            sendmessage($from_id, "❌ ارسال آلبوم ناموفق بود؛ تیکت باز باقی ماند.\\n".htmlspecialchars((string)($albumResult['description'] ?? 'خطای تلگرام'),ENT_QUOTES,'UTF-8'),$keyboardadmin,'HTML');
+            return;
+        }
+        $previousPayload['telegram_result'] = $albumResult['result'] ?? [];
+        $saveAlbumReply = $pdo->prepare("UPDATE support_message SET result = ?, idsupport = ?, status = 'Answered', reply_payload = ? WHERE Tracking = ? AND status = 'Pending'");
+        $saveAlbumReply->execute(['[آلبوم پاسخ - '.count($albumIds).' فایل]',(string)$from_id,yazidSupportEncodePayload($previousPayload),$tracking]);
+        sendmessage($from_id,"✅ آلبوم پاسخ تیکت {$tracking} برای کاربر ارسال شد.",$keyboardadmin,'HTML');
+        step("home",$from_id);
+        return;
+    }
     $replyType = yazidSupportMessageType($replyIncoming);
-    $replyText = trim((string) ($replyIncoming['text'] ?? $replyIncoming['caption'] ?? ''));
+    $replyText = trim((string)($replyIncoming['text'] ?? $replyIncoming['caption'] ?? ''));
     $replyAllowed = ['text','photo','video','document','audio','voice','video_note','animation','sticker','contact','location','venue'];
-    if (!in_array($replyType, $replyAllowed, true) || (int)($replyIncoming['message_id'] ?? 0) < 1
-        || ($replyType === 'text' && ($replyText === '' || mb_strlen($replyText, 'UTF-8') > 3500))) {
-        sendmessage($from_id, "❌ پاسخ باید متن یا یکی از رسانه‌های پشتیبانی‌شده باشد.", $keyboardadmin, 'HTML');
+    if (!in_array($replyType,$replyAllowed,true) || (int)($replyIncoming['message_id'] ?? 0)<1
+        || ($replyType==='text' && ($replyText==='' || mb_strlen($replyText,'UTF-8')>3500))) {
+        sendmessage($from_id,"❌ پاسخ باید متن یا یکی از رسانه‌های پشتیبانی‌شده باشد.",$keyboardadmin,'HTML');
+        return;
+    }
+    $replyGroupId = trim((string)($replyIncoming['media_group_id'] ?? ''));
+    if ($replyGroupId !== '') {
+        if (!empty($previousPayload['media_group_id']) && (string)$previousPayload['media_group_id'] !== $replyGroupId) {
+            sendmessage($from_id,"⚠️ آلبوم قبلی هنوز ارسال نشده؛ ابتدا /done را بفرست.",$keyboardadmin,'HTML');
+            return;
+        }
+        $ids = is_array($previousPayload['message_ids'] ?? null) ? array_map('intval',$previousPayload['message_ids']) : [];
+        if (!in_array((int)$replyIncoming['message_id'],$ids,true)) $ids[] = (int)$replyIncoming['message_id'];
+        $previousPayload['media_group_id'] = $replyGroupId;
+        $previousPayload['message_ids'] = $ids;
+        $previousPayload['type'] = 'media_group';
+        $previousPayload['chat_id'] = (string)($replyIncoming['chat']['id'] ?? $from_id);
+        $savePendingAlbum = $pdo->prepare("UPDATE support_message SET result = ?, idsupport = ?, reply_payload = ? WHERE Tracking = ? AND status = 'Pending'");
+        $savePendingAlbum->execute(['[آلبوم پاسخ در حال دریافت - '.count($ids).' فایل]',(string)$from_id,yazidSupportEncodePayload($previousPayload),$tracking]);
+        sendmessage($from_id,"📥 فایل آلبوم ثبت شد (".count($ids)."). بعد از ارسال همه فایل‌ها دستور /done را بفرست.",$keyboardadmin,'HTML');
+        return;
+    }
+    if (!empty($previousPayload['media_group_id'])) {
+        sendmessage($from_id,"⚠️ آلبوم هنوز در حال دریافت است؛ بعد از آخرین فایل /done را بفرست.",$keyboardadmin,'HTML');
         return;
     }
     $customerId = (string)$ticket['iduser'];
     $replyResult = yazidSupportCopyMessage($customerId,(string)$from_id,(int)$replyIncoming['message_id']);
     if (empty($replyResult['ok'])) {
-        sendmessage($from_id,"❌ ارسال پاسخ ناموفق بود؛ تیکت باز باقی ماند.\n".htmlspecialchars((string)($replyResult['description'] ?? 'خطای تلگرام'),ENT_QUOTES,'UTF-8'),$keyboardadmin,'HTML');
-        step("home",$from_id);
+        sendmessage($from_id,"❌ ارسال پاسخ ناموفق بود؛ تیکت باز باقی ماند.\\n".htmlspecialchars((string)($replyResult['description'] ?? 'خطای تلگرام'),ENT_QUOTES,'UTF-8'),$keyboardadmin,'HTML');
         return;
     }
-    $replyPayload = yazidSupportEncodePayload(['type'=>$replyType,'message_id'=>(int)$replyIncoming['message_id'],'chat_id'=>(string)($replyIncoming['chat']['id'] ?? $from_id),'telegram_message_id'=>(int)($replyResult['result']['message_id'] ?? 0),'message'=>$replyIncoming]);
+    $replyPayload = ['type'=>$replyType,'message_id'=>(int)$replyIncoming['message_id'],'chat_id'=>(string)($replyIncoming['chat']['id'] ?? $from_id),'telegram_message_id'=>(int)($replyResult['result']['message_id'] ?? 0),'message'=>$replyIncoming];
     $saveReply = $pdo->prepare("UPDATE support_message SET result = ?, idsupport = ?, status = 'Answered', reply_payload = ? WHERE Tracking = ? AND status = 'Pending'");
-    $saveReply->execute([yazidSupportMessageSummary($replyIncoming),(string)$from_id,$replyPayload,$tracking]);
+    $saveReply->execute([yazidSupportMessageSummary($replyIncoming),(string)$from_id,yazidSupportEncodePayload($replyPayload),$tracking]);
     if ($saveReply->rowCount() < 1) {
         sendmessage($from_id,"⚠️ پاسخ ارسال شد اما وضعیت تیکت هم‌زمان تغییر کرده؛ کد پیگیری: {$tracking}",$keyboardadmin,'HTML');
         step("home",$from_id);
