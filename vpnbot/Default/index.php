@@ -916,38 +916,21 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
             $config .= "\n" . $configs;
         }
     }
-    $datatextbot['textaftertext'] = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  ساعت
-🗜 حجم سرویس:  {volume} مگابایت
-
-لینک اتصال:
-{config}";
-    if ($marzban_list_get['type'] == "WGDashboard") {
-        $datatextbot['textaftertext'] = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  ساعت
-🗜 حجم سرویس:  {volume} مگابایت
-
-🧑‍🦯 شما میتوانید شیوه اتصال را  با فشردن دکمه زیر و انتخاب سیستم عامل خود را دریافت کنید";
+    // Use the same polished, editable Persian test receipt as the main YAZID bot.
+    $testReceiptTemplate = $textbotlang['textbot']['afterText'] ?? '🧪 دسترسی آزمایشی شما فعال شد';
+    if (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $testReceiptTemplate = $textbotlang['textbot']['afterTextIbsng'] ?? $testReceiptTemplate;
     }
-    if ($marzban_list_get['type'] == "ibsng") {
-        $datatextbot['textafterpay'] = $datatextbot['textafterpayibsng'];
-    }
-    $textcreatuser = str_replace('{username}', $dataoutput['username'], $datatextbot['textaftertext']);
+    $textcreatuser = str_replace('{username}', $dataoutput['username'], $testReceiptTemplate);
     $textcreatuser = str_replace('{name_service}', "تست", $textcreatuser);
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
     $textcreatuser = str_replace('{day}', $marzban_list_get['time_usertest'], $textcreatuser);
     $textcreatuser = str_replace('{volume}', $marzban_list_get['val_usertest'], $textcreatuser);
     $textcreatuser = str_replace('{config}', '', $textcreatuser);
-    if ($marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "ibsng") {
-        $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
+    $textcreatuser = str_replace('{links}', '', $textcreatuser);
+    $textcreatuser = str_replace('{links2}', '', $textcreatuser);
+    if (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $textcreatuser = str_replace('{password}', (string) ($dataoutput['subscription_url'] ?? ''), $textcreatuser);
         update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
     }
     sendMessageService(
