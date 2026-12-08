@@ -94,6 +94,16 @@ $checks = [
         strpos($function, "$fallback = 'yzd_' . bin2hex(random_bytes(5));") !== false
         && strpos($function, "$generated = 'yzd_' . \$randomString . \"_\" . \$user['number_username'];") !== false
         && strpos($language, "'numericIdRandom' => 'شناسه تصادفی خصوصی (بدون آیدی تلگرام)'") !== false,
+    'checkout invoices preserve the exact sprintf placeholder count' =>
+        substr_count(substr($language, strpos($language, "'preInvoice' => '🧾 <b>پیش‌فاکتور سفارش</b>"), strpos($language, "'preInvoice2' =>") - strpos($language, "'preInvoice' => '🧾 <b>پیش‌فاکتور سفارش</b>")), '%s') === 7
+        && strpos($language, "'preInvoice2' => '🧾 <b>پیش‌فاکتور خرید چندسرویسی</b>") !== false,
+    'customer test and purchase receipts explicitly describe the QR above the same message' =>
+        strpos($language, 'QR اتصال بالای همین پیام قرار دارد') !== false
+        && strpos($language, 'برای اتصال، QR یا اطلاعاتی را که در پیام‌های بعدی دریافت می‌کنید') === false,
+    'checkout and manual payment copy has clear amount, receipt and confirmation instructions' =>
+        strpos($language, 'مبلغ دقیق <b>{price} تومان</b>') !== false
+        && strpos($language, 'تصویر رسید را ارسال کنید') !== false
+        && strpos($language, 'پس از بررسی و تأیید پرداخت') !== false,
     'QR generation prefers real importable service configs and falls back to subscription URLs' =>
         strpos($function, 'createqrcode($payload)') !== false
         && strpos($function, '(?:vless|vmess|trojan|ss|ssr|socks|wireguard)://') !== false
