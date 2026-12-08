@@ -1953,8 +1953,8 @@ elseif ($datain == "systemsms") {
         step('gettimereset', $from_id);
         return;
     }
-    sendmessage($from_id, $textbotlang['Admin']['Product']['getLimit'], $backadmin, 'HTML');
-    step('get_time', $from_id);
+    sendmessage($from_id, "حداکثر تعداد اتصال هم‌زمان (محدودیت کاربر/IP) را به عدد وارد کن.\n۰ یعنی نامحدود.", $backadmin, 'HTML');
+    step('get_product_ip_limit', $from_id);
 } elseif ($user['step'] == "get_product_ip_limit") {
     if (!ctype_digit($text) || (int) $text > 1000) {
         sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن. برای نامحدود بودن ۰ بفرست.", $backadmin, 'HTML');
