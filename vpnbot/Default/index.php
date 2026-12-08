@@ -250,7 +250,6 @@ if (empty($datain) && strtolower((string) $Chat_type) === 'private' && in_array(
         'پروفایل' => 'account',
         'کیف پول' => 'account',
         'پشتیبانی' => 'support',
-        'فروشگاه دستی' => 'manual_store',
         'پنل مدیریت' => 'admin',
     ];
     foreach ($defaultReplyActions as $label => $action) {
