@@ -8,17 +8,40 @@ class ManagePanel
     public $pdo, $domainhosts, $name_panel;
     function splitWireguardLinks($panel, $result)
     {
-        if (!is_array($result) || ($panel['type'] != "x-ui_single" && !($panel['type'] == "marzban" && $panel['version_panel'] == "1"))) {
+        if (!is_array($result)) {
             return $result;
         }
-        $isWireguard = fn($link) => stripos(trim((string) $link), 'wireguard://') === 0;
-        $result['wireguard'] = [];
-        foreach (['configs', 'links'] as $key) {
-            if (is_array($result[$key] ?? null)) {
-                $result['wireguard'] = array_values(array_unique(array_merge($result['wireguard'], array_filter($result[$key], $isWireguard))));
-                $result[$key] = array_values(array_filter($result[$key], fn($link) => !$isWireguard($link)));
+
+        // Detect native WireGuard links from every driver result, independent
+        // of panel type. Drivers may return them in configs, links, links2,
+        // or the dedicated wireguard field.
+        $wireguard = [];
+        $isWireguard = static fn($link) => is_string($link) && stripos(trim($link), 'wireguard://') === 0;
+        $existingWireguard = $result['wireguard'] ?? [];
+        if (is_string($existingWireguard)) {
+            $existingWireguard = preg_split('/\r\n|\r|\n/', $existingWireguard) ?: [];
+        }
+        if (is_array($existingWireguard)) {
+            foreach ($existingWireguard as $link) {
+                if ($isWireguard($link)) $wireguard[] = trim($link);
             }
         }
+
+        foreach (['configs', 'links', 'links2'] as $key) {
+            if (!array_key_exists($key, $result)) continue;
+            $items = $result[$key];
+            if (is_string($items)) $items = preg_split('/\r\n|\r|\n/', $items) ?: [];
+            if (!is_array($items)) continue;
+            $regular = [];
+            foreach ($items as $item) {
+                if (!is_string($item) || trim($item) === '') continue;
+                $item = trim($item);
+                if ($isWireguard($item)) $wireguard[] = $item;
+                else $regular[] = $item;
+            }
+            $result[$key] = $regular;
+        }
+        $result['wireguard'] = array_values(array_unique($wireguard));
         return $result;
     }
     function createUser($name_panel, $code_product, $usernameC, array $Data_Config)
