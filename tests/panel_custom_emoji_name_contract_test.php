@@ -8,7 +8,7 @@ $checks = [
     'function.php' => [$function, 'function containsUnsafeHtmlMarkup', '<tg-emoji'],
     'admin.php' => [$admin, "product_panel_select_", "SELECT id, name_panel FROM marzban_panel WHERE id = :id LIMIT 1", "Continue with the exact row selected by callback ID, never by display name."],
     'keyboard.php' => [$keyboard, '$json_list_marzban_panel = json_encode($list_marzban_panel);'],
-    'api/panels.php' => [$api, "htmlspecialchars_decode((string) $data['name'], ENT_QUOTES)", "containsUnsafeHtmlMarkup($data['name'])"],
+    'api/panels.php' => [$api, 'htmlspecialchars_decode((string) $data[\\'name\\'], ENT_QUOTES)', 'containsUnsafeHtmlMarkup($data[\\'name\\'])'],
 ];
 foreach ($checks as $path => $check) {
     $content = $check[0];
