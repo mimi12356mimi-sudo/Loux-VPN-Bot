@@ -18,6 +18,7 @@ require_once 'func.php';
 require_once 'botapi.php';
 require_once $Pathfiles . 'panel/reseller_bot_commands.php';
 require_once $Pathfiles . 'panel/reseller_test_access.php';
+require_once $Pathfiles . 'panel/manual_store_runtime.php';
 require_once __DIR__ . '/support_media.php';
 require_once 'keyboard.php';
 require_once $Pathfiles . 'vendor/autoload.php';
@@ -249,6 +250,7 @@ if (empty($datain) && strtolower((string) $Chat_type) === 'private' && in_array(
         'پروفایل' => 'account',
         'کیف پول' => 'account',
         'پشتیبانی' => 'support',
+        'فروشگاه دستی' => 'manual_store',
         'پنل مدیریت' => 'admin',
     ];
     foreach ($defaultReplyActions as $label => $action) {
@@ -262,6 +264,7 @@ if (empty($datain) && strtolower((string) $Chat_type) === 'private' && in_array(
         'my_service' => 'backorder',
         'wallet' => 'account',
         'support' => 'support',
+        'store' => 'manual_store',
     ];
     foreach ($replyButtonKeys as $buttonKey => $action) {
         $label = (string) ($text_bot_var['btn_keyboard'][$buttonKey] ?? '');
@@ -499,7 +502,14 @@ if ($text == "/start") {
     update("user", "Processing_value_four", "0", "id", $from_id);
     step('home', $from_id);
     return;
-} elseif ($text == "🏠 بازگشت به منوی اصلی" || $datain == "backuser") {
+}
+if (yazid_manual_store_handle_customer($pdo, $ApiToken, (int) $from_id, (string) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [])) {
+    return;
+}
+if ($text === '/store') $datain = 'manual_store';
+if ($text === '/orders') $datain = 'manual_store_orders';
+
+if ($text == "🏠 بازگشت به منوی اصلی" || $datain == "backuser") {
     if ($datain == "backuser")
         deletemessage($from_id, $message_id);
     sendmessage($from_id, (string) ($text_bot_var['messages']['back_home'] ?? "🏠 به منوی اصلی برگشتی."), $keyboard, 'html');
