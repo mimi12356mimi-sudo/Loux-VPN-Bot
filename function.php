@@ -2981,7 +2981,8 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
         if (!is_string($item)) continue;
         $item = trim($item);
         if ($item === '') continue;
-        if (stripos($item, 'wireguard://') === 0) {
+        if (stripos($item, 'wireguard://') === 0
+            || (preg_match('/^\\s*\\[Interface\\]/mi', $item) === 1 && preg_match('/^\\s*\\[Peer\\]/mi', $item) === 1)) {
             $wireguardItems[] = $item;
             continue;
         }
@@ -2994,7 +2995,8 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
     }
     $wireguard = array_values(array_unique(array_filter(
         array_map(static fn($item) => is_string($item) ? trim($item) : '', $wireguardItems),
-        static fn($item) => $item !== '' && stripos($item, 'wireguard://') === 0
+        static fn($item) => $item !== '' && (stripos($item, 'wireguard://') === 0
+            || (preg_match('/^\\s*\\[Interface\\]/mi', $item) === 1 && preg_match('/^\\s*\\[Peer\\]/mi', $item) === 1))
     )));
     $configItems = array_values(array_unique($regularConfigItems));
 
