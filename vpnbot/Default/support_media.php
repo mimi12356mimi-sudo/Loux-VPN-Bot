@@ -17,3 +17,16 @@ function yazidSupportCopyMessage($toChatId,$fromChatId,int $messageId,array $ext
  if (!function_exists('telegram')||$messageId<1||trim((string)$toChatId)===''||trim((string)$fromChatId)==='') return ['ok'=>false,'description'=>'Invalid support copy message arguments'];
  return telegram('copyMessage',array_merge(['chat_id'=>$toChatId,'from_chat_id'=>$fromChatId,'message_id'=>$messageId],$extra));
 }
+
+function yazidSupportCopyMessages($toChatId, $fromChatId, array $messageIds): array
+{
+    $messageIds = array_values(array_unique(array_filter(array_map('intval', $messageIds), static fn($id) => $id > 0)));
+    if (!function_exists('telegram') || !$messageIds || trim((string)$toChatId) === '' || trim((string)$fromChatId) === '') {
+        return ['ok' => false, 'description' => 'Invalid support album copy arguments'];
+    }
+    return telegram('copyMessages', [
+        'chat_id' => $toChatId,
+        'from_chat_id' => $fromChatId,
+        'message_ids' => json_encode($messageIds),
+    ]);
+}
