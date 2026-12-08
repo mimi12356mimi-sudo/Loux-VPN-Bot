@@ -1916,7 +1916,6 @@ function finishAddPanel()
     sendmessage($from_id, $textbotlang['Admin']['managepanel']['addedPanel'] . " 🥳", $keyboardadmin, 'HTML');
     $panelNotes = [
         "x-ui_single" => "noteSetInboundAndDomain",
-        "x-ui_legacy" => "noteSetLegacyInboundAndSubscription",
         "marzban" => "noteSetProtocolInbound",
         "WGDashboard" => "noteSetInboundId",
         "ibsng" => "noteSetGroupNameIbsng",
