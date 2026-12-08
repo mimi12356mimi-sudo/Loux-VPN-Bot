@@ -2966,6 +2966,7 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
     $configItems = is_array($config) ? $config : (is_string($config) ? (preg_split('/\r\n|\r|\n/', $config) ?: []) : []);
     $wireguardItems = is_array($wireguard) ? $wireguard : (is_string($wireguard) ? [$wireguard] : []);
     $openvpn = is_array($openvpn) ? $openvpn : [];
+    if (!is_array($openvpn['profiles'] ?? null)) $openvpn['profiles'] = [];
     $regularConfigItems = [];
     $isOpenVpnProfile = static function (string $content): bool {
         $hasRemote = preg_match('/^\s*remote\s+\S+/mi', $content) === 1;
