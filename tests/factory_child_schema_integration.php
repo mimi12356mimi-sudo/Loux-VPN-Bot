@@ -184,6 +184,9 @@ try {
     if (!empty($mainOverride['allowed'])) throw new RuntimeException('Per-user test quota override was ignored.');
     $pdo->prepare('UPDATE user SET test_limit_override = NULL WHERE id = ?')->execute([$mainStoreUser]);
 
+    $resellerStoreToken = 'ci-reseller-store-token';
+    $resellerStoreUser = '9876543211';
+    $createStoreTestUser($resellerStoreUser, 0, $resellerStoreToken);
     $pdo->prepare('INSERT INTO invoice
         (id_user, id_invoice, username, time_sell, Service_location, name_product, price_product, Volume, Service_time, Status, is_test, bottype, notifctions)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)')->execute([
@@ -197,9 +200,6 @@ try {
         throw new RuntimeException('Reseller test quota history is not isolated by bot token.');
     }
 
-    $resellerStoreToken = 'ci-reseller-store-token';
-    $resellerStoreUser = '9876543211';
-    $createStoreTestUser($resellerStoreUser, 0, $resellerStoreToken);
     $dataRoot = $root . '/data';
     $walletDir = $dataRoot . '/' . $resellerStoreUser;
     if (!is_dir($dataRoot) && !mkdir($dataRoot, 0775, true) && !is_dir($dataRoot)) throw new RuntimeException('Unable to create CI wallet data directory.');
