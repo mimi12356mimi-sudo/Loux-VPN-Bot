@@ -61,7 +61,7 @@ $checks = [
         && strpos($admin, 'ybf_create($factoryBotToken, $enteredAgentId)') !== false
         && strpos($admin, 'هر آیدی عددی معتبر را می‌توانی وارد کنی') !== false
         && strpos($admin, '$enteredAgentId !== $selectedAgentId') === false
-        && strpos($admin, '$agentCheck = select(\'user\', \'*\', \'id\', $enteredAgentId') === false
+        && strpos($admin, 'این شناسه در سیستم نماینده ثبت‌شده نیست') === false
         && strpos($admin, '$backCallback = ($agent &&') !== false
         && strpos($admin, 'ybf_create() enforces the three-bot quota') !== false,
 ];
