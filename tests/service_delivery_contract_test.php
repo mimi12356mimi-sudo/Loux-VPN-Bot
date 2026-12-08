@@ -1,6 +1,7 @@
 <?php
 $root = dirname(__DIR__);
 $function = file_get_contents($root . '/function.php');
+$panels = file_get_contents($root . '/panels.php');
 $main = file_get_contents($root . '/index.php');
 $admin = file_get_contents($root . '/admin.php');
 $agent = file_get_contents($root . '/vpnbot/Default/index.php');
@@ -47,6 +48,19 @@ $checks = [
         strpos($function, 'if ($isWireguardDashboard)') !== false
         && strpos($function, 'sendWireguardConfigFile($user_id, $subscription') !== false
         && strpos(file_get_contents($root . '/panels/Drivers/WGDashboard.php'), '/^\\s*\\[Interface\\]/mi') !== false,
+    'WireGuard protocol extraction is shared across every panel type' =>
+        strpos($panels, "function splitWireguardLinks") !== false
+        && strpos($panels, "foreach (['configs', 'links', 'links2'] as $key)") !== false,
+    'final delivery extracts WireGuard URIs even when a driver leaves them in configs' =>
+        strpos($function, '$wireguardItems = is_array($wireguard)') !== false
+        && strpos($function, "stripos($item, 'wireguard://') === 0") !== false
+        && strpos($function, 'sendWireguardFiles($user_id, $wireguard, $username_service);') !== false,
+    'generic subscription prompt is not VPN-UI/OpenVPN-specific' =>
+        strpos(file_get_contents($root . '/lang/fa.php'), 'برای تنظیم لینک Subscription پنل VPN-UI') === false
+        && strpos($admin, "elseif ($subPanelType === 'vpn_ui')") !== false,
+    'subscription setup validates selected panel before saving' =>
+        strpos($admin, 'پنل انتخاب‌شده پیدا نشد. تنظیم لینک لغو شد') !== false
+        && strpos($admin, "update(\"marzban_panel\", \"linksubx\", $text, \"name_panel\", $typepanel['name_panel'])") !== false,
     'WireGuard files contain real newlines and use a valid section matcher' =>
         strpos($function, '"[Interface]\\nPrivateKey') !== false
         && strpos($function, 'rtrim($content) . "\\n"') !== false
