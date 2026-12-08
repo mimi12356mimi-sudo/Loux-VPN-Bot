@@ -2972,6 +2972,7 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
 
     // WGDashboard returns the actual .conf payload in subscription_url, not a URL.
     $receiptRows = [];
+    $hasTextConfigs = ($panel_info['config'] ?? 'offconfig') === 'onconfig' && !empty($configItems);
     if (!$isWireguardDashboard && $subscription !== '' && ($panel_info['sublink'] ?? 'offsublink') === 'onsublink') {
         $label = $textbotlang['users']['status']['linksub'] ?? '🔗 کپی لینک اشتراک';
         $id = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $invoice_id);
@@ -2980,6 +2981,12 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
             $button = ['text' => $label, 'callback_data' => 'subscriptionurl_' . $id];
         }
         $receiptRows[] = [$button];
+    }
+    if ($receiptRows && !$hasTextConfigs) {
+        $receiptRows[] = [[
+            'text' => $textbotlang['keyboard']['viewTutorial'] ?? '📚 آموزش اتصال',
+            'callback_data' => 'helpbtn',
+        ]];
     }
     sendmessage($user_id, $caption, $receiptRows ? json_encode(['inline_keyboard' => $receiptRows], JSON_UNESCAPED_UNICODE) : null, 'HTML');
 
@@ -2997,7 +3004,7 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
 
     // Separate config action/message is deliberately placed after the subscription button.
     // OpenVPN and WireGuard are file-only, never raw text configs.
-    if (($panel_info['config'] ?? 'offconfig') === 'onconfig' && $configItems) {
+    if ($hasTextConfigs) {
         $id = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $invoice_id);
         $button = ['text' => $textbotlang['users']['status']['config'] ?? '📥 دریافت کانفیگ', 'callback_data' => 'config_' . $id];
         if (count($configItems) === 1) {
@@ -3006,7 +3013,11 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
                 $button = ['text' => '📋 کپی کانفیگ', 'copy_text' => ['text' => $candidate]];
             }
         }
-        sendmessage($user_id, '📥 <b>کانفیگ اتصال</b>', json_encode(['inline_keyboard' => [[$button]]], JSON_UNESCAPED_UNICODE), 'HTML');
+        $configRows = [[$button], [[
+            'text' => $textbotlang['keyboard']['viewTutorial'] ?? '📚 آموزش اتصال',
+            'callback_data' => 'helpbtn',
+        ]]];
+        sendmessage($user_id, '📥 <b>کانفیگ اتصال</b>', json_encode(['inline_keyboard' => $configRows], JSON_UNESCAPED_UNICODE), 'HTML');
     }
 
     // Native WireGuard always arrives as a .conf file, even when generic config is disabled.
