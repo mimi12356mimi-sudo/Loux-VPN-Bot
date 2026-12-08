@@ -2965,6 +2965,16 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
 
     $configItems = is_array($config) ? $config : (is_string($config) ? (preg_split('/\r\n|\r|\n/', $config) ?: []) : []);
     $wireguardItems = is_array($wireguard) ? $wireguard : (is_string($wireguard) ? [$wireguard] : []);
+    $openvpn = is_array($openvpn) ? $openvpn : [];
+    $regularConfigItems = [];
+    $isOpenVpnProfile = static function (string $content): bool {
+        $hasRemote = preg_match('/^\s*remote\s+\S+/mi', $content) === 1;
+        $hasProto = preg_match('/^\s*proto\s+(?:udp|tcp)(?:-client)?\b/mi', $content) === 1;
+        $hasClientOrDevice = preg_match('/^\s*client\s*$/mi', $content) === 1
+            || preg_match('/^\s*dev\s+(?:tun|tap)\b/mi', $content) === 1
+            || stripos($content, '<ca>') !== false;
+        return $hasRemote && $hasProto && $hasClientOrDevice;
+    };
     $regularConfigItems = [];
     foreach (array_merge($configItems, $wireguardItems) as $item) {
         if (!is_string($item)) continue;
@@ -2972,6 +2982,11 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
         if ($item === '') continue;
         if (stripos($item, 'wireguard://') === 0) {
             $wireguardItems[] = $item;
+            continue;
+        }
+        if ($isOpenVpnProfile($item)) {
+            $protocol = preg_match('/^\s*proto\s+tcp(?:-client)?\b/mi', $item) === 1 ? 'tcp' : 'udp';
+            $openvpn['profiles'][$protocol] = $openvpn['profiles'][$protocol] ?? $item;
             continue;
         }
         if (strcasecmp($item, 'OpenVPN') !== 0) $regularConfigItems[] = $item;
