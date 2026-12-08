@@ -60,6 +60,8 @@ jobs:
         run: php tests/reseller_test_access_test.php
       - name: Verify manual storefront contracts
         run: php tests/manual_store_contract_test.php
+      - name: Verify main bot test access policy
+        run: php tests/main_test_access_contract_test.php
       - name: Verify PHP CLI is executable
         shell: bash
         run: |
