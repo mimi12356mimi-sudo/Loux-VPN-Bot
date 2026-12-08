@@ -48,10 +48,11 @@ if (is_array($keyboardLayout) && isset($keyboardLayout['keyboard']) && is_array(
     $keyboardRows = $keyboardLayout['keyboard'];
 }
 // The independent manual storefront is always reachable without changing legacy VPN sales buttons.
+$keyboardRows = is_array($keyboardRows ?? null) ? $keyboardRows : [];
 $manualStoreButtonExists = false;
 foreach ($keyboardRows as $manualStoreRow) {
     foreach (is_array($manualStoreRow) ? $manualStoreRow : [] as $manualStoreButton) {
-        if (($manualStoreButton['text'] ?? '') === 'text_manual_store') $manualStoreButtonExists = true;
+        if (is_array($manualStoreButton) && ($manualStoreButton['text'] ?? '') === 'text_manual_store') $manualStoreButtonExists = true;
     }
 }
 if (!$manualStoreButtonExists) {
