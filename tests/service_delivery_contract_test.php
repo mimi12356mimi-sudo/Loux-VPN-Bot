@@ -4,6 +4,11 @@ $function = file_get_contents($root . '/function.php');
 $main = file_get_contents($root . '/index.php');
 $admin = file_get_contents($root . '/admin.php');
 $agent = file_get_contents($root . '/vpnbot/Default/index.php');
+$agentKeyboard = file_get_contents($root . '/vpnbot/Default/keyboard.php');
+$agentAdmin = file_get_contents($root . '/vpnbot/Default/admin.php');
+$language = file_get_contents($root . '/lang/fa.php');
+$singleAdmin = file_get_contents($root . '/admin.php');
+$mainKeyboard = file_get_contents($root . '/index.php');
 $checks = [
     'subscription URL is visible in the service message and has a separate copy button' =>
         strpos($function, '🔗 <b>لینک اشتراک:</b>') !== false
@@ -26,6 +31,17 @@ $checks = [
     'admin-created VPN-UI services pass OpenVPN profiles to shared helper' =>
         strpos($admin, 'openvpn: $DataUserOut') !== false
         && strpos($admin, 'openvpn: $dataoutput') !== false,
+    'x-ui v3 subscription accepts native WireGuard links' =>
+        strpos($singleAdmin, "'socks', 'wireguard'") !== false
+        && strpos($singleAdmin, 'wireguard):\\/\\//i') !== false,
+    'representative bot does not expose web panel password controls' =>
+        strpos($agentKeyboard, 'تغییر رمز پنل تحت وب') === false
+        && strpos($agentAdmin, 'web_password_change') === false,
+    'service action is labeled delete service, not refund' =>
+        strpos($language, "'removeservice' => '❌ حذف سرویس'") !== false,
+    'service is marked removed only after explicit driver success' =>
+        strpos($mainKeyboard, "($removeResult['status'] ?? '') !== 'successful'") !== false
+        && strpos($mainKeyboard, "update('invoice', 'status', 'removebyuser'") > strpos($mainKeyboard, "($removeResult['status'] ?? '') !== 'successful'"),
     'WGDashboard payload is always routed as a .conf file' =>
         strpos($function, '$isWireguardDashboard && $subscription !==') !== false,
 ];

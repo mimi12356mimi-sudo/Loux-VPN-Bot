@@ -1432,7 +1432,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         return;
     }
     $removeResult = $ManagePanel->RemoveUser($nameloc['Service_location'], $nameloc['username']);
-    if ($removeResult === false || (is_array($removeResult) && (($removeResult['status'] ?? '') === 'Unsuccessful'))) {
+    if (!is_array($removeResult) || ($removeResult['status'] ?? '') !== 'successful') {
+        error_log('YAZID service deletion failed for invoice ' . $id_invoice . ': ' . json_encode($removeResult, JSON_UNESCAPED_UNICODE));
         sendmessage($from_id, $textbotlang['users']['status']['error'], null, 'HTML');
         return;
     }

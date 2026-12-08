@@ -75,44 +75,7 @@ $agentFinanceMenu = static function () use (&$setting, $agentFinanceCatalog): st
     $rows[] = [['text' => '↩️ بازگشت به پنل مدیریت', 'callback_data' => 'agentfinance_back']];
     return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
 };
-if ($text === 'تغییر رمز پنل تحت وب' || $datain === 'web_password_change') {
-    $webAdminCheck = $pdo->prepare("SELECT id_admin FROM admin WHERE id_admin = ? AND rule = 'administrator' LIMIT 1");
-    $webAdminCheck->execute([(int) $from_id]);
-    if (!$webAdminCheck->fetchColumn()) {
-        sendmessage($from_id, "❌ فقط مدیر اصلی پنل تحت وب می‌تواند رمز ورود را تغییر دهد.", $keyboardadmin, 'HTML');
-        return;
-    }
-    step("web_password_change", $from_id);
-    sendmessage(
-        $from_id,
-        "🔐 رمز جدید پنل تحت وب را ارسال کنید.\nحداقل ۱۰ و حداکثر ۱۲۸ کاراکتر و بدون فاصله باشد. رمز در چت تکرار نمی‌شود.",
-        $keyboardadmin,
-        'HTML'
-    );
-    return;
-} elseif ($user['step'] === 'web_password_change') {
-    $newWebPassword = trim((string) $text);
-    if (mb_strlen($newWebPassword, 'UTF-8') < 10 || mb_strlen($newWebPassword, 'UTF-8') > 128 || preg_match('/\\s/u', $newWebPassword)) {
-        sendmessage($from_id, "❌ رمز باید ۱۰ تا ۱۲۸ کاراکتر و بدون فاصله باشد. دوباره ارسال کنید:", $keyboardadmin, 'HTML');
-        return;
-    }
-    $newWebPasswordHash = password_hash($newWebPassword, PASSWORD_BCRYPT, ['cost' => 12]);
-    if (!is_string($newWebPasswordHash) || $newWebPasswordHash === '') {
-        sendmessage($from_id, "❌ ساخت رمز امن ناموفق بود؛ رمز قبلی بدون تغییر باقی ماند.", $keyboardadmin, 'HTML');
-        step("home", $from_id);
-        return;
-    }
-    $webPasswordUpdate = $pdo->prepare("UPDATE admin SET password = ? WHERE id_admin = ? AND rule = 'administrator'");
-    $webPasswordUpdate->execute([$newWebPasswordHash, (int) $from_id]);
-    if ($webPasswordUpdate->rowCount() !== 1) {
-        sendmessage($from_id, "❌ حساب مدیر پنل پیدا نشد؛ رمز قبلی بدون تغییر باقی ماند.", $keyboardadmin, 'HTML');
-        step("home", $from_id);
-        return;
-    }
-    step("home", $from_id);
-    sendmessage($from_id, "✅ رمز ورود پنل تحت وب با موفقیت تغییر کرد. از این پس فقط رمز جدید معتبر است.", $keyboardadmin, 'HTML');
-    return;
-} elseif ($text === '💳 مالی') {
+if ($text === '💳 مالی') {
     step('home', $from_id);
     sendmessage($from_id, "💳 <b>مدیریت مالی ربات نمایندگی</b>\n\nتمام کلیدها و تنظیمات این بخش فقط برای همین ربات ذخیره می‌شوند. برای فعال شدن هر درگاه، ابتدا اطلاعات اختصاصی آن را وارد کن و سپس وضعیتش را روشن کن.", $agentFinanceMenu(), 'HTML');
     return;

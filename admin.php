@@ -3165,9 +3165,9 @@ elseif ($datain == "systemsms") {
         if (isBase64($response)) {
             $response = trim(base64_decode($response));
         }
-        $protocol = ['vmess', 'vless', 'trojan', 'ss', 'hysteria', 'hysteria2', 'socks'];
-        $sub_check = explode('://', $response)[0];
-        if (!in_array($sub_check, $protocol)) {
+        $protocol = ['vmess', 'vless', 'trojan', 'ss', 'hysteria', 'hysteria2', 'socks', 'wireguard'];
+        $hasSupportedProtocol = preg_match('/(?:^|\\s)(?:vmess|vless|trojan|ss|hysteria|hysteria2|socks|wireguard):\\/\\//i', $response) === 1;
+        if (!$hasSupportedProtocol) {
             $subPreview = $response === '' ? '-' : mb_substr($response, 0, 150);
             sendmessage($from_id, sprintf($textbotlang['Admin']['managepanel']['subLinkInvalid'], htmlspecialchars($text), htmlspecialchars($subPreview)), $backadmin, 'HTML');
             return;
