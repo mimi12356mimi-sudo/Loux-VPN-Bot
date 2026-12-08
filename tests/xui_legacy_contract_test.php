@@ -67,4 +67,86 @@ $GLOBALS['YAZID_XUI_LEGACY_HTTP_TRANSPORT'] = static fn() => ['http_code' => 401
 $failedLogin = yazidXuiLegacyLogin(['url_panel'=>'https://legacy.example','username_panel'=>'x','password_panel'=>'bad']);
 if (!empty($failedLogin['ok'])) throw new RuntimeException('Legacy panel accepted an unsuccessful login response');
 unset($GLOBALS['YAZID_XUI_LEGACY_HTTP_TRANSPORT']);
+
+if (!class_exists('ManagePanel')) { class ManagePanel {} }
+require_once $root . '/panels/BasePanelDriver.php';
+require_once $root . '/panels/Drivers/XuiLegacy.php';
+if (!function_exists('generateUUID')) { function generateUUID() { return 'ci-legacy-uuid'; } }
+if (!function_exists('outputlink')) { function outputlink($url) { return 'vless://ci-legacy-config'; } }
+if (!function_exists('isBase64')) { function isBase64($value) { return false; } }
+$GLOBALS['yazidLegacyPanelState'] = ['clients' => [], 'ignore_hwid' => false];
+$GLOBALS['YAZID_XUI_LEGACY_HTTP_TRANSPORT'] = static function ($method, $url, $data, $cookie) {
+    $state =& $GLOBALS['yazidLegacyPanelState'];
+    if (str_ends_with($url, '/login')) {
+        return ['http_code'=>200,'body'=>json_encode(['success'=>true]),'cookie'=>"sessionid=driver-test\n"];
+    }
+    if (strpos($cookie, 'sessionid=driver-test') === false) {
+        return ['http_code'=>401,'body'=>json_encode(['success'=>false,'msg'=>'unauthorized'])];
+    }
+    if ($method === 'GET' && str_ends_with($url, '/panel/api/inbounds/list')) {
+        return ['http_code'=>200,'body'=>json_encode(['success'=>true,'obj'=>[[
+            'id'=>7,
+            'settings'=>json_encode(['clients'=>array_values($state['clients'])]),
+            'clientStats'=>[],
+        ]]])];
+    }
+    if ($method === 'POST' && str_ends_with($url, '/panel/api/inbounds/addClient')) {
+        $settings = json_decode((string)($data['settings'] ?? '{}'), true);
+        $client = $settings['clients'][0] ?? [];
+        if (!empty($state['ignore_hwid'])) unset($client['limitHwid']);
+        if (!empty($client['id'])) $state['clients'][$client['id']] = $client;
+        return ['http_code'=>200,'body'=>json_encode(['success'=>true,'obj'=>true])];
+    }
+    if ($method === 'POST' && preg_match('~/panel/api/inbounds/updateClient/([^/]+)$~', $url, $match)) {
+        $settings = json_decode((string)($data['settings'] ?? '{}'), true);
+        $client = $settings['clients'][0] ?? [];
+        if (!empty($state['clients'][$match[1]])) $state['clients'][$match[1]] = $client;
+        return ['http_code'=>200,'body'=>json_encode(['success'=>true,'obj'=>true])];
+    }
+    if ($method === 'POST' && preg_match('~/panel/api/inbounds/7/delClient/([^/]+)$~', $url, $match)) {
+        unset($state['clients'][$match[1]]);
+        return ['http_code'=>200,'body'=>json_encode(['success'=>true,'obj'=>true])];
+    }
+    return ['http_code'=>404,'body'=>json_encode(['success'=>false,'msg'=>'unhandled mock endpoint'])];
+};
+$driver = new XuiLegacyPanelDriver(new ManagePanel());
+$panel = ['url_panel'=>'https://legacy.example','username_panel'=>'ci','password_panel'=>'ci','inboundid'=>'7','linksubx'=>'https://sub.example/sub'];
+$vars = [
+    'Get_Data_Panel'=>$panel,
+    'Get_Data_Product'=>['limit_ip'=>2,'limit_hwid'=>3,'name_product'=>'CI plan'],
+    'usernameC'=>'ci-user',
+    'expire'=>0,
+    'data_limit'=>1073741824,
+    'Data_Config'=>['from_id'=>'123456','username'=>'ci-user','type'=>'normal'],
+    'note'=>'contract-test',
+    'Output'=>[],
+    'invoice'=>false,
+    'domainhosts'=>'ci.example',
+];
+$created = $driver->create($vars);
+if (($created['status'] ?? '') !== 'successful' || count($GLOBALS['yazidLegacyPanelState']['clients']) !== 1) {
+    throw new RuntimeException('Legacy driver create did not provision a client with verified limits: ' . json_encode($created));
+}
+$client = reset($GLOBALS['yazidLegacyPanelState']['clients']);
+if ((int)($client['limitIp'] ?? 0) !== 2 || (int)($client['limitHwid'] ?? 0) !== 3) {
+    throw new RuntimeException('Legacy driver did not persist both IP and HWID limits');
+}
+$read = $driver->read(['Get_Data_Panel'=>$panel,'username'=>'ci-user']);
+if (($read['status'] ?? '') !== 'active' || (int)($read['data_limit'] ?? 0) !== 1073741824) {
+    throw new RuntimeException('Legacy driver read did not return the created service state');
+}
+$modified = $driver->modify(['Get_Data_Panel'=>$panel,'username'=>'ci-user','config'=>['limitIp'=>1,'limitHwid'=>2]]);
+if (empty($modified['status']) || (int)($modified['data']['limitIp'] ?? 0) !== 1 || (int)($modified['data']['limitHwid'] ?? 0) !== 2) {
+    throw new RuntimeException('Legacy driver modify did not verify updated connection/device limits');
+}
+$removed = $driver->remove(['Get_Data_Panel'=>$panel,'username'=>'ci-user']);
+if (($removed['status'] ?? '') !== 'successful' || count($GLOBALS['yazidLegacyPanelState']['clients']) !== 0) {
+    throw new RuntimeException('Legacy driver remove did not delete the client');
+}
+$GLOBALS['yazidLegacyPanelState']['ignore_hwid'] = true;
+$rolledBack = $driver->create($vars);
+if (($rolledBack['status'] ?? '') !== 'Unsuccessful' || count($GLOBALS['yazidLegacyPanelState']['clients']) !== 0) {
+    throw new RuntimeException('Legacy driver did not rollback a client when HWID enforcement was not confirmed');
+}
+unset($GLOBALS['YAZID_XUI_LEGACY_HTTP_TRANSPORT']);
 echo "Legacy 3x-ui session driver contract checks passed.\n";
