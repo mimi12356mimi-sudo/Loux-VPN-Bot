@@ -1940,7 +1940,7 @@ function finishAddPanel()
     if (isset($panelNotes[$panelData['type']])) {
         sendmessage($from_id, $textbotlang['Admin']['managepanel'][$panelNotes[$panelData['type']]], null, 'HTML');
     } elseif ($panelData['type'] === 'x-ui_legacy') {
-        sendmessage($from_id, "⚙️ <b>تنظیمات ضروری 3x-ui قدیمی</b>\n\n۱) از مدیریت همین پنل، «تنظیم پروتکل و Inbound» را بزن و یک Inbound فعال انتخاب کن.\n۲) گزینه «تنظیم لینک ساب» را بزن و آدرس پایه Subscription را وارد کن؛ آدرس ورود پنل قابل استفاده نیست.\n۳) پس از ذخیره هر دو مورد، ساخت کانفیگ را تست کن.\n\nهیچ Inbound یا اکانتی به‌صورت خودکار غیرفعال نمی‌شود.", null, 'HTML');
+        sendmessage($from_id, "⚙️ <b>راه‌اندازی 3x-ui قدیمی</b>\n\n۱) وارد پنل شو و Inbound را بساز.\n۲) داخل آن یک کاربر آزمایشی بساز و نام کاربری (Email) را در گزینه «تنظیم پروتکل و Inbound» بفرست تا ربات Inbound را خودش پیدا کند.\n۳) از گزینه «دامنه لینک ساب»، لینک کامل Subscription همان کاربر آزمایشی را ثبت کن.\n۴) حالا ساخت کانفیگ را آزمایش کن.", null, 'HTML');
     }
 }
 function addFieldToTable($tableName, $fieldName, $defaultValue = null, $datatype = "VARCHAR(500)")
