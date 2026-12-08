@@ -42,7 +42,7 @@ function yazid_manual_store_orders(PDO $pdo, string $botToken, string $userId, i
     return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 }
 
-function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId, int $productId, int $updateId): array
+function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId, int $productId, int $updateId, bool $allowNullUserTenant = false): array
 {
     if ($botToken === '' || $userId === '' || $productId <= 0) {
         throw new InvalidArgumentException('درخواست خرید فروشگاه معتبر نیست.');
@@ -93,13 +93,15 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
             throw new RuntimeException('اطلاعات تحویل این محصول ناقص است؛ خرید انجام نشد.');
         }
 
-        $userStmt = $pdo->prepare('SELECT id, Balance, agent, maxbuyagent FROM user WHERE id = ? AND bottype = ? FOR UPDATE');
+        $userSql = 'SELECT id, Balance, agent, maxbuyagent, bottype FROM user WHERE id = ? AND (bottype = ?' . ($allowNullUserTenant ? ' OR bottype IS NULL' : '') . ') FOR UPDATE';
+        $userStmt = $pdo->prepare($userSql);
         $userStmt->execute([$userId, $botToken]);
         $user = $userStmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($user)) throw new RuntimeException('حساب کاربری این ربات پیدا نشد.');
         $minimumBalance = ((string) ($user['agent'] ?? '') === 'n2' && (int) ($user['maxbuyagent'] ?? 0) > 0)
             ? -(int) $user['maxbuyagent'] : 0;
-        $debit = $pdo->prepare('UPDATE user SET Balance = Balance - ? WHERE id = ? AND bottype = ? AND Balance - ? >= ?');
+        $debitSql = 'UPDATE user SET Balance = Balance - ? WHERE id = ? AND (bottype = ?' . ($allowNullUserTenant ? ' OR bottype IS NULL' : '') . ') AND Balance - ? >= ?';
+        $debit = $pdo->prepare($debitSql);
         $debit->execute([$price, $userId, $botToken, $price, $minimumBalance]);
         if ($debit->rowCount() !== 1) throw new RuntimeException('موجودی کیف پول برای خرید این محصول کافی نیست.');
 
@@ -107,7 +109,7 @@ function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId,
             (bot_token, telegram_update_id, user_id, product_id, product_title, price, currency, inventory_id, delivery_type, delivery_payload, file_name, status)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'pending\')');
         $orderStmt->execute([
-            $botToken, $updateId > 0 ? $updateId : null, $userId, $productId,
+            $botToken, $updateId > 0 ? $updateId : null, $userId, $user['bottype'] !== null ? (string) $user['bottype'] : null, $productId,
             (string) $product['title'], $price, $currency, $inventoryId, $deliveryType, $payload, $fileName,
         ]);
         $orderId = (int) $pdo->lastInsertId();
@@ -178,8 +180,8 @@ function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $ord
                     ->execute([(int) $order['inventory_id'], $botToken, $orderId]);
             }
         } else {
-            $refund = $pdo->prepare('UPDATE user SET Balance = Balance + ? WHERE id = ? AND bottype = ?');
-            $refund->execute([(int) $order['price'], (string) $order['user_id'], $botToken]);
+            $refund = $pdo->prepare('UPDATE user SET Balance = Balance + ? WHERE id = ? AND ((bottype = ?) OR (bottype IS NULL AND ? IS NULL))');
+            $refund->execute([(int) $order['price'], (string) $order['user_id'], $order['user_bottype'], $order['user_bottype']]);
             $pdo->prepare("UPDATE manual_store_orders SET status = 'refunded' WHERE id = ? AND bot_token = ? AND status = 'delivering'")
                 ->execute([$orderId, $botToken]);
             if (!empty($order['inventory_id'])) {
