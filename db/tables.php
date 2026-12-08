@@ -21,6 +21,7 @@ return [
     'manualsell',
     'departman',
     'support_message',
+    'message_queue',
     'wheel_list',
     'botsaz',
     'app',

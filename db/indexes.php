@@ -1,6 +1,7 @@
 <?php
 
 return [
+    ['message_queue', 'idx_message_queue_ready', '`status`, `available_at`, `id`'],
     ['invoice', 'idx_invoice_id_user', '`id_user`(100)'],
     ['invoice', 'idx_invoice_username', '`username`(150)'],
     ['invoice', 'idx_invoice_status', '`Status`(100)'],

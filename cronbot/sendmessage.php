@@ -4,9 +4,12 @@ date_default_timezone_set('Asia/Tehran');
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../botapi.php';
 require_once __DIR__ . '/../function.php';
+require_once __DIR__ . '/message_queue.php';
 $textbotlang = languagechange();
-if(!is_file('info'))return;
-if(!is_file('users.json'))return;
+if (!is_file('info') || !is_file('users.json')) {
+    yazid_message_queue_process($pdo, 20);
+    return;
+}
 
 
 $userid = json_decode(file_get_contents('users.json'));
@@ -83,44 +86,61 @@ for ($i = 0; $i < 20; $i++) {
     $iduser = $userid[0];
     unset($userid[0]);
     $userid = array_values($userid);
-    if ($info['type'] == "unpinmessage") {
-        unpinmessage($iduser->id);
-    } elseif ($info['type'] == "sendmessage" or $info['type'] == "xdaynotmessage") {
-        if ($info['btnmessage'] == "none") {
-            $meesage = sendmessage($iduser->id, $info['message'], null, 'HTML');
-        } elseif ($info['btnmessage'] == "buy") {
-            $meesage = sendmessage($iduser->id, $info['message'], $keyboardbuy, 'HTML');
-        } elseif ($info['btnmessage'] == "start") {
-            $meesage = sendmessage($iduser->id, $info['message'], $keyboardstart, 'HTML');
-        } elseif ($info['btnmessage'] == "usertestbtn") {
-            $meesage = sendmessage($iduser->id, $info['message'], $keyboardusertest, 'HTML');
-        } elseif ($info['btnmessage'] == "helpbtn") {
-            $meesage = sendmessage($iduser->id, $info['message'], $keyboardhelpbtn, 'HTML');
-        } elseif ($info['btnmessage'] == "affiliatesbtn") {
-            $meesage = sendmessage($iduser->id, $info['message'], $keyboardaffiliates, 'HTML');
-        } elseif ($info['btnmessage'] == "addbalance") {
-            $meesage = sendmessage($iduser->id, $info['message'], $keyboardaddbalance, 'HTML');
-        }
+    $chatId = (string) ($iduser->id ?? '');
+    if ($chatId === '') {
+        continue;
+    }
 
-        if ($meesage['ok'] == false and $meesage['description'] == "Forbidden: bot was blocked by the user") {
-            $invoicecount = select("invoice", "*", "id_user", $iduser->id, "count");
-            $userinfo = select("user", "Balance", "id", $iduser->id, "select");
-            if ($invoicecount == 0 and $userinfo['Balance'] == 0) {
-                $Id_user = $iduser->id;
-                $stmt = $pdo->prepare("DELETE FROM user WHERE id = :mp1");
-                $stmt->execute([':mp1' => $Id_user]);
-            }
+    $method = '';
+    $payload = ['chat_id' => $chatId];
+    if (($info['type'] ?? '') === 'unpinmessage') {
+        $method = 'unpinAllChatMessages';
+    } elseif (in_array(($info['type'] ?? ''), ['sendmessage', 'xdaynotmessage'], true)) {
+        $method = 'sendMessage';
+        $payload['text'] = (string) ($info['message'] ?? '');
+        $payload['parse_mode'] = 'HTML';
+        $buttonType = (string) ($info['btnmessage'] ?? 'none');
+        $keyboardMap = [
+            'buy' => $keyboardbuy,
+            'start' => $keyboardstart,
+            'usertestbtn' => $keyboardusertest,
+            'helpbtn' => $keyboardhelpbtn,
+            'affiliatesbtn' => $keyboardaffiliates,
+            'addbalance' => $keyboardaddbalance,
+        ];
+        if (isset($keyboardMap[$buttonType])) {
+            $payload['reply_markup'] = $keyboardMap[$buttonType];
         }
+        if (($info['pingmessage'] ?? 'no') === 'yes') {
+            $payload['_pin_after'] = true;
+        }
+    } elseif (($info['type'] ?? '') === 'forwardmessage') {
+        $method = 'forwardMessage';
+        $payload['from_chat_id'] = (string) $info['id_admin'];
+        $payload['message_id'] = (int) $info['message'];
+        if (($info['pingmessage'] ?? 'no') === 'yes') {
+            $payload['_pin_after'] = true;
+        }
+    }
 
-        if ($meesage['ok'] and $info['pingmessage'] == "yes") {
-            pinmessage($iduser->id, $meesage['result']['message_id']);
-        }
-    } elseif ($info['type'] == "forwardmessage") {
-        $meesage = forwardMessage($info['id_admin'], $info['message'], $iduser->id);
-        if ($meesage['ok'] and $info['pingmessage'] == "yes") {
-            pinmessage($iduser->id, $meesage['result']['message_id']);
-        }
+    if ($method === '') {
+        $userid[] = $iduser;
+        continue;
+    }
+    try {
+        $dedupe = hash('sha256', implode('|', [
+            'bulk-v1',
+            (string) ($info['id_admin'] ?? ''),
+            (string) ($info['id_message'] ?? ''),
+            (string) ($info['type'] ?? ''),
+            $chatId,
+        ]));
+        yazid_message_queue_enqueue($pdo, $chatId, $method, $payload, $dedupe);
+    } catch (Throwable $e) {
+        error_log('[YAZID message queue] enqueue failed for ' . $chatId . ': ' . $e->getMessage());
+        $userid[] = $iduser;
     }
 }
 
-file_put_contents('users.json',json_encode($userid,true));
+file_put_contents('users.json', json_encode(array_values($userid), true));
+yazid_message_queue_process($pdo, 20);
