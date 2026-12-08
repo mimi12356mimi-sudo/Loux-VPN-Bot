@@ -4,6 +4,7 @@ return [
     'create' => <<<SQL
         id VARCHAR(500) PRIMARY KEY,
         limit_usertest INT(100) NOT NULL,
+        test_limit_override INT NULL DEFAULT NULL,
         roll_Status BOOL NOT NULL,
         username VARCHAR(500) NOT NULL,
         Processing_value TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -41,6 +42,7 @@ return [
         lang VARCHAR(5) NULL DEFAULT 'fa'
         SQL,
     'columns' => [
+        ['test_limit_override', null, 'INT NULL DEFAULT NULL'],
         ['username', 'none'],
         ['Processing_value', 'none'],
         ['Processing_value_four', ''],
