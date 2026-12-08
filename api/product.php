@@ -137,6 +137,8 @@ function prod_product_add(array $data, string $method): void
             'category' => empty($data['category']) ? null : $data['category'],
             'one_buy_status' => empty($data['one_buy_status']) ? 0 : $data['one_buy_status'],
             'hide_panel' => empty($data['hide_panel']) ? "{}" : (is_array($data['hide_panel']) ? json_encode($data['hide_panel']) : $data['hide_panel']),
+            'limit_ip' => max(0, requireInt($data, 'limit_ip', 0)),
+            'limit_hwid' => max(0, requireInt($data, 'limit_hwid', 0)),
         ];
 
         $columns = implode(',', array_keys($productData));
@@ -213,6 +215,8 @@ function prod_product_edit(array $data, string $method): void
             'category' => isset($data['category']) ? $data['category'] : $product['category'],
             'one_buy_status' => isset($data['one_buy_status']) ? $data['one_buy_status'] : $product['one_buy_status'],
             'hide_panel' => isset($data['hide_panel']) ? json_encode($data['hide_panel']) : $product['hide_panel'],
+            'limit_ip' => isset($data['limit_ip']) ? max(0, requireInt($data, 'limit_ip', 0)) : (int) ($product['limit_ip'] ?? 0),
+            'limit_hwid' => isset($data['limit_hwid']) ? max(0, requireInt($data, 'limit_hwid', 0)) : (int) ($product['limit_hwid'] ?? 0),
         ];
         $setParts = [];
         foreach ($productData as $key => $value) {

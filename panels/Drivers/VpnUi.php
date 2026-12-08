@@ -85,13 +85,17 @@ class VpnUiPanelDriver extends BasePanelDriver
                 return ['status' => 'Unsuccessful', 'msg' => 'This OpenVPN username already exists on the selected inbound'];
             }
 
+            $requestedHwidLimit = max(0, (int) ($vars['Get_Data_Product']['limit_hwid'] ?? 0));
+            if ($requestedHwidLimit > 0) {
+                return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI/OpenVPN does not expose verified HWID enforcement; account creation was stopped rather than applying a false device limit.'];
+            }
             $password = bin2hex(random_bytes(12));
             $client = [
                 'id' => $username,
                 'password' => $password,
                 'email' => $username,
                 'enable' => true,
-                'limitIp' => 0,
+                'limitIp' => max(0, (int) ($vars['Get_Data_Product']['limit_ip'] ?? 0)),
                 'totalGB' => max(0, (int) $vars['data_limit']),
                 'expiryTime' => !empty($vars['expire']) ? ((int) $vars['expire'] * 1000) : 0,
                 'tgId' => (string) ($vars['Data_Config']['from_id'] ?? ''),

@@ -16,7 +16,7 @@ function get_clinets($username, $panel)
     $response = $req->get();
     return $response;
 }
-function addClient($panel, $usernameac, $Expire, $subId, $Total, $inboundid, $name_product, $note = "", $limitIp = 0)
+function addClient($panel, $usernameac, $Expire, $subId, $Total, $inboundid, $name_product, $note = "", $limitIp = 0, $limitHwid = 0)
 {
     if ($name_product == "usertest") {
         if ($panel['on_hold_test'] == "1") {
@@ -52,6 +52,9 @@ function addClient($panel, $usernameac, $Expire, $subId, $Total, $inboundid, $na
     ];
     if (intval($limitIp) > 0) {
         $data["limitIp"] = intval($limitIp);
+    }
+    if (intval($limitHwid) > 0) {
+        $data["limitHwid"] = intval($limitHwid);
     }
     $config = array(
         "inboundIds" => json_decode($inboundid, true),

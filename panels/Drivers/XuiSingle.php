@@ -42,7 +42,7 @@ class XuiSinglePanelDriver extends BasePanelDriver
         } else {
             $inbounds = $Get_Data_Panel['inbounds'];
         }
-        $data_Output = addClient($Get_Data_Panel, $usernameC, $expire, $subId, $data_limit, $inbounds, $Get_Data_Product['name_product'], $note, intval($Get_Data_Product['limit_ip'] ?? 0));
+        $data_Output = addClient($Get_Data_Panel, $usernameC, $expire, $subId, $data_limit, $inbounds, $Get_Data_Product['name_product'], $note, intval($Get_Data_Product['limit_ip'] ?? 0), intval($Get_Data_Product['limit_hwid'] ?? 0));
         if (!empty($data_Output['error'])) {
             return array(
                 'status' => 'Unsuccessful',
@@ -267,6 +267,8 @@ class XuiSinglePanelDriver extends BasePanelDriver
             );
         }
         $data = array_intersect_key($client, array_flip(['limitIp', 'limitHwid', 'flow', 'comment', 'tgId', 'group', 'reset']));
+        if (array_key_exists('limitIp', $config)) $data['limitIp'] = max(0, (int) $config['limitIp']);
+        if (array_key_exists('limitHwid', $config)) $data['limitHwid'] = max(0, (int) $config['limitHwid']);
         $data['email'] = $username;
         $data['totalGB'] = $config['totalGB'] ?? $client['totalGB'];
         $data['expiryTime'] = $config['expiryTime'] ?? $client['expiryTime'];
