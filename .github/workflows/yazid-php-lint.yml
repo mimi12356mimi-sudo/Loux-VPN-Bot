@@ -36,6 +36,8 @@ jobs:
         run: php tests/factory_standalone_retry_test.php
       - name: Verify product IP and HWID limit contract
         run: php tests/product_limits_contract_test.php
+      - name: Verify durable Telegram message queue contract
+        run: php tests/message_queue_contract_test.php
       - name: Verify Python-to-PHP HMAC compatibility and replay protection
         run: php tests/factory_bridge_auth_test.php
       - name: Validate installer and helper shell syntax

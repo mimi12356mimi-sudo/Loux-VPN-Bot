@@ -70,7 +70,7 @@ class XuiSinglePanelDriver extends BasePanelDriver
                     $verifiedClient = $verifyBody['obj']['client'] ?? [];
                     $ipApplied = $expectedIp === 0 || (int) ($verifiedClient['limitIp'] ?? 0) === $expectedIp;
                     $hwidApplied = $expectedHwid === 0 || (int) ($verifiedClient['limitHwid'] ?? 0) === $expectedHwid;
-                    if (!empty($verifyResponse['error']) || !is_array($verifiedClient) || !$ipApplied || !$hwidApplied) {
+                    if (!empty($verifyResponse['error']) || (!empty($verifyResponse['status']) && (int) $verifyResponse['status'] !== 200) || !is_array($verifiedClient) || !$ipApplied || !$hwidApplied) {
                         removeClient($Get_Data_Panel, $usernameC);
                         return [
                             'status' => 'Unsuccessful',

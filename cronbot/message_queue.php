@@ -108,6 +108,7 @@ function yazid_message_queue_process(PDO $pdo, int $limit = 20): int
         $success = false;
         $error = 'Invalid queued payload';
         $retryAfter = 0;
+        $attemptCount = (int) $job['attempts'];
         if (is_array($payload)) {
             $pinAfter = !empty($payload['_pin_after']);
             unset($payload['_pin_after']);
@@ -129,7 +130,11 @@ function yazid_message_queue_process(PDO $pdo, int $limit = 20): int
                 $success = !empty($response['ok']);
                 if (!$success) {
                     $error = (string) ($response['description'] ?? 'Telegram delivery failed');
-                    if ((int) ($response['error_code'] ?? 0) === 429) {
+                    $errorCode = (int) ($response['error_code'] ?? 0);
+                    if (in_array($errorCode, [400, 401, 403, 404], true)) {
+                        $attemptCount = 8; // permanent Telegram rejection; do not retry a bad payload or blocked chat
+                    }
+                    if ($errorCode === 429) {
                         $retryAfter = max(1, (int) ($response['parameters']['retry_after'] ?? 1));
                     }
                 } elseif ($pinAfter && !empty($response['result']['message_id'])) {
@@ -145,7 +150,7 @@ function yazid_message_queue_process(PDO $pdo, int $limit = 20): int
                 $error = $e->getMessage();
             }
         }
-        yazid_message_queue_complete($pdo, (int) $job['id'], $success, $error, $retryAfter, (int) $job['attempts']);
+        yazid_message_queue_complete($pdo, (int) $job['id'], $success, $error, $retryAfter, $attemptCount);
         $processed++;
     }
     return $processed;
