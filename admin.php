@@ -10,10 +10,6 @@ if (!in_array((string) $from_id, array_map('strval', is_array($admin_ids ?? null
     && (($adminrulecheck['rule'] ?? '') !== 'administrator')) {
     return;
 }
-require_once __DIR__ . '/panel/manual_store_admin.php';
-if (yazid_manual_store_admin_handle($pdo, (string) $APIKEY, (int) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [], is_array($user) ? $user : [], (string) $keyboardadmin)) {
-    return;
-}
 require_once __DIR__ . '/panel/test_access_admin.php';
 if (yazid_main_test_access_admin_handle((int) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [], is_array($user) ? $user : [], (string) $keyboardadmin)) {
     return;
