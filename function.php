@@ -2970,6 +2970,13 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
         return $item !== '' && strcasecmp($item, 'OpenVPN') !== 0 && stripos($item, 'wireguard://') !== 0;
     }));
 
+    // Keep the subscription URL visible in the service receipt; the button below
+    // remains a separate one-tap copy action. WGDashboard's value is a .conf file.
+    if (!$isWireguardDashboard && $subscription !== '' && ($panel_info['sublink'] ?? 'offsublink') === 'onsublink') {
+        $safeSubscription = htmlspecialchars($subscription, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $caption = rtrim($caption) . "\\n\\n🔗 <b>لینک اشتراک:</b>\\n<code>" . $safeSubscription . "</code>";
+    }
+
     // WGDashboard returns the actual .conf payload in subscription_url, not a URL.
     $receiptRows = [];
     $hasTextConfigs = ($panel_info['config'] ?? 'offconfig') === 'onconfig' && !empty($configItems);

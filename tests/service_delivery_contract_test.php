@@ -5,11 +5,12 @@ $main = file_get_contents($root . '/index.php');
 $admin = file_get_contents($root . '/admin.php');
 $agent = file_get_contents($root . '/vpnbot/Default/index.php');
 $checks = [
-    'subscription uses a dedicated copy button' =>
-        strpos($function, '\'copy_text\' => [\'text\' => $subscription]') !== false
-        && strpos($function, '$caption .= "\\n\\n🔗 لینک اشتراک:') === false,
-    'config message follows the service receipt and subscription button' =>
+    'subscription URL is visible in the service message and has a separate copy button' =>
+        strpos($function, '🔗 <b>لینک اشتراک:</b>') !== false
+        && strpos($function, "'copy_text' => ['text' => $subscription]") !== false,
+    'config message follows the subscription details as a separate message' =>
         strpos($function, "'📥 <b>کانفیگ اتصال</b>'") !== false
+        && strpos($function, '🔗 <b>لینک اشتراک:</b>') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'")
         && strpos($function, 'sendmessage($user_id, $caption') < strpos($function, "'📥 <b>کانفیگ اتصال</b>'"),
     'raw WireGuard URI is excluded from text configs' =>
         strpos($function, 'stripos($item, \'wireguard://\') !== 0') !== false
