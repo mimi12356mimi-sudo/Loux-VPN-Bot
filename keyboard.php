@@ -1138,6 +1138,10 @@ $panelOptions = [];
 foreach ($panelOptionRows as $panelType => $panelRows) {
     $panelKeyboardRows = [[['text' => $textbotlang['keyboard']['panelFeatureStatus']]]];
     foreach ($panelRows as $panelRow) {
+        if ($panelType === 'x-ui_legacy') {
+            $panelRow = array_values(array_filter($panelRow, static fn($key) => $key !== 'inboundDeactivate' && $key !== 'inbound_deactivate'));
+            if (!$panelRow) continue;
+        }
         $panelKeyboardRows[] = array_map(fn($key) => ['text' => $textbotlang['keyboard'][$key] ?? $key], $panelRow);
     }
     $panelKeyboardRows[] = [['text' => $textbotlang['keyboard']['hidePanelForUser']]];
@@ -1218,8 +1222,8 @@ $keyboardtypepanel = json_encode([
             ['text' => $textbotlang['keyboard']['vpnUiPanel'] ?? 'vpn-ui', 'callback_data' => "typepanel#vpn_ui"]
         ],
         [
-            ['text' => '3x-ui نسخه 3.0 به بالا (Sanaei/API)', 'callback_data' => 'typepanel#x-ui_single'],
-            ['text' => '3x-ui زیر نسخه 3.0 (Legacy/Session)', 'callback_data' => 'typepanel#x-ui_legacy']
+            ['text' => '3x-ui نسخه 3.0 به بالا', 'callback_data' => 'typepanel#x-ui_single'],
+            ['text' => '3x-ui نسخه 3.0 به پایین قدیمی', 'callback_data' => 'typepanel#x-ui_legacy']
         ],
         [
             ['text' => $textbotlang['keyboard']['manualSale'], 'callback_data' => 'typepanel#Manualsale']
