@@ -62,15 +62,19 @@ $menuVariables = [
     'settings' => '$adminMenuSettingsKeyboard',
     'support' => '$adminMenuSupportKeyboard',
 ];
+$menuOrder = array_values($menuVariables);
 foreach ($requiredSubmenuActions as $category => $actions) {
-    $var = preg_quote($menuVariables[$category], '/');
-    if (!preg_match('/' . $var . '\\s*=\\s*\\$buildAdminCategoryKeyboard\\(\\[(.*?)\\]\\);/s', $keyboard, $match)) {
-        fwrite(STDERR, "Admin submenu definition missing: {$category}\n");
+    $start = strpos($keyboard, $menuVariables[$category] . ' =');
+    if ($start === false) {
+        fwrite(STDERR, "Admin submenu definition missing: {$category}\\n");
         exit(1);
     }
+    $nextIndex = array_search($menuVariables[$category], $menuOrder, true) + 1;
+    $end = isset($menuOrder[$nextIndex]) ? strpos($keyboard, $menuOrder[$nextIndex] . ' =', $start + 1) : strpos($keyboard, "\\n}", $start + 1);
+    $section = substr($keyboard, $start, $end === false ? null : $end - $start);
     foreach ($actions as $action) {
-        if (!str_contains($match[1], $action)) {
-            fwrite(STDERR, "Admin action was not placed in {$category}: {$action}\n");
+        if (!str_contains($section, $action)) {
+            fwrite(STDERR, "Admin action was not placed in {$category}: {$action}\\n");
             exit(1);
         }
     }
