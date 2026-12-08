@@ -2963,12 +2963,48 @@ function sendMessageService($panel_info, $config, $sub_link, $username_service, 
     $caption = preg_replace('/(?:لینک اتصال|کانفیگ اتصال)\s*:\s*/u', '', $caption);
     $caption = trim(preg_replace("/\n{3,}/", "\n\n", $caption));
 
-    $configItems = is_array($config) ? $config : (is_string($config) ? [$config] : []);
-    $configItems = array_values(array_filter($configItems, static function ($item) {
-        if (!is_string($item)) return false;
+    $wireguardItems = is_array($wireguard) ? $wireguard : (is_string($wireguard) ? [$wireguard] : []);
+    $openvpn = is_array($openvpn) ? $openvpn : [];
+    if (!is_array($openvpn['profiles'] ?? null)) $openvpn['profiles'] = [];
+    $isOpenVpnProfile = static function (string $content): bool {
+        $hasRemote = preg_match('/^\s*remote\s+\S+/mi', $content) === 1;
+        $hasProto = preg_match('/^\s*proto\s+(?:udp|tcp)(?:-client)?\b/mi', $content) === 1;
+        $hasClientOrDevice = preg_match('/^\s*client\s*$/mi', $content) === 1
+            || preg_match('/^\s*dev\s+(?:tun|tap)\b/mi', $content) === 1
+            || stripos($content, '<ca>') !== false;
+        return $hasRemote && $hasProto && $hasClientOrDevice;
+    };
+    $isRawWireguardConfig = static fn($content): bool => is_string($content)
+        && preg_match('/^\s*\[Interface\]/mi', trim($content)) === 1
+        && preg_match('/^\s*\[Peer\]/mi', trim($content)) === 1;
+    $configItems = is_array($config) ? $config : [];
+    if (is_string($config)) {
+        $configItems = ($isRawWireguardConfig($config) || $isOpenVpnProfile($config))
+            ? [$config]
+            : (preg_split('/\r\n|\r|\n/', $config) ?: []);
+    }
+    $regularConfigItems = [];
+    foreach (array_merge($configItems, $wireguardItems) as $item) {
+        if (!is_string($item)) continue;
         $item = trim($item);
-        return $item !== '' && strcasecmp($item, 'OpenVPN') !== 0 && stripos($item, 'wireguard://') !== 0;
-    }));
+        if ($item === '') continue;
+        if (stripos($item, 'wireguard://') === 0 || $isRawWireguardConfig($item)) {
+            $wireguardItems[] = $item;
+            continue;
+        }
+        if ($isOpenVpnProfile($item)) {
+            $protocol = preg_match('/^\s*proto\s+tcp(?:-client)?\b/mi', $item) === 1 ? 'tcp' : 'udp';
+            $openvpn['profiles'][$protocol] = $openvpn['profiles'][$protocol] ?? $item;
+            continue;
+        }
+        if (strcasecmp($item, 'OpenVPN') !== 0) $regularConfigItems[] = $item;
+    }
+    $wireguard = array_values(array_unique(array_filter(
+        array_map(static fn($item) => is_string($item) ? trim($item) : '', $wireguardItems),
+        static fn($item) => $item !== '' && (stripos($item, 'wireguard://') === 0
+            || (preg_match('/^\\s*\\[Interface\\]/mi', $item) === 1 && preg_match('/^\\s*\\[Peer\\]/mi', $item) === 1))
+    )));
+    $configItems = array_values(array_unique($regularConfigItems));
 
     // Keep the subscription URL visible in the service receipt; the button below
     // remains a separate one-tap copy action. WGDashboard's value is a .conf file.
@@ -3110,11 +3146,23 @@ function sendWireguardFiles($user_id, $links, $username)
     global $textbotlang;
     if (is_string($links)) $links = [$links];
     if (!is_array($links)) return false;
-    $wireguardLinks = array_values(array_filter($links, static fn($link) => is_string($link) && stripos(trim($link), 'wireguard://') === 0));
+    $wireguardLinks = array_values(array_filter($links, static function ($link): bool {
+        if (!is_string($link)) return false;
+        $link = trim($link);
+        return stripos($link, 'wireguard://') === 0
+            || (preg_match('/^\\s*\\[Interface\\]/mi', $link) === 1 && preg_match('/^\\s*\\[Peer\\]/mi', $link) === 1);
+    }));
     if (!$wireguardLinks) return false;
     $sent = 0;
     foreach ($wireguardLinks as $index => $link) {
-        [$main] = explode('#', substr(trim($link), strlen('wireguard://')), 2);
+        $link = trim($link);
+        $safeName = substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username), 0, 20) ?: 'wireguard';
+        $fileName = $safeName . (count($wireguardLinks) > 1 ? '_' . ($index + 1) : '') . '.conf';
+        if (preg_match('/^\\s*\\[Interface\\]/mi', $link) === 1 && preg_match('/^\\s*\\[Peer\\]/mi', $link) === 1) {
+            if (sendWireguardConfigFile($user_id, $link, $fileName, $textbotlang['users']['status']['wireguardFile'] ?? '📥 فایل کانفیگ WireGuard')) $sent++;
+            continue;
+        }
+        [$main] = explode('#', substr($link, strlen('wireguard://')), 2);
         [$auth, $queryString] = array_pad(explode('?', $main, 2), 2, '');
         $at = strrpos($auth, '@');
         $endpoint = rtrim(substr($auth, $at === false ? 0 : $at + 1), '/');
@@ -3136,8 +3184,6 @@ function sendWireguardFiles($user_id, $links, $username)
         $conf .= "AllowedIPs = " . ($query['allowedips'] ?? '0.0.0.0/0, ::/0') . "\n";
         $conf .= "Endpoint = $endpoint\n";
         $conf .= "PersistentKeepalive = " . ($query['keepalive'] ?? ($query['persistentkeepalive'] ?? '25')) . "\n";
-        $safeName = substr(preg_replace('/[^A-Za-z0-9_-]/', '', (string) $username), 0, 20) ?: 'wireguard';
-        $fileName = $safeName . (count($wireguardLinks) > 1 ? '_' . ($index + 1) : '') . '.conf';
         if (sendWireguardConfigFile($user_id, $conf, $fileName, $textbotlang['users']['status']['wireguardFile'] ?? '📥 فایل کانفیگ WireGuard')) $sent++;
     }
     if ($sent === 0) sendmessage($user_id, '⚠️ لینک WireGuard دریافت شد، اما فایل کانفیگ قابل ساخت/ارسال نبود. مدیر از خطا مطلع شد.', null, 'HTML');

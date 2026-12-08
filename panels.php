@@ -8,17 +8,65 @@ class ManagePanel
     public $pdo, $domainhosts, $name_panel;
     function splitWireguardLinks($panel, $result)
     {
-        if (!is_array($result) || ($panel['type'] != "x-ui_single" && !($panel['type'] == "marzban" && $panel['version_panel'] == "1"))) {
+        if (!is_array($result)) {
             return $result;
         }
-        $isWireguard = fn($link) => stripos(trim((string) $link), 'wireguard://') === 0;
-        $result['wireguard'] = [];
-        foreach (['configs', 'links'] as $key) {
-            if (is_array($result[$key] ?? null)) {
-                $result['wireguard'] = array_values(array_unique(array_merge($result['wireguard'], array_filter($result[$key], $isWireguard))));
-                $result[$key] = array_values(array_filter($result[$key], fn($link) => !$isWireguard($link)));
+
+        // Detect native WireGuard links from every driver result, independent
+        // of panel type. Drivers may return them in configs, links, links2,
+        // or the dedicated wireguard field.
+        $wireguard = [];
+        $isWireguard = static function ($link): bool {
+            if (!is_string($link)) return false;
+            $link = trim($link);
+            return stripos($link, 'wireguard://') === 0
+                || (preg_match('/^\s*\[Interface\]/mi', $link) === 1 && preg_match('/^\s*\[Peer\]/mi', $link) === 1);
+        };
+        $isOpenVpnProfile = static function ($content): bool {
+            if (!is_string($content)) return false;
+            $hasRemote = preg_match('/^\s*remote\s+\S+/mi', $content) === 1;
+            $hasProto = preg_match('/^\s*proto\s+(?:udp|tcp)(?:-client)?\b/mi', $content) === 1;
+            $hasClientOrDevice = preg_match('/^\s*client\s*$/mi', $content) === 1
+                || preg_match('/^\s*dev\s+(?:tun|tap)\b/mi', $content) === 1
+                || stripos($content, '<ca>') !== false;
+            return $hasRemote && $hasProto && $hasClientOrDevice;
+        };
+        $existingWireguard = $result['wireguard'] ?? [];
+        if (is_string($existingWireguard) && !$isWireguard($existingWireguard)) {
+            $existingWireguard = preg_split('/\r\n|\r|\n/', $existingWireguard) ?: [];
+        } elseif (is_string($existingWireguard)) {
+            $existingWireguard = [$existingWireguard];
+        }
+        if (is_array($existingWireguard)) {
+            foreach ($existingWireguard as $link) {
+                if ($isWireguard($link)) $wireguard[] = trim($link);
             }
         }
+
+        foreach (['configs', 'links', 'links2'] as $key) {
+            if (!array_key_exists($key, $result)) continue;
+            $items = $result[$key];
+            if (is_string($items) && ($isWireguard($items) || $isOpenVpnProfile($items))) {
+                if ($isWireguard($items)) {
+                    $wireguard[] = trim($items);
+                    $result[$key] = [];
+                } else {
+                    $result[$key] = [trim($items)];
+                }
+                continue;
+            }
+            if (is_string($items)) $items = preg_split('/\r\n|\r|\n/', $items) ?: [];
+            if (!is_array($items)) continue;
+            $regular = [];
+            foreach ($items as $item) {
+                if (!is_string($item) || trim($item) === '') continue;
+                $item = trim($item);
+                if ($isWireguard($item)) $wireguard[] = $item;
+                else $regular[] = $item;
+            }
+            $result[$key] = $regular;
+        }
+        $result['wireguard'] = array_values(array_unique($wireguard));
         return $result;
     }
     function createUser($name_panel, $code_product, $usernameC, array $Data_Config)
