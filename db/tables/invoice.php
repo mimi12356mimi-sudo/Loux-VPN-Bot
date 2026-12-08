@@ -21,6 +21,7 @@ return [
         time_cron varchar(100) NULL,
         notifctions TEXT NOT NULL,
         Status varchar(200) NULL,
+        is_test TINYINT(1) NOT NULL DEFAULT 0,
         id_payment varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
         payable_amount varchar(20) NULL,
         discount_code varchar(200) NULL
