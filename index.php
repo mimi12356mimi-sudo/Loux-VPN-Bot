@@ -16,6 +16,7 @@ require_once 'config.php';
 require_once 'botapi.php';
 require_once 'jdf.php';
 require_once 'function.php';
+require_once __DIR__ . '/panel/manual_store_runtime.php';
 mirzaEnsureInstallerRemoved();
 require_once 'keyboard.php';
 require_once 'vendor/autoload.php';
@@ -242,6 +243,9 @@ if ($from_id != 0) {
     }
 }
 $user = select("user", "*", "id", $from_id, "select");
+if (yazid_manual_store_handle_customer($pdo, (string) $APIKEY, (int) $from_id, (string) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [], true)) {
+    return;
+}
 
 // Dispatch reseller-bot management callbacks before the storefront's long
 // message/callback chain. Loading admin.php at the end is too late: an earlier
