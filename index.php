@@ -1439,13 +1439,13 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     if (!invoiceBelongsToUser($nameloc, $from_id)) return;
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
     if (!$marzban_list_get) {
-        sendmessage($from_id, $textbotlang['users']['status']['error'], null, 'HTML');
+        Editmessagetext($from_id, $message_id, $textbotlang['users']['status']['error'], json_encode(['inline_keyboard' => []], JSON_UNESCAPED_UNICODE));
         return;
     }
     $removeResult = $ManagePanel->RemoveUser($nameloc['Service_location'], $nameloc['username']);
     if (!is_array($removeResult) || ($removeResult['status'] ?? '') !== 'successful') {
         error_log('YAZID service deletion failed for invoice ' . $id_invoice . ': ' . json_encode($removeResult, JSON_UNESCAPED_UNICODE));
-        sendmessage($from_id, $textbotlang['users']['status']['error'], null, 'HTML');
+        Editmessagetext($from_id, $message_id, $textbotlang['users']['status']['error'], json_encode(['inline_keyboard' => []], JSON_UNESCAPED_UNICODE));
         return;
     }
     update('invoice', 'status', 'removebyuser', 'id_invoice', $id_invoice);
@@ -1463,7 +1463,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $message_id,
         $textbotlang['users']['status']['deletedSuccess'],
         json_encode(['inline_keyboard' => []], JSON_UNESCAPED_UNICODE)
-    );} elseif (preg_match('/vpnui_config_(\w+)_(udp|tcp)/', $datain, $dataget)) {
+    );
+} elseif (preg_match('/vpnui_config_(\w+)_(udp|tcp)/', $datain, $dataget)) {
     $id_invoice = $dataget[1];
     $protocol = strtolower($dataget[2]);
     $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
