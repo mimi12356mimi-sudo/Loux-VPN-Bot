@@ -688,10 +688,39 @@ if ($text == "/start") {
         sendmessage($from_id, 'لطفاً متن، تصویر، ویدئو، فایل، صوت، پیام صوتی، گیف، استیکر، مخاطب یا موقعیت مکانی ارسال کنید.', $backuser, 'HTML');
         return;
     }
-    $tracking = 'SUP' . strtoupper(bin2hex(random_bytes(5)));
-    $sourcePayload = yazidSupportEncodePayload(['type'=>$supportType,'message_id'=>(int)$supportIncoming['message_id'],'chat_id'=>(string)($supportIncoming['chat']['id'] ?? $from_id),'message'=>$supportIncoming]);
-    $insertSupport = $pdo->prepare("INSERT INTO support_message (Tracking,idsupport,iduser,name_departman,text,result,time,status,source_payload,reply_payload) VALUES (?,?,?,?,?,?,?,?,?,?)");
-    $insertSupport->execute([$tracking,'0',(string)$from_id,'پشتیبانی',yazidSupportMessageSummary($supportIncoming),'0',date('Y-m-d H:i:s'),'Pending',$sourcePayload,null]);
+    $mediaGroupId = trim((string)($supportIncoming['media_group_id'] ?? ''));
+    $existingAlbum = false;
+    if ($mediaGroupId !== '') {
+        $findAlbum = $pdo->prepare("SELECT * FROM support_message WHERE iduser = ? AND status = 'Pending' AND media_group_id = ? ORDER BY id DESC LIMIT 1");
+        $findAlbum->execute([(string)$from_id, $mediaGroupId]);
+        $existingAlbum = $findAlbum->fetch(PDO::FETCH_ASSOC) ?: false;
+    }
+    if ($existingAlbum) {
+        $tracking = (string)$existingAlbum['Tracking'];
+        $payload = json_decode((string)($existingAlbum['source_payload'] ?? '{}'), true);
+        if (!is_array($payload)) $payload = [];
+        $messages = is_array($payload['messages'] ?? null) ? $payload['messages'] : [];
+        $alreadyAdded = false;
+        foreach ($messages as $savedMessage) {
+            if ((int)($savedMessage['message_id'] ?? 0) === (int)$supportIncoming['message_id']) { $alreadyAdded = true; break; }
+        }
+        if (!$alreadyAdded) $messages[] = $supportIncoming;
+        $payload['type'] = 'media_group';
+        $payload['media_group_id'] = $mediaGroupId;
+        $payload['messages'] = $messages;
+        $saveAlbum = $pdo->prepare("UPDATE support_message SET source_payload = ?, text = ? WHERE Tracking = ? AND status = 'Pending'");
+        $saveAlbum->execute([yazidSupportEncodePayload($payload), '[آلبوم رسانه‌ای - ' . count($messages) . ' فایل]', $tracking]);
+        $notifyAdmins = false;
+    } else {
+        $tracking = 'SUP' . strtoupper(bin2hex(random_bytes(5)));
+        $payload = ['type'=>$supportType,'message_id'=>(int)$supportIncoming['message_id'],'chat_id'=>(string)($supportIncoming['chat']['id'] ?? $from_id),'message'=>$supportIncoming,'messages'=>[$supportIncoming]];
+        if ($mediaGroupId !== '') { $payload['type'] = 'media_group'; $payload['media_group_id'] = $mediaGroupId; }
+        $sourcePayload = yazidSupportEncodePayload($payload);
+        $insertSupport = $pdo->prepare("INSERT INTO support_message (Tracking,idsupport,iduser,name_departman,text,result,time,status,source_payload,reply_payload,media_group_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
+        $summary = $mediaGroupId !== '' ? '[آلبوم رسانه‌ای]' : yazidSupportMessageSummary($supportIncoming);
+        $insertSupport->execute([$tracking,'0',(string)$from_id,'پشتیبانی',$summary,'0',date('Y-m-d H:i:s'),'Pending',$sourcePayload,null,$mediaGroupId !== '' ? $mediaGroupId : null]);
+        $notifyAdmins = true;
+    }
     $supportCaption = "🎧 <b>پیام جدید پشتیبانی</b>\nکد پیگیری: <code>{$tracking}</code>\nکاربر: <a href=\"tg://user?id={$from_id}\">{$from_id}</a>\nنوع پیام: " . htmlspecialchars($supportType, ENT_QUOTES, 'UTF-8');
     $supportKeyboard = json_encode(['inline_keyboard'=>[
         [['text'=>'↩️ پاسخ به کاربر','callback_data'=>'supportreply_'.$tracking,'style'=>'success']],
@@ -699,13 +728,23 @@ if ($text == "/start") {
         [['text'=>'🚫 مسدود کردن','callback_data'=>'blockuser_'.$from_id,'style'=>'danger']],
     ]], JSON_UNESCAPED_UNICODE);
     foreach (array_unique(array_map('strval', is_array($admin_ids ?? null) ? $admin_ids : [])) as $supportAdmin) {
-        $notice = telegram('sendMessage',['chat_id'=>$supportAdmin,'text'=>$supportCaption,'parse_mode'=>'HTML','reply_markup'=>$supportKeyboard]);
-        if (!empty($notice['ok'])) yazidSupportCopyMessage($supportAdmin,(string)$from_id,(int)$supportIncoming['message_id']);
+        if ($notifyAdmins) {
+            $notice = telegram('sendMessage',['chat_id'=>$supportAdmin,'text'=>$supportCaption,'parse_mode'=>'HTML','reply_markup'=>$supportKeyboard]);
+            if (empty($notice['ok'])) continue;
+        }
+        yazidSupportCopyMessage($supportAdmin,(string)$from_id,(int)$supportIncoming['message_id']);
     }
     if (!empty($settingmain['Channel_Report'])) {
         $topicId = (int)config_get('topic','supportreport',0);
-        $notice = telegram('sendMessage',['chat_id'=>$settingmain['Channel_Report'],'message_thread_id'=>$topicId > 0 ? $topicId : null,'text'=>$supportCaption,'parse_mode'=>'HTML'],$APIKEY);
-        if (!empty($notice['ok'])) yazidSupportCopyMessage($settingmain['Channel_Report'],(string)$from_id,(int)$supportIncoming['message_id'],$topicId > 0 ? ['message_thread_id'=>$topicId] : []);
+        if ($notifyAdmins) {
+            $notice = telegram('sendMessage',['chat_id'=>$settingmain['Channel_Report'],'message_thread_id'=>$topicId > 0 ? $topicId : null,'text'=>$supportCaption,'parse_mode'=>'HTML'],$APIKEY);
+            if (empty($notice['ok'])) {
+                sendmessage($from_id,"⚠️ پیام ثبت شد اما ارسال گزارش به گروه پشتیبانی ناموفق بود. کد: <code>{$tracking}</code>",$keyboard,'HTML');
+                step('home',$from_id);
+                return;
+            }
+        }
+        yazidSupportCopyMessage($settingmain['Channel_Report'],(string)$from_id,(int)$supportIncoming['message_id'],$topicId > 0 ? ['message_thread_id'=>$topicId] : []);
     }
     sendmessage($from_id,"✅ پیام شما ثبت شد. کد پیگیری: <code>{$tracking}</code>\nپاسخ پشتیبانی از همین ربات برایتان ارسال می‌شود.",$keyboard,'HTML');
     step('home',$from_id);
