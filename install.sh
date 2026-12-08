@@ -1555,7 +1555,7 @@ function renew_ssl() {
         2|3) printf "Domain: "; read -r domain ;;
         *) echo "Invalid option"; sleep 1; show_menu; return 1 ;;
     esac
-    if [[ ! "$domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}$ ]]; then
+    if [[ ! "$domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]]; then
         echo -e " $C_BAD Invalid domain name. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1
     fi
     local http_vhost="/etc/apache2/sites-available/$domain.conf" ssl_vhost="/etc/apache2/sites-available/$domain-ssl.conf"
