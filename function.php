@@ -1856,6 +1856,20 @@ function finishAddPanel()
 {
     global $pdo, $from_id, $textbotlang, $keyboardadmin;
     $userdata = json_decode(select("user", "Processing_value", "id", $from_id, "select")['Processing_value'], true);
+    if (($userdata['type'] ?? '') === 'x-ui_legacy') {
+        require_once __DIR__ . '/panels/Api/x-ui_legacy.php';
+        $legacyProbe = yazidXuiLegacyLogin([
+            'url_panel' => $userdata['url_panel'] ?? '',
+            'username_panel' => $userdata['username'] ?? '',
+            'password_panel' => $userdata['password'] ?? '',
+        ]);
+        if (empty($legacyProbe['ok'])) {
+            sendmessage($from_id, "❌ اتصال به 3x-ui قدیمی تأیید نشد؛ پنل ذخیره نشد. آدرس، نام کاربری و رمز را بررسی کن و دوباره رمز را بفرست.\n\nخطا: <code>" . htmlspecialchars((string) ($legacyProbe['msg'] ?? 'خطای نامشخص'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>", $keyboardadmin, 'HTML');
+            step("add_password_panel", $from_id);
+            return;
+        }
+        yazidXuiLegacyLogout($legacyProbe);
+    }
     $defaultPrice = json_encode(['f' => "4000", 'n' => "4000", 'n2' => "4000"]);
     $defaultMain = json_encode(['f' => "1", 'n' => "1", 'n2' => "1"]);
     $defaultMax = json_encode(['f' => "1000", 'n' => "1000", 'n2' => "1000"]);
