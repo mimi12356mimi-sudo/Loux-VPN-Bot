@@ -6,7 +6,7 @@ $admin = file_get_contents($root . '/admin.php');
 $agent = file_get_contents($root . '/vpnbot/Default/index.php');
 $checks = [
     'subscription uses a dedicated copy button' =>
-        strpos($function, "'copy_text' => ['text' => $subscription]") !== false
+        strpos($function, '\'copy_text\' => [\'text\' => $subscription]') !== false
         && strpos($function, '$caption .= "\\n\\n🔗 لینک اشتراک:') === false,
     'config message follows the service receipt and subscription button' =>
         strpos($function, "'📥 <b>کانفیگ اتصال</b>'") !== false
@@ -21,7 +21,7 @@ $checks = [
     'agent test and paid delivery use shared helper' =>
         substr_count($agent, 'sendMessageService(') >= 2,
     'agent test does not combine subscription and configs in receipt' =>
-        strpos($agent, "str_replace('{config}', '', $textcreatuser)") !== false,
+        strpos($agent, 'str_replace(\'{config}\', \'\', $textcreatuser)') !== false,
     'admin-created VPN-UI services pass OpenVPN profiles to shared helper' =>
         strpos($admin, 'openvpn: $DataUserOut') !== false
         && strpos($admin, 'openvpn: $dataoutput') !== false,
