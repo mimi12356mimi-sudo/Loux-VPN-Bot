@@ -18,7 +18,7 @@ $checks = [
         substr_count($lib, 'bot_token = ?') >= 8,
     'purchase locks product, user and stock rows' =>
         str_contains($lib, 'FOR UPDATE')
-        && str_contains($lib, "status = \'available\'"),
+        && str_contains($lib, "status = 'available'"),
     'wallet debit is conditional and inside the order transaction' =>
         str_contains($lib, 'Balance = Balance - ?')
         && str_contains($lib, 'Balance - ? >= ?')
@@ -28,12 +28,12 @@ $checks = [
         && str_contains($lib, 'flock($walletHandle, LOCK_EX)')
         && str_contains($lib, "? 'sql' : 'json'"),
     'single-use stock is reserved then sold only after delivery' =>
-        str_contains($lib, "status = \'reserved\'")
-        && str_contains($lib, "status = \'sold\'"),
+        str_contains($lib, "status = 'reserved'")
+        && str_contains($lib, "status = 'sold'"),
     'delivery failure refunds wallet and releases stock' =>
-        str_contains($lib, "status = \'refunded\'")
+        str_contains($lib, "status = 'refunded'")
         && str_contains($lib, 'Balance = Balance + ?')
-        && str_contains($lib, "status = \'available\', order_id = NULL"),
+        && str_contains($lib, "status = 'available', order_id = NULL"),
     'duplicate Telegram updates and inventory reuse are constrained' =>
         str_contains($indexes, 'uniq_store_order_update')
         && str_contains($indexes, 'uniq_store_order_inventory'),
