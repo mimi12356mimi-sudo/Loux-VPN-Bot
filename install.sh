@@ -1539,85 +1539,117 @@ function show_logo() {
 function renew_ssl() {
     clear
     banner
-    _sec "Renew SSL certificate"
-
-    # 1) Detect the bot domain: prefer config.php, then saved install state
-    local cfg="$BOT_DIR_DEFAULT/config.php"
-    local domain=""
-    if [ -f "$cfg" ]; then
-        domain=$(grep -E "\\\$domainhosts" "$cfg" 2>/dev/null | head -1 | cut -d"'" -f2)
+    _sec "SSL certificate management"
+    local cfg="$BOT_DIR_DEFAULT/config.php" current_domain="" action domain force_flag=""
+    if [ -f "$cfg" ]; then current_domain=$(grep -E "\\\$domainhosts" "$cfg" 2>/dev/null | head -1 | cut -d"'" -f2); fi
+    [ -z "$current_domain" ] && current_domain="$(state_get DOMAIN)"
+    echo -e " $C_DIM Current domain: $current_domain $CR"
+    _mi 1 "Keep current domain and renew/check SSL"
+    _mi 2 "Add another domain and issue a new SSL"
+    _mi 3 "Remove a domain's YAZID Apache/SSL setup"
+    _mi 0 "Return"
+    printf " $C_PROMPT Select [0-3]: "; read -r action
+    if [ "$action" = "0" ] || [ -z "$action" ]; then show_menu; return 0; fi
+    case "$action" in
+        1) domain="$current_domain"; [ -z "$domain" ] && { printf "Domain to keep: "; read -r domain; } ;;
+        2|3) printf "Domain: "; read -r domain ;;
+        *) echo "Invalid option"; sleep 1; show_menu; return 1 ;;
+    esac
+    if [[ ! "$domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}$ ]]; then
+        echo -e " $C_BAD Invalid domain name. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1
     fi
-    [ -z "$domain" ] && domain="$(state_get DOMAIN)"
-    if [ -z "$domain" ]; then
-        printf " ${C_PROMPT}❯${CR} Enter the bot domain: "
-        read -r domain
+    local http_vhost="/etc/apache2/sites-available/$domain.conf" ssl_vhost="/etc/apache2/sites-available/$domain-ssl.conf"
+    if [ "$action" = "3" ]; then
+        local primary_domain=""
+        [ -f "$cfg" ] && primary_domain=$(grep -E "\\\$domainhosts" "$cfg" 2>/dev/null | head -1 | cut -d"'" -f2)
+        [ "$domain" = "$primary_domain" ] && echo -e " $C_WARN WARNING: this is still the primary domain in config.php; webhooks stop until a replacement is configured. $CR"
+        printf "Remove this domain's YAZID vhosts and certificate? [y/N]: "; local confirm; read -r confirm
+        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then echo "Cancelled."; sleep 1; show_menu; return 0; fi
+        for vf in "$http_vhost" "$ssl_vhost"; do
+            if [ -f "$vf" ] && { ! grep -Fq "ServerName $domain" "$vf" || ! grep -Fq "DocumentRoot $BOT_DIR_DEFAULT" "$vf"; }; then
+                echo -e " $C_BAD Refusing to remove a vhost not owned by this YAZID install: $vf $CR"
+                printf "Press Enter... "; read -r _; show_menu; return 1
+            fi
+        done
+        a2dissite "$domain.conf" "$domain-ssl.conf" >/dev/null 2>&1 || true
+        rm -f "$http_vhost" "$ssl_vhost"
+        if command -v certbot >/dev/null 2>&1 && [ -d "/etc/letsencrypt/live/$domain" ]; then
+            certbot delete --cert-name "$domain" --non-interactive || { echo -e " $C_BAD Certbot certificate deletion failed. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1; }
+        fi
+        if apachectl configtest; then systemctl reload apache2; echo -e " $C_OK YAZID vhosts/certificate removed; application data was not touched. $CR"; else echo -e " $C_BAD Apache config test failed; inspect error.log. $CR"; fi
+        [ "$domain" = "$primary_domain" ] && echo -e " $C_WARN Configure a replacement domain in config.php and refresh the Telegram webhook. $CR"
+        printf "Press Enter... "; read -r _; show_menu; return 0
     fi
-    if [ -z "$domain" ]; then
-        echo -e " ${C_BAD}●${CR} ${C_BAD}No domain found. Aborting.${CR}"
-        sleep 1; show_menu; return 1
-    fi
-    _kv "Domain" "${C_KEY}${domain}${CR}"
-
     if ! command -v certbot >/dev/null 2>&1; then
-        echo -e " ${C_BAD}●${CR} ${C_BAD}certbot is not installed. Install YAZID first.${CR}"
-        sleep 1; show_menu; return 1
-    fi
-
-    # Show current expiry, if a certificate already exists
-    local certfile="/etc/letsencrypt/live/${domain}/cert.pem"
-    if [ -f "$certfile" ]; then
-        local exp
-        exp=$(openssl x509 -enddate -noout -in "$certfile" 2>/dev/null | cut -d= -f2)
-        [ -n "$exp" ] && _kv "Expires" "${C_DIM}${exp}${CR}"
-    else
-        echo -e " ${C_WARN}!${CR} ${C_WARN}No existing certificate found - a new one will be issued.${CR}"
-    fi
-    echo ""
-
-    # 2) Optional force (Let's Encrypt normally renews only within ~30 days of expiry)
-    printf " ${C_PROMPT}❯${CR} Renewal mode: force now? ${C_DIM}[y=force / N=normal]${CR}: "
-    read -r _force
-    local force_flag=""
-    if [[ "$_force" =~ ^[Yy]$ ]]; then
-        force_flag="--force-renewal"
-        echo -e " ${C_WARN}●${CR} ${C_WARN}Forced renewal selected.${CR}"
-    else
-        echo -e " ${C_DIM}● Normal renewal selected; a valid certificate will not be reissued early.${CR}"
-    fi
-    echo ""
-
-    # The Apache authenticator is required by the renewal command. Some Ubuntu
-    # installs only install certbot, leaving this plugin missing.
-    if ! certbot plugins 2>&1 | grep -qiE "apache"; then
-        run_step "Installing Apache certbot plugin" \
-            "apt-get update -o DPkg::Lock::Timeout=180 && apt-get install -y -o DPkg::Lock::Timeout=180 python3-certbot-apache" \
-            || { show_step_error; echo -e "\n ${C_BAD}●${CR} ${C_BAD}Could not install the Apache certbot plugin.${CR}"; printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "; read -r _; show_menu; return 1; }
+        run_step "Installing Certbot and Apache plugin" "apt-get update -o DPkg::Lock::Timeout=180 && apt-get install -y -o DPkg::Lock::Timeout=180 certbot python3-certbot-apache" || { show_step_error; printf "Press Enter... "; read -r _; show_menu; return 1; }
     fi
     if ! certbot plugins 2>&1 | grep -qiE "apache"; then
-        echo -e " ${C_BAD}●${CR} ${C_BAD}Apache certbot plugin is still unavailable after installation.${CR}"
-        echo ""; printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "; read -r _
-        show_menu; return 1
+        run_step "Installing Apache certbot plugin" "apt-get update -o DPkg::Lock::Timeout=180 && apt-get install -y -o DPkg::Lock::Timeout=180 python3-certbot-apache" || { show_step_error; printf "Press Enter... "; read -r _; show_menu; return 1; }
     fi
+    if ! certbot plugins 2>&1 | grep -qiE "apache"; then echo -e " $C_BAD Apache Certbot plugin unavailable. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1; fi
 
-    # Use the apache authenticator so it works while Apache is running (no downtime).
-    # certonly updates the existing cert lineage in place; Apache already points at it.
-    run_step "Renewing certificate for ${domain}" \
-        "certbot certonly --apache --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring --cert-name '${domain}' -d '${domain}' ${force_flag}" \
-        || { show_step_error; echo -e "\n ${C_BAD}●${CR} ${C_BAD}Renewal failed. See the details above.${CR}"; echo ""; printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "; read -r _; show_menu; return 1; }
-
-    run_step "Reloading Apache" "systemctl reload apache2 2>/dev/null || systemctl restart apache2"
-
-    _sec "Done"
-    _kv "Domain" "${C_KEY}${domain}${CR}"
-    if [ -f "$certfile" ]; then
-        local newexp
-        newexp=$(openssl x509 -enddate -noout -in "$certfile" 2>/dev/null | cut -d= -f2)
-        [ -n "$newexp" ] && _kv "Valid until" "${C_OK}${newexp}${CR}"
+    if [ "$action" = "2" ]; then
+        [ "$domain" = "$current_domain" ] && { echo "This is already the primary domain; choose option 1."; sleep 2; show_menu; return 0; }
+        if [ -f "$http_vhost" ] && { ! grep -Fq "ServerName $domain" "$http_vhost" || ! grep -Fq "DocumentRoot $BOT_DIR_DEFAULT" "$http_vhost"; }; then
+            echo -e " $C_BAD Conflicting Apache vhost exists; nothing overwritten. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1
+        fi
+        if [ ! -f "$http_vhost" ]; then
+            cat > "$http_vhost" <<EOF
+<VirtualHost *:80>
+    ServerName $domain
+    DocumentRoot $BOT_DIR_DEFAULT
+    <Directory $BOT_DIR_DEFAULT>
+        Options FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    ErrorLog $APACHE_LOG_DIR/$domain-error.log
+    CustomLog $APACHE_LOG_DIR/$domain-access.log combined
+</VirtualHost>
+EOF
+        fi
+        a2ensite "$domain.conf" >/dev/null 2>&1 || true
+        apachectl configtest || { a2dissite "$domain.conf" >/dev/null 2>&1 || true; echo -e " $C_BAD Apache rejected new HTTP vhost. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1; }
+        systemctl reload apache2
+    else
+        local certfile="/etc/letsencrypt/live/$domain/cert.pem"
+        if [ -f "$certfile" ]; then local exp; exp=$(openssl x509 -enddate -noout -in "$certfile" 2>/dev/null | cut -d= -f2); [ -n "$exp" ] && _kv "Expires" "$exp"; fi
+        printf "Force immediate renewal? [y=force / N=normal]: "; local answer; read -r answer
+        [[ "$answer" =~ ^[Yy]$ ]] && force_flag="--force-renewal"
     fi
-    echo ""
-    printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
-    read -r _
-    show_menu
+    run_step "Issuing/checking SSL for $domain" "certbot certonly --apache --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring --cert-name '$domain' -d '$domain' $force_flag" || {
+        show_step_error
+        if [ "$action" = "2" ]; then a2dissite "$domain.conf" >/dev/null 2>&1 || true; rm -f "$http_vhost"; apachectl configtest && systemctl reload apache2; fi
+        echo -e " $C_BAD SSL failed; other domains/certificates were not changed. $CR"
+        printf "Press Enter... "; read -r _; show_menu; return 1
+    }
+    if [ "$action" = "2" ]; then
+        if [ -f "$ssl_vhost" ] && { ! grep -Fq "ServerName $domain" "$ssl_vhost" || ! grep -Fq "DocumentRoot $BOT_DIR_DEFAULT" "$ssl_vhost"; }; then
+            echo -e " $C_BAD Conflicting SSL vhost exists; it was not overwritten. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1
+        fi
+        cat > "$ssl_vhost" <<EOF
+<VirtualHost *:443>
+    ServerName $domain
+    DocumentRoot $BOT_DIR_DEFAULT
+    SSLEngine on
+    SSLCertificateFile /etc/letsencrypt/live/$domain/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/$domain/privkey.pem
+    <Directory $BOT_DIR_DEFAULT>
+        Options FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    ErrorLog $APACHE_LOG_DIR/$domain-ssl-error.log
+    CustomLog $APACHE_LOG_DIR/$domain-ssl-access.log combined
+</VirtualHost>
+EOF
+        a2enmod ssl >/dev/null 2>&1; a2ensite "$domain-ssl.conf" >/dev/null 2>&1
+    fi
+    if ! apachectl configtest; then echo -e " $C_BAD Apache config test failed; SSL vhost not reloaded. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1; fi
+    systemctl reload apache2 2>/dev/null || systemctl restart apache2
+    _sec "SSL operation completed"; _kv "Domain" "$domain"
+    if [ "$action" = "2" ]; then echo -e " $C_OK New domain added; old domain remains active. $CR"; echo -e " $C_DIM Update config.php/webhook separately if this should become primary. $CR"; else echo -e " $C_OK Current domain kept; SSL checked/renewed. $CR"; fi
+    printf "Press Enter... "; read -r _; show_menu
 }
 
 function backup_bot() {
