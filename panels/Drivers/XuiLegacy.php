@@ -189,8 +189,26 @@ class XuiLegacyPanelDriver extends BasePanelDriver
             foreach (['totalGB' => 'totalGB', 'expiryTime' => 'expiryTime', 'enable' => 'enable', 'limitIp' => 'limitIp', 'limitHwid' => 'limitHwid'] as $source => $target) {
                 if (array_key_exists($source, $config)) $client[$target] = $source === 'enable' ? (bool) $config[$source] : max(0, (int) $config[$source]);
             }
+            $original = $client;
             $updated = $this->updateClient($session, $panel, $client);
-            return !empty($updated['ok']) ? ['status' => true, 'data' => $updated['data']] : ['status' => false, 'msg' => $updated['msg'] ?? 'Could not update legacy 3x-ui client'];
+            if (empty($updated['ok'])) {
+                return ['status' => false, 'msg' => $updated['msg'] ?? 'Could not update legacy 3x-ui client'];
+            }
+            $verifyInbound = $this->loadInbound($session, $panel);
+            $verified = !empty($verifyInbound['ok']) ? yazidXuiLegacyFindClient($verifyInbound['inbound'], $username) : [];
+            $matches = is_array($verified) && !empty($verified);
+            foreach ($config as $key => $expected) {
+                if (!in_array($key, ['totalGB','expiryTime','enable','limitIp','limitHwid'], true)) continue;
+                if ($key === 'enable') $matches = $matches && (bool)($verified[$key] ?? false) === (bool)$expected;
+                else $matches = $matches && (int)($verified[$key] ?? -1) === (int)$expected;
+            }
+            if (!$matches) {
+                $rollback = $this->updateClient($session, $panel, $original);
+                return ['status' => false, 'msg' => !empty($rollback['ok'])
+                    ? 'Legacy 3x-ui did not confirm the requested update; previous client settings were restored.'
+                    : 'Legacy 3x-ui update could not be verified and rollback also failed; inspect the client in the panel immediately.'];
+            }
+            return ['status' => true, 'data' => $verified];
         } finally {
             yazidXuiLegacyLogout($session);
         }
@@ -234,6 +252,7 @@ class XuiLegacyPanelDriver extends BasePanelDriver
             if (empty($loaded['ok'])) return ['status' => 'Unsuccessful', 'msg' => $loaded['msg']];
             $client = yazidXuiLegacyFindClient($loaded['inbound'], $username);
             if (!$client) return ['status' => 'Unsuccessful', 'msg' => 'User not found'];
+            if ($this->subUrl($panel, 'probe') === '') return ['status' => 'Unsuccessful', 'msg' => 'Set the 3x-ui subscription base URL before revoking subscriptions'];
             $client['subId'] = bin2hex(random_bytes(8));
             $updated = $this->updateClient($session, $panel, $client);
             if (empty($updated['ok'])) return ['status' => 'Unsuccessful', 'msg' => $updated['msg'] ?? 'Could not revoke subscription'];
