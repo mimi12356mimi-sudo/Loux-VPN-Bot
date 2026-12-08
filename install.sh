@@ -1603,8 +1603,9 @@ function renew_ssl() {
         AllowOverride All
         Require all granted
     </Directory>
-    ErrorLog $APACHE_LOG_DIR/$domain-error.log
-    CustomLog $APACHE_LOG_DIR/$domain-access.log combined
+    Include /etc/apache2/conf-available/phpmyadmin.conf
+    ErrorLog \${APACHE_LOG_DIR}/$domain-error.log
+    CustomLog \${APACHE_LOG_DIR}/$domain-access.log combined
 </VirtualHost>
 EOF
         fi
@@ -1639,8 +1640,9 @@ EOF
         AllowOverride All
         Require all granted
     </Directory>
-    ErrorLog $APACHE_LOG_DIR/$domain-ssl-error.log
-    CustomLog $APACHE_LOG_DIR/$domain-ssl-access.log combined
+    Include /etc/apache2/conf-available/phpmyadmin.conf
+    ErrorLog \${APACHE_LOG_DIR}/$domain-ssl-error.log
+    CustomLog \${APACHE_LOG_DIR}/$domain-ssl-access.log combined
 </VirtualHost>
 EOF
         a2enmod ssl >/dev/null 2>&1; a2ensite "$domain-ssl.conf" >/dev/null 2>&1
