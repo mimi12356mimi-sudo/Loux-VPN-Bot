@@ -39,4 +39,4 @@ if (!str_contains($source, 'yazid_factory_backup_export_sql')
     throw new RuntimeException('Per-customer SQL export, active/paused coverage, or integrity validation is missing.');
 }
 
-echo "YAZID_MIDNIGHT_PLAIN_SQL_BACKUP_OK\\n";
+echo "YAZID_MIDNIGHT_PLAIN_SQL_BACKUP_OK\n";
