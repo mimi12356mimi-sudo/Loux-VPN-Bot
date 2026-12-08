@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+bash -n "$ROOT/install.sh"
+grep -q '^ensure_installer_core()' "$ROOT/install.sh"
+grep -q '^run_locked_installer()' "$ROOT/install.sh"
+grep -q 'installer_phase_done "\$1"' "$ROOT/install.sh"
+grep -q 'installer_set_phase "\$1" done 0' "$ROOT/install.sh"
+grep -q 'run_locked_installer install_bot' "$ROOT/install.sh"
+grep -q 'run_locked_installer update_bot' "$ROOT/install.sh"
+grep -q 'scripts/yazid-installer/core.sh' "$ROOT/install.sh"
+bash -n "$ROOT/scripts/yazid-installer/core.sh"
+echo "Installer core entrypoint integration checks passed."
