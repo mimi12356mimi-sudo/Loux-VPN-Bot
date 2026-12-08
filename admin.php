@@ -1602,9 +1602,13 @@ elseif ($datain == "systemsms") {
     if (is_file('cronbot/info')) {
         $activeBulk = json_decode((string) file_get_contents('cronbot/info'), true);
         if (is_array($activeBulk) && isset($activeBulk['id_admin'], $activeBulk['id_message'], $activeBulk['type'])) {
-            $batchKey = hash('sha256', implode('|', ['bulk-v1', (string) $activeBulk['id_admin'], (string) $activeBulk['id_message'], (string) $activeBulk['type']]));
-            $cancelQueued = $pdo->prepare("UPDATE message_queue SET status = 'cancelled', locked_at = NULL WHERE batch_key = ? AND status = 'pending'");
-            $cancelQueued->execute([$batchKey]);
+            try {
+                $batchKey = hash('sha256', implode('|', ['bulk-v1', (string) $activeBulk['id_admin'], (string) $activeBulk['id_message'], (string) $activeBulk['type']]));
+                $cancelQueued = $pdo->prepare("UPDATE message_queue SET status = 'cancelled', locked_at = NULL WHERE batch_key = ? AND status = 'pending'");
+                $cancelQueued->execute([$batchKey]);
+            } catch (Throwable $e) {
+                error_log('[YAZID message queue] could not cancel queued bulk jobs: ' . $e->getMessage());
+            }
         }
     }
     if (is_file('cronbot/users.json')) {

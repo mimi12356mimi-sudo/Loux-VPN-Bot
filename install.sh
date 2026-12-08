@@ -455,8 +455,13 @@ ensure_installer_core() {
     local core_dir="/usr/local/lib/yazid-installer"
     local core_file="$core_dir/core.sh"
     local tmp_file="${core_file}.download"
+    mkdir -p "$core_dir" || return 1
+    # Prefer the core bundled with the installed YAZID source. This keeps
+    # repair/removal usable when the VPS is temporarily offline.
+    if [ ! -s "$core_file" ] && [ -s "$BOT_DIR_DEFAULT/scripts/yazid-installer/core.sh" ]; then
+        install -m 0644 "$BOT_DIR_DEFAULT/scripts/yazid-installer/core.sh" "$core_file" || return 1
+    fi
     if [ ! -s "$core_file" ]; then
-        mkdir -p "$core_dir" || return 1
         if command -v curl >/dev/null 2>&1; then
             curl --fail --location --silent --show-error --retry 2 --connect-timeout 10 --max-time 60 \
                 "https://raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/scripts/yazid-installer/core.sh" -o "$tmp_file" || return 1
