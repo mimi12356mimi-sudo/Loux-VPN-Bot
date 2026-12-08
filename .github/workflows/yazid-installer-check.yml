@@ -4,18 +4,21 @@ on:
   push:
     branches:
       - main
+      - feature/yazid-messaging-engine
     paths:
       - "install.sh"
-      - "scripts/install-new-vps.sh"
+      - "scripts/**"
+      - "tests/installer_core_test.sh"
       - ".github/workflows/yazid-installer-check.yml"
   pull_request:
     paths:
       - "install.sh"
-      - "scripts/install-new-vps.sh"
+      - "scripts/**"
+      - "tests/installer_core_test.sh"
       - ".github/workflows/yazid-installer-check.yml"
 
 jobs:
-  bash-syntax:
+  installer-core:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,10 +26,13 @@ jobs:
         run: |
           bash -n install.sh
           bash -n scripts/install-new-vps.sh
-      - name: Verify installer URLs and YAZID command
+          bash -n scripts/yazid-installer/core.sh
+          bash -n tests/installer_core_test.sh
+      - name: Test safe resume and phase state
+        run: bash tests/installer_core_test.sh
+      - name: Verify YAZID command and installer entrypoint
         run: |
           grep -q 'local BIN_LINK="/usr/local/bin/yazid"' install.sh
           grep -q 'yazid \[command\] \[options\]' install.sh
           grep -q 'YAZID-VPN-SUITE/main/install.sh' install.sh
           grep -q 'REPO="mimi12356mimi-sudo/YAZID-VPN-SUITE"' scripts/install-new-vps.sh
-          grep -q 'INSTALL_URL="https://raw.githubusercontent.com/\${REPO}/main/install.sh"' scripts/install-new-vps.sh
