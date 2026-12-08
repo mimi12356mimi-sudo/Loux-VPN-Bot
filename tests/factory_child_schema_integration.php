@@ -189,6 +189,18 @@ try {
     if (!empty($mainOverride['allowed'])) throw new RuntimeException('Per-user test quota override was ignored.');
     $pdo->prepare('UPDATE user SET test_limit_override = NULL WHERE id = ?')->execute([$mainStoreUser]);
 
+
+    $productInsert->execute([$mainStoreToken, $mainCategoryId, 'Stale delivery retry', 'CI stale delivery', 250, 'TOMAN', 'single']);
+    $staleProductId = (int) $pdo->lastInsertId();
+    $stockInsert->execute([$mainStoreToken, $staleProductId, 'text', 'ci-stale-stock']);
+    $stalePurchase = yazid_manual_store_purchase($pdo, $mainStoreToken, $mainStoreUser, $staleProductId, 910007, true);
+    $pdo->prepare("UPDATE manual_store_orders SET status = 'delivering', delivery_started_at = DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 300 SECOND) WHERE id = ?")
+        ->execute([(int) $stalePurchase['order_id']]);
+    $staleRetry = yazid_manual_store_finish_purchase($pdo, $mainStoreToken, (int) $stalePurchase['order_id'], static fn(array $order): array => ['ok' => true]);
+    if (empty($staleRetry['ok']) || (string) $pdo->query("SELECT status FROM manual_store_orders WHERE id = " . (int) $stalePurchase['order_id'])->fetchColumn() !== 'delivered') {
+        throw new RuntimeException('Stale storefront delivery could not be safely retried.');
+    }
+
     $resellerStoreToken = 'ci-reseller-store-token';
     $resellerStoreUser = '9876543211';
     $createStoreTestUser($resellerStoreUser, 0, $resellerStoreToken);
