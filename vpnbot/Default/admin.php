@@ -49,6 +49,71 @@ $saveAgentBotSetting = static function (array $newSetting) use ($ApiToken): bool
     return true;
 };
 
+$agentTestAccessModes = [
+    'all' => 'همه کاربران (قدیمی و جدید)',
+    'new' => 'فقط کاربران ثبت‌نام‌شده بعد از فعال‌سازی',
+    'no_history' => 'کاربران بدون سابقه تست قبل از فعال‌سازی',
+    'has_history' => 'کاربران دارای سابقه تست قبل از فعال‌سازی',
+    'disabled' => 'سرویس تست غیرفعال',
+];
+$agentTestAccessMenu = static function () use (&$setting, $agentTestAccessModes): string {
+    $mode = (string) ($setting['test_access_mode'] ?? 'all');
+    if (!isset($agentTestAccessModes[$mode])) $mode = 'all';
+    $limit = max(0, (int) ($setting['test_limit_per_user'] ?? 1));
+    $rows = [];
+    foreach ($agentTestAccessModes as $key => $label) {
+        $mark = $mode === $key ? '✅ ' : '';
+        $rows[] = [['text' => $mark . $label, 'callback_data' => 'agent_test_mode_' . $key]];
+    }
+    $rows[] = [['text' => '🔢 تعداد مجاز هر کاربر: ' . $limit, 'callback_data' => 'agent_test_limit']];
+    return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
+};
+if ($text === '🧪 محدودیت سرویس تست' || $datain === 'agent_test_access') {
+    step('home', $from_id);
+    $mode = (string) ($setting['test_access_mode'] ?? 'all');
+    $modeLabel = $agentTestAccessModes[$mode] ?? $agentTestAccessModes['all'];
+    $limit = max(0, (int) ($setting['test_limit_per_user'] ?? 1));
+    sendmessage($from_id, "🧪 <b>محدودیت سرویس تست</b>\n\nحالت فعلی: {$modeLabel}\nسقف تست هر کاربر: <b>{$limit}</b> بار\n\nتعداد مصرف‌شده از روی سوابق موفق همین ربات محاسبه می‌شود؛ تغییر سقف یا حالت، سابقه قبلی را پاک نمی‌کند.", $agentTestAccessMenu(), 'HTML');
+    return;
+} elseif (preg_match('/^agent_test_mode_(all|new|no_history|has_history|disabled)$/', (string) $datain, $testModeMatch)) {
+    $newMode = $testModeMatch[1];
+    $oldMode = (string) ($setting['test_access_mode'] ?? 'all');
+    $setting['test_access_mode'] = $newMode;
+    if ($newMode === 'new') {
+        $setting['test_access_activated_at'] = time();
+    }
+    if (in_array($newMode, ['no_history', 'has_history'], true)
+        && (int) ($setting['test_access_cohort_cutoff_at'] ?? 0) <= 0) {
+        $setting['test_access_cohort_cutoff_at'] = time();
+    }
+    if (!$saveAgentBotSetting($setting)) {
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'ذخیره تنظیمات ناموفق بود.', 'show_alert' => true]);
+        return;
+    }
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'حالت دسترسی ذخیره شد.']);
+    $modeLabel = $agentTestAccessModes[$newMode];
+    Editmessagetext($from_id, $message_id, "🧪 <b>محدودیت سرویس تست</b>\n\nحالت فعلی: {$modeLabel}\nسقف تست هر کاربر: <b>" . max(0, (int) ($setting['test_limit_per_user'] ?? 1)) . "</b> بار\n\nسوابق تست قبلی حفظ می‌شوند.", $agentTestAccessMenu(), 'HTML');
+    return;
+} elseif ($datain === 'agent_test_limit') {
+    step('agent_test_limit_value', $from_id);
+    sendmessage($from_id, '🔢 تعداد کل دفعات مجاز تست برای هر کاربر را به‌صورت عددی بفرست (۰ تا ۱۰۰۰۰). سابقه تست قبلی پاک نمی‌شود.', $keyboardadmin, 'HTML');
+    return;
+} elseif (($user['step'] ?? '') === 'agent_test_limit_value') {
+    $limitInput = trim((string) $text);
+    if (!ctype_digit($limitInput) || (int) $limitInput > 10000) {
+        sendmessage($from_id, '❌ فقط عدد بین ۰ تا ۱۰۰۰۰ بفرست.', $keyboardadmin, 'HTML');
+        return;
+    }
+    $setting['test_limit_per_user'] = (int) $limitInput;
+    if (!$saveAgentBotSetting($setting)) {
+        sendmessage($from_id, '❌ ذخیره سقف تست ناموفق بود؛ دوباره تلاش کن.', $keyboardadmin, 'HTML');
+        return;
+    }
+    step('home', $from_id);
+    sendmessage($from_id, '✅ سقف تست هر کاربر ذخیره شد. تعداد مصرف‌شده از سوابق موفق قبلی محاسبه می‌شود.', $keyboardadmin, 'HTML');
+    return;
+}
+
 $agentFinanceCatalog = [
     'card' => ['label' => '💳 کارت‌به‌کارت', 'setting' => 'Cartstatus', 'on' => 'oncard', 'off' => 'offcard', 'fields' => ['minbalancecart' => 'حداقل مبلغ', 'maxbalancecart' => 'حداکثر مبلغ', 'chashbackcart' => 'درصد کش‌بک', 'helpcart' => 'متن راهنمای پرداخت']],
     'plisio' => ['label' => '🌐 Plisio', 'setting' => 'nowpaymentstatus', 'on' => 'onnowpayment', 'off' => 'offnowpayment', 'fields' => ['apinowpayment' => 'کلید API', 'minbalanceplisio' => 'حداقل مبلغ', 'maxbalanceplisio' => 'حداکثر مبلغ', 'chashbackplisio' => 'درصد کش‌بک', 'helpplisio' => 'متن راهنمای پرداخت']],
