@@ -15,6 +15,10 @@ $checks = [
     'limit verification and rollback' => is_string($driver) && strpos($driver, 'did not confirm the requested IP/device limits') !== false,
     'driver bootstrap' => is_string($bootstrap) && strpos($bootstrap, 'x-ui_legacy.php') !== false,
     'admin type selection' => is_string($admin) && strpos($admin, '"x-ui_legacy"') !== false && is_string($keyboard) && strpos($keyboard, 'typepanel#x-ui_legacy') !== false,
+    'legacy management has inbound and subscription settings' => is_string($keyboard) && strpos($keyboard, "'x-ui_legacy' =>") !== false && strpos($keyboard, "'setProtocolInbound'") !== false && strpos($keyboard, "'subLinkDomain'") !== false,
+    'legacy inbound selection is restricted to enabled inbounds' => is_string($admin) && strpos($admin, "empty($legacyInbound['enable'])") !== false,
+    'legacy panel creation never starts with deactivated inbound' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), "'inbound_deactive' => \"0\"") !== false,
+    'legacy setup note explains subscription base URL' => is_string(file_get_contents($root . '/function.php')) && strpos(file_get_contents($root . '/function.php'), 'noteSetLegacyInboundAndSubscription') !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
