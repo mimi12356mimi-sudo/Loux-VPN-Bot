@@ -73,11 +73,6 @@ if (($user['step'] ?? '') === 'factory_bot_agent_id') {
     if (!preg_match('/^[1-9][0-9]{4,19}$/', $enteredAgentId)) {
         sendmessage($from_id, '❌ آیدی عددی معتبر نیست؛ فقط شناسه ۵ تا ۲۰ رقمی بفرست.', null, 'HTML'); return;
     }
-    }
-    $agentCheck = select('user', '*', 'id', $enteredAgentId, 'select');
-    if (!$agentCheck || ($agentCheck['agent'] ?? 'f') === 'f') {
-        sendmessage($from_id, '❌ این شناسه در سیستم نماینده ثبت‌شده نیست.', null, 'HTML'); return;
-    }
     $rawCipher = base64_decode($tokenCipher, true);
     if ($rawCipher === false || strlen($rawCipher) < 29) {
         step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
@@ -96,10 +91,10 @@ if (($user['step'] ?? '') === 'factory_bot_agent_id') {
             [['text' => '🤖 مدیریت ربات‌های همین نماینده', 'callback_data' => 'managebotsell_' . $enteredAgentId]],
             [['text' => '🔗 باز کردن @' . $createdFactoryBot['username'], 'url' => $createdFactoryBot['url']]],
         ]];
-        sendmessage($from_id, '✅ ربات نمایندگی YAZID ساخته شد و وب‌هوک فعال است.\\n\\n🤖 @' . htmlspecialchars($createdFactoryBot['username'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '\\n👤 نماینده: <code>' . $enteredAgentId . '</code>\\n\\nمنوی فروش، سرویس‌ها و بخش مالی مخصوص ربات نمایندگی فعال است.', json_encode($createdKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
+        sendmessage($from_id, '✅ ربات نمایندگی YAZID ساخته شد و وب‌هوک فعال است.\n\n🤖 @' . htmlspecialchars($createdFactoryBot['username'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '\n👤 نماینده: <code>' . $enteredAgentId . '</code>\n\nمنوی فروش، سرویس‌ها و بخش مالی مخصوص ربات نمایندگی فعال است.', json_encode($createdKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
     } catch (Throwable $factoryCreateError) {
         step('home', $from_id); update('user', 'Processing_value', '0', 'id', $from_id);
-        sendmessage($from_id, '❌ ساخت ربات انجام نشد:\\n' . htmlspecialchars($factoryCreateError->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), json_encode(['keyboard' => [[['text' => 'لغو']]], 'resize_keyboard' => true]), 'HTML');
+        sendmessage($from_id, '❌ ساخت ربات انجام نشد:\n' . htmlspecialchars($factoryCreateError->getMessage(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), json_encode(['keyboard' => [[['text' => 'لغو']]], 'resize_keyboard' => true]), 'HTML');
     }
     return;
 }
@@ -196,6 +191,7 @@ if (!empty($callback_query_id)
         if ($count < 3 && (!isset($factory_parent_dbname) || (string) $factory_parent_dbname === (string) $dbname)) {
             $buttons[] = [['text' => '➕ افزودن ربات نماینده', 'callback_data' => 'factoryadd_' . $agentId]];
         }
+        $backCallback = ($agent && ($agent['agent'] ?? 'f') !== 'f') ? 'manageuser_' . $agentId : 'agentlistusers';
         $buttons[] = [['text' => $textbotlang['Admin']['backAdminBtn'], 'callback_data' => $backCallback]];
         Editmessagetext($from_id, $message_id, $message, json_encode(['inline_keyboard' => $buttons], JSON_UNESCAPED_UNICODE));
         return;
