@@ -711,6 +711,7 @@ if ($text == "/start") {
         $saveAlbum = $pdo->prepare("UPDATE support_message SET source_payload = ?, text = ? WHERE Tracking = ? AND status = 'Pending'");
         $saveAlbum->execute([yazidSupportEncodePayload($payload), '[آلبوم رسانه‌ای - ' . count($messages) . ' فایل]', $tracking]);
         $notifyAdmins = false;
+        $copyIncoming = !$alreadyAdded;
     } else {
         $tracking = 'SUP' . strtoupper(bin2hex(random_bytes(5)));
         $payload = ['type'=>$supportType,'message_id'=>(int)$supportIncoming['message_id'],'chat_id'=>(string)($supportIncoming['chat']['id'] ?? $from_id),'message'=>$supportIncoming,'messages'=>[$supportIncoming]];
@@ -720,6 +721,7 @@ if ($text == "/start") {
         $summary = $mediaGroupId !== '' ? '[آلبوم رسانه‌ای]' : yazidSupportMessageSummary($supportIncoming);
         $insertSupport->execute([$tracking,'0',(string)$from_id,'پشتیبانی',$summary,'0',date('Y-m-d H:i:s'),'Pending',$sourcePayload,null,$mediaGroupId !== '' ? $mediaGroupId : null]);
         $notifyAdmins = true;
+        $copyIncoming = true;
     }
     $supportCaption = "🎧 <b>پیام جدید پشتیبانی</b>\nکد پیگیری: <code>{$tracking}</code>\nکاربر: <a href=\"tg://user?id={$from_id}\">{$from_id}</a>\nنوع پیام: " . htmlspecialchars($supportType, ENT_QUOTES, 'UTF-8');
     $supportKeyboard = json_encode(['inline_keyboard'=>[
@@ -728,13 +730,14 @@ if ($text == "/start") {
         [['text'=>'🚫 مسدود کردن','callback_data'=>'blockuser_'.$from_id,'style'=>'danger']],
     ]], JSON_UNESCAPED_UNICODE);
     foreach (array_unique(array_map('strval', is_array($admin_ids ?? null) ? $admin_ids : [])) as $supportAdmin) {
+        if (!$copyIncoming) continue;
         if ($notifyAdmins) {
             $notice = telegram('sendMessage',['chat_id'=>$supportAdmin,'text'=>$supportCaption,'parse_mode'=>'HTML','reply_markup'=>$supportKeyboard]);
             if (empty($notice['ok'])) continue;
         }
         yazidSupportCopyMessage($supportAdmin,(string)$from_id,(int)$supportIncoming['message_id']);
     }
-    if (!empty($settingmain['Channel_Report'])) {
+    if ($copyIncoming && !empty($settingmain['Channel_Report'])) {
         $topicId = (int)config_get('topic','supportreport',0);
         if ($notifyAdmins) {
             $notice = telegram('sendMessage',['chat_id'=>$settingmain['Channel_Report'],'message_thread_id'=>$topicId > 0 ? $topicId : null,'text'=>$supportCaption,'parse_mode'=>'HTML'],$APIKEY);
