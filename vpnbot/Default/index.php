@@ -18,7 +18,6 @@ require_once 'func.php';
 require_once 'botapi.php';
 require_once $Pathfiles . 'panel/reseller_bot_commands.php';
 require_once $Pathfiles . 'panel/reseller_test_access.php';
-require_once $Pathfiles . 'panel/manual_store_runtime.php';
 require_once __DIR__ . '/support_media.php';
 require_once 'keyboard.php';
 require_once $Pathfiles . 'vendor/autoload.php';
@@ -503,12 +502,6 @@ if ($text == "/start") {
     step('home', $from_id);
     return;
 }
-if (yazid_manual_store_handle_customer($pdo, $ApiToken, (int) $from_id, (string) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [])) {
-    return;
-}
-if ($text === '/store') $datain = 'manual_store';
-if ($text === '/orders') $datain = 'manual_store_orders';
-
 if ($text == "🏠 بازگشت به منوی اصلی" || $datain == "backuser") {
     if ($datain == "backuser")
         deletemessage($from_id, $message_id);
