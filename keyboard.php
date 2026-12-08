@@ -182,6 +182,7 @@ if ($adminrulecheck['rule'] == "administrator") {
         [['text' => $textbotlang['keyboard']['adminMenuFinance']]],
         [['text' => $textbotlang['keyboard']['adminMenuSettings']]],
         [['text' => $textbotlang['keyboard']['adminMenuSupport']]],
+        [['text' => $textbotlang['keyboard']['adminMenuTools']]],
         [['text' => $textbotlang['Admin']['backAdminBtn']]],
     ];
     $keyboardadmin = json_encode([
@@ -220,6 +221,10 @@ if ($adminrulecheck['rule'] == "administrator") {
     ]);
     $adminMenuSettingsKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['keyboard']['generalSettings']]],
+    ]);
+    $adminMenuToolsKeyboard = $buildAdminCategoryKeyboard([
+        [['text' => $textbotlang['keyboard']['activateWebPanel']]],
+        [['text' => $textbotlang['keyboard']['optimizeBot']]],
     ]);
     $adminMenuSupportKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['keyboard']['supportSection']]],
@@ -315,7 +320,6 @@ $setting_panel = json_encode([
         [['text' => $textbotlang['keyboard']['channelSettings']]],
         [['text' => $textbotlang['keyboard']['agentMembershipFee']], ['text' => $textbotlang['keyboard']['qrBackground']]],
         [['text' => $textbotlang['keyboard']['setTestAccountLimitAll']]],
-        [['text' => $textbotlang['keyboard']['activateWebPanel']], ['text' => $textbotlang['keyboard']['optimizeBot']]],
         [['text' => $textbotlang['keyboard']['setBotCommands']]],
         [['text' => $textbotlang['keyboard']['reWebhookAgentBots']]],
         [['text' => $textbotlang['Admin']['backAdminBtn']], ['text' => $textbotlang['Admin']['backMenuBtn']]]
