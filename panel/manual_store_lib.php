@@ -1,0 +1,224 @@
+<?php
+declare(strict_types=1);
+
+function yazid_manual_store_categories(PDO $pdo, string $botToken, bool $activeOnly = true): array
+{
+    $sql = 'SELECT * FROM manual_store_categories WHERE bot_token = ?' . ($activeOnly ? ' AND is_active = 1' : '') . ' ORDER BY sort_order, id';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([$botToken]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+}
+
+function yazid_manual_store_products(PDO $pdo, string $botToken, int $categoryId, bool $activeOnly = true): array
+{
+    $sql = 'SELECT p.*, (SELECT COUNT(*) FROM manual_store_inventory i WHERE i.bot_token = p.bot_token AND i.product_id = p.id AND i.status = \'available\') AS stock_count
+            FROM manual_store_products p
+            INNER JOIN manual_store_categories c ON c.id = p.category_id AND c.bot_token = p.bot_token
+            WHERE p.bot_token = ? AND p.category_id = ? AND c.is_active = 1'
+        . ($activeOnly ? ' AND p.is_active = 1' : '') . ' ORDER BY p.sort_order, p.id';
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([$botToken, $categoryId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+}
+
+function yazid_manual_store_product(PDO $pdo, string $botToken, int $productId): ?array
+{
+    $stmt = $pdo->prepare('SELECT p.*, c.title AS category_title,
+        (SELECT COUNT(*) FROM manual_store_inventory i WHERE i.bot_token = p.bot_token AND i.product_id = p.id AND i.status = \'available\') AS stock_count
+        FROM manual_store_products p
+        INNER JOIN manual_store_categories c ON c.id = p.category_id AND c.bot_token = p.bot_token
+        WHERE p.id = ? AND p.bot_token = ? AND p.is_active = 1 AND c.is_active = 1 LIMIT 1');
+    $stmt->execute([$productId, $botToken]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return is_array($row) ? $row : null;
+}
+
+function yazid_manual_store_orders(PDO $pdo, string $botToken, string $userId, int $limit = 10): array
+{
+    $limit = max(1, min(25, $limit));
+    $stmt = $pdo->prepare('SELECT id, product_title, price, currency, status, created_at, delivered_at
+        FROM manual_store_orders WHERE bot_token = ? AND user_id = ? ORDER BY id DESC LIMIT ' . $limit);
+    $stmt->execute([$botToken, $userId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+}
+
+function yazid_manual_store_purchase(PDO $pdo, string $botToken, string $userId, int $productId, int $updateId): array
+{
+    if ($botToken === '' || $userId === '' || $productId <= 0) {
+        throw new InvalidArgumentException('درخواست خرید فروشگاه معتبر نیست.');
+    }
+    if ($updateId > 0) {
+        $existing = $pdo->prepare('SELECT id, status FROM manual_store_orders WHERE bot_token = ? AND telegram_update_id = ? LIMIT 1');
+        $existing->execute([$botToken, $updateId]);
+        $row = $existing->fetch(PDO::FETCH_ASSOC);
+        if (is_array($row)) return ['duplicate' => true, 'order_id' => (int) $row['id'], 'status' => (string) $row['status']];
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $productStmt = $pdo->prepare('SELECT p.* FROM manual_store_products p
+            INNER JOIN manual_store_categories c ON c.id = p.category_id AND c.bot_token = p.bot_token
+            WHERE p.id = ? AND p.bot_token = ? AND p.is_active = 1 AND c.is_active = 1 FOR UPDATE');
+        $productStmt->execute([$productId, $botToken]);
+        $product = $productStmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($product)) throw new RuntimeException('این محصول در دسترس نیست یا غیرفعال شده است.');
+
+        $price = (int) ($product['price'] ?? 0);
+        $currency = (string) ($product['currency'] ?? 'TOMAN');
+        if ($price <= 0 || !in_array($currency, ['TOMAN', 'RIAL'], true)) {
+            throw new RuntimeException('قیمت یا واحد پول محصول معتبر نیست.');
+        }
+
+        $deliveryType = '';
+        $payload = '';
+        $fileName = null;
+        $inventoryId = null;
+        if (($product['delivery_mode'] ?? 'single') === 'shared') {
+            $deliveryType = (string) ($product['shared_delivery_type'] ?? '');
+            $payload = (string) ($product['shared_payload'] ?? '');
+            $fileName = $product['shared_file_name'] ?? null;
+        } else {
+            $stockStmt = $pdo->prepare("SELECT * FROM manual_store_inventory
+                WHERE bot_token = ? AND product_id = ? AND status = 'available'
+                ORDER BY id LIMIT 1 FOR UPDATE");
+            $stockStmt->execute([$botToken, $productId]);
+            $stock = $stockStmt->fetch(PDO::FETCH_ASSOC);
+            if (!is_array($stock)) throw new RuntimeException('موجودی این محصول به پایان رسیده است.');
+            $deliveryType = (string) $stock['delivery_type'];
+            $payload = (string) $stock['payload'];
+            $fileName = $stock['file_name'] ?? null;
+            $inventoryId = (int) $stock['id'];
+        }
+        if (!in_array($deliveryType, ['url', 'text', 'file'], true) || $payload === '') {
+            throw new RuntimeException('اطلاعات تحویل این محصول ناقص است؛ خرید انجام نشد.');
+        }
+
+        $userStmt = $pdo->prepare('SELECT id, Balance, agent, maxbuyagent FROM user WHERE id = ? AND bottype = ? FOR UPDATE');
+        $userStmt->execute([$userId, $botToken]);
+        $user = $userStmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($user)) throw new RuntimeException('حساب کاربری این ربات پیدا نشد.');
+        $minimumBalance = ((string) ($user['agent'] ?? '') === 'n2' && (int) ($user['maxbuyagent'] ?? 0) > 0)
+            ? -(int) $user['maxbuyagent'] : 0;
+        $debit = $pdo->prepare('UPDATE user SET Balance = Balance - ? WHERE id = ? AND bottype = ? AND Balance - ? >= ?');
+        $debit->execute([$price, $userId, $botToken, $price, $minimumBalance]);
+        if ($debit->rowCount() !== 1) throw new RuntimeException('موجودی کیف پول برای خرید این محصول کافی نیست.');
+
+        $orderStmt = $pdo->prepare('INSERT INTO manual_store_orders
+            (bot_token, telegram_update_id, user_id, product_id, product_title, price, currency, inventory_id, delivery_type, delivery_payload, file_name, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'pending\')');
+        $orderStmt->execute([
+            $botToken, $updateId > 0 ? $updateId : null, $userId, $productId,
+            (string) $product['title'], $price, $currency, $inventoryId, $deliveryType, $payload, $fileName,
+        ]);
+        $orderId = (int) $pdo->lastInsertId();
+
+        if ($inventoryId !== null) {
+            $reserve = $pdo->prepare("UPDATE manual_store_inventory SET status = 'reserved', order_id = ? WHERE id = ? AND bot_token = ? AND status = 'available'");
+            $reserve->execute([$orderId, $inventoryId, $botToken]);
+            if ($reserve->rowCount() !== 1) throw new RuntimeException('رزرو موجودی ناموفق بود؛ دوباره تلاش کن.');
+        }
+        $pdo->commit();
+        return ['duplicate' => false, 'order_id' => $orderId, 'status' => 'pending', 'product_title' => (string) $product['title'], 'price' => $price, 'currency' => $currency];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        if ($updateId > 0) {
+            $existing = $pdo->prepare('SELECT id, status FROM manual_store_orders WHERE bot_token = ? AND telegram_update_id = ? LIMIT 1');
+            $existing->execute([$botToken, $updateId]);
+            $row = $existing->fetch(PDO::FETCH_ASSOC);
+            if (is_array($row)) return ['duplicate' => true, 'order_id' => (int) $row['id'], 'status' => (string) $row['status']];
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Deliver a committed order and compensate the wallet/stock if Telegram rejects it.
+ * The callback must return ['ok' => bool].
+ */
+function yazid_manual_store_finish_purchase(PDO $pdo, string $botToken, int $orderId, callable $deliver): array
+{
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare("SELECT * FROM manual_store_orders WHERE id = ? AND bot_token = ? FOR UPDATE");
+        $stmt->execute([$orderId, $botToken]);
+        $order = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($order)) throw new RuntimeException('سفارش فروشگاه پیدا نشد.');
+        if (($order['status'] ?? '') === 'delivered') {
+            $pdo->commit();
+            return ['ok' => true, 'duplicate' => true];
+        }
+        if (($order['status'] ?? '') !== 'pending') {
+            $pdo->commit();
+            return ['ok' => false, 'duplicate' => true, 'status' => (string) $order['status']];
+        }
+        $claim = $pdo->prepare("UPDATE manual_store_orders SET status = 'delivering' WHERE id = ? AND bot_token = ? AND status = 'pending'");
+        $claim->execute([$orderId, $botToken]);
+        if ($claim->rowCount() !== 1) throw new RuntimeException('این سفارش قبلاً در حال پردازش است.');
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        throw $e;
+    }
+
+    try {
+        $result = $deliver($order);
+        $delivered = is_array($result) && !empty($result['ok']);
+    } catch (Throwable $e) {
+        error_log('YAZID manual store delivery failed: ' . $e->getMessage());
+        $delivered = false;
+    }
+
+    $pdo->beginTransaction();
+    try {
+        if ($delivered) {
+            $finish = $pdo->prepare("UPDATE manual_store_orders SET status = 'delivered', delivered_at = CURRENT_TIMESTAMP WHERE id = ? AND bot_token = ? AND status = 'delivering'");
+            $finish->execute([$orderId, $botToken]);
+            if (!empty($order['inventory_id'])) {
+                $pdo->prepare("UPDATE manual_store_inventory SET status = 'sold' WHERE id = ? AND bot_token = ? AND order_id = ? AND status = 'reserved'")
+                    ->execute([(int) $order['inventory_id'], $botToken, $orderId]);
+            }
+        } else {
+            $refund = $pdo->prepare('UPDATE user SET Balance = Balance + ? WHERE id = ? AND bottype = ?');
+            $refund->execute([(int) $order['price'], (string) $order['user_id'], $botToken]);
+            $pdo->prepare("UPDATE manual_store_orders SET status = 'refunded' WHERE id = ? AND bot_token = ? AND status = 'delivering'")
+                ->execute([$orderId, $botToken]);
+            if (!empty($order['inventory_id'])) {
+                $pdo->prepare("UPDATE manual_store_inventory SET status = 'available', order_id = NULL WHERE id = ? AND bot_token = ? AND order_id = ? AND status = 'reserved'")
+                    ->execute([(int) $order['inventory_id'], $botToken, $orderId]);
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('YAZID manual store order settlement failed: ' . $e->getMessage());
+        throw new RuntimeException('تحویل/تسویه سفارش کامل نشد؛ سفارش در گزارش خطا باقی ماند.', 0, $e);
+    }
+    return ['ok' => $delivered, 'order' => $order];
+}
+
+function yazid_manual_store_send_telegram(array $order, int $chatId): array
+{
+    $type = (string) ($order['delivery_type'] ?? '');
+    $payload = (string) ($order['delivery_payload'] ?? '');
+    if ($payload === '') return ['ok' => false];
+    if ($type === 'file') {
+        $fileName = basename((string) ($order['file_name'] ?? 'manual-config.conf'));
+        if (!preg_match('/^[A-Za-z0-9._-]{1,120}$/', $fileName)
+            || !preg_match('/\.(conf|ovpn|txt)$/i', $fileName)
+            || strlen($payload) > 1572864) {
+            return ['ok' => false, 'description' => 'Invalid or oversized delivery file'];
+        }
+        $tempPath = tempnam(sys_get_temp_dir(), 'yazid-store-');
+        if ($tempPath === false) return ['ok' => false];
+        try {
+            if (file_put_contents($tempPath, $payload, LOCK_EX) === false) return ['ok' => false];
+            $safeCaption = '✅ سفارش ' . (int) $order['id'] . ' · ' . htmlspecialchars((string) $order['product_title'], ENT_QUOTES, 'UTF-8');
+            return sendDocument($chatId, $tempPath, $safeCaption);
+        } finally {
+            @unlink($tempPath);
+        }
+    }
+    $safePayload = htmlspecialchars($payload, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    $caption = $type === 'url' ? '🔗 لینک تحویل سفارش:' : '📦 اطلاعات تحویل سفارش:';
+    return sendmessage($chatId, $caption . "\n<code>" . $safePayload . '</code>', null, 'HTML');
+}
