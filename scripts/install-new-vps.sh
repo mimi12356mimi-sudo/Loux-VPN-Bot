@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPO_SSH="git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git"
+REPO_SSH="git@github-suite:mimi12356mimi-sudo/YAZID-VPN-SUITE.git"
 SOURCE_DIR="/opt/yazid-suite-source"
 SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 if git -C "$SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
@@ -30,11 +30,11 @@ if [[ ! -d "$SOURCE_DIR/.git" ]]; then
   fi
   mkdir -p "$(dirname "$SOURCE_DIR")"
   rmdir "$SOURCE_DIR" 2>/dev/null || true
-  git clone "$REPO_SSH" "$SOURCE_DIR" || fail "Private GitHub access failed. Add this VPS public key as a read-only Deploy Key."
+  git clone "$REPO_SSH" "$SOURCE_DIR" || fail "Private GitHub access failed. Check the YAZID SUITE read-only Deploy Key and github-suite SSH alias."
 fi
 
 git -C "$SOURCE_DIR" remote set-url origin "$REPO_SSH"
-git -C "$SOURCE_DIR" ls-remote origin refs/heads/main >/dev/null 2>&1 || fail "GitHub denied access. Check the VPS Deploy Key."
+git -C "$SOURCE_DIR" ls-remote origin refs/heads/main >/dev/null 2>&1 || fail "GitHub denied access. Check the YAZID SUITE Deploy Key."
 git -C "$SOURCE_DIR" fetch --prune --tags origin +refs/heads/main:refs/remotes/origin/main
 
 INSTALLER="/root/yazid-install.sh"
