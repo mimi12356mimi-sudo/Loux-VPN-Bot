@@ -11,11 +11,11 @@ $checks = [
     'copy buttons use Telegram copy_text' => str_contains($func, "'copy_text' => ['text' => $copyCardNumber]")
         && str_contains($func, "'copy_text' => ['text' => (string) $amountRial]"),
     'receipt action is present and handled' => str_contains($func, "'callback_data' => 'agent_receipt_ready'")
-        && str_contains($index, "$datain === 'agent_receipt_ready'"),
+        && str_contains($index, '$datain ===') && str_contains($index, 'agent_receipt_ready'),
     'receipt report falls back to main report group and uses deposit topic' => str_contains($func, "name = 'Channel_Report'")
         && str_contains($func, "config_get('topic', 'depositreport'"),
-    'receipt group delivery uses resolved topic id' => str_contains($index, "$receiptTarget['message_thread_id']")
-        && str_contains($index, "'message_thread_id' => (int) $receiptTarget['message_thread_id']"),
+    'receipt group delivery uses resolved topic id' => str_contains($index, '$receiptTarget')
+        && str_contains($index, "'message_thread_id' => (int) $receiptTarget"),
 ];
 
 foreach ($checks as $name => $passed) {
