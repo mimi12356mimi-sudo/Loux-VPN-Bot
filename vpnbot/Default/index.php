@@ -1694,6 +1694,9 @@ $textonebuy
                 'reply_markup' => $Confirm_pay,
             ]);
         }
+        if (!empty($adminResult['ok'])) {
+            yazidAgentStoreReceiptMessage((string) $PaymentReport['id_order'], (string) ($adminResult['result']['chat']['id'] ?? $id_admin), (int) ($adminResult['result']['message_id'] ?? 0), $photo ? 'photo' : 'text', $textsendrasid);
+        }
         if (empty($adminResult['ok'])) {
             $adminDeliveryOk = false;
             error_log('YAZID reseller receipt admin delivery failed: ' . (string) ($adminResult['description'] ?? 'Telegram API error'));
@@ -1719,6 +1722,9 @@ $textonebuy
             $groupReceipt['text'] = $textsendrasid;
             $groupResult = telegram('sendmessage', $groupReceipt);
         }
+    }
+    if (!empty($groupResult['ok'])) {
+        yazidAgentStoreReceiptMessage((string) $PaymentReport['id_order'], (string) ($groupResult['result']['chat']['id'] ?? $receiptTarget['chat_id']), (int) ($groupResult['result']['message_id'] ?? 0), $photo ? 'photo' : 'text', $textsendrasid);
     }
     if (empty($groupResult['ok'])) {
         error_log('YAZID reseller receipt report delivery failed: ' . (string) ($groupResult['description'] ?? 'Telegram API error'));
