@@ -736,6 +736,9 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
     sendmessage($targetUserId, "✅ دسترسی شما دوباره فعال شد.", null, 'HTML');
     sendmessage($from_id, "✅ مسدودی کاربر {$targetUserId} برداشته شد.", null, 'HTML');
     return;
+} elseif ($datain === 'receipt_paid') {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'این رسید قبلاً تأیید شده است.']);
+    return;
 } elseif (preg_match('/Confirm_pay_(\w+)/', $datain, $dataget)) {
     $order_id = $dataget[1];
     $Confirm_pay = json_encode([
@@ -773,7 +776,9 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 ⚜️ نام کاربری: @{$Balance_id['username']}
     💸 مبلغ پرداختی: $format_price_cart تومان
 ";
-        $editReceiptStatus($textconfrom);
+        if (yazidAgentUpdateReceiptMessages((string) $order_id, (string) $Payment_report['id_user']) === 0) {
+            $editReceiptStatus("تأیید شده ✅\n\n" . $textconfrom);
+        }
         return;
     }
     DirectPaymentbot($order_id);
@@ -808,9 +813,9 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
         ]);
     }
     update("payment_report", "payment_Status", "paid", "id_order", $Payment_report['id_order']);
-    $editReceiptStatus(
-        "✅ پرداخت تأیید شد.\nکاربر: {$Payment_report['id_user']}\nکد پیگیری: {$Payment_report['id_order']}\nمبلغ: " . number_format((int) $Payment_report['price']) . " تومان"
-    );
+    if (yazidAgentUpdateReceiptMessages((string) $order_id, (string) $Payment_report['id_user']) === 0) {
+        $editReceiptStatus("تأیید شده ✅\nکاربر: {$Payment_report['id_user']}\nکد پیگیری: {$Payment_report['id_order']}\nمبلغ: " . number_format((int) $Payment_report['price']) . " تومان");
+    }
     update("user", "Processing_value_one", "none", "id", $Balance_id['id']);
     update("user", "Processing_value_tow", "none", "id", $Balance_id['id']);
     update("user", "Processing_value_four", "none", "id", $Balance_id['id']);
@@ -916,8 +921,10 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
 } elseif ($text == "🔍 جستجو کاربر") {
     sendmessage($from_id, $textbotlang['Admin']['manageUser']['getIdUserUnblock'], $keyboardadmin, 'HTML');
     step('show_info', $from_id);
-} elseif ($user['step'] == "show_info" || strpos($text, "/user ") !== false) {
-    if (explode(" ", $text)[0] == "/user") {
+} elseif ($user['step'] == "show_info" || strpos($text, "/user ") !== false || preg_match('/^manageuser_([0-9]+)$/', (string) $datain, $manageUserMatch)) {
+    if (!empty($manageUserMatch[1])) {
+        $id_user = $manageUserMatch[1];
+    } elseif (explode(" ", $text)[0] == "/user") {
         $id_user = explode(" ", $text)[1];
     } else {
         $id_user = $text;
