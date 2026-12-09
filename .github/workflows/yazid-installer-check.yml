@@ -39,5 +39,5 @@ jobs:
           grep -q 'local BIN_LINK="/usr/local/bin/yazid"' install.sh
           grep -q 'yazid \[command\] \[options\]' install.sh
           grep -q 'show origin/main:install.sh' install.sh
-          grep -q 'git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git' scripts/install-new-vps.sh
+          grep -q 'git@github-suite:mimi12356mimi-sudo/YAZID-VPN-SUITE.git' scripts/install-new-vps.sh
           ! grep -q 'raw.githubusercontent.com' install.sh scripts/install-new-vps.sh
