@@ -19,7 +19,7 @@ $checks = [
         && str_contains($index, '$groupReceipt') && str_contains($index, "message_thread_id'] = (int) "),
     'receipt delivery uses the active reseller bot token, not the parent API token' => (function () use ($index): bool {
         $start = strpos($index, '    $adminDeliveryOk = true;');
-        $end = strpos($index, "    step('home', $from_id);", $start ?: 0);
+        $end = strpos($index, '    step(\'home\', $from_id);', $start ?: 0);
         if ($start === false || $end === false) return false;
         $delivery = substr($index, $start, $end - $start);
         return !str_contains($delivery, '$APIKEY')
