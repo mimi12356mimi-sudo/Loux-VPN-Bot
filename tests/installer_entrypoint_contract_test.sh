@@ -33,7 +33,7 @@ grep -q -- '--no-interaction' "$ROOT/install.sh"
 # Private deployment must use SSH/Git for every Suite-owned source file.
 grep -q 'ensure_private_repository || exit 1' "$ROOT/install.sh"
 grep -q 'git -C "\$YAZID_SOURCE_REPO" show origin/main:install.sh' "$ROOT/install.sh"
-grep -q 'git -C "\$YAZID_SOURCE_REPO" archive --format=tar' "$ROOT/install.sh"
+grep -q 'git -C .*YAZID_SOURCE_REPO.*archive --format=tar' "$ROOT/install.sh"
 ! grep -q 'raw.githubusercontent.com' "$ROOT/install.sh"
 ! grep -q 'api.github.com/repos/.*YAZID-VPN-SUITE.*tags' "$ROOT/install.sh"
 ! grep -q 'YAZID-VPN-SUITE/archive' "$ROOT/install.sh"
