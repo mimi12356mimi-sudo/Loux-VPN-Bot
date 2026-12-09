@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPO="mimi12356mimi-sudo/YAZID-VPN-SUITE"
-REPO_SSH="git@github.com:${REPO}.git"
+REPO_SSH="git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git"
 SOURCE_DIR="/opt/yazid-suite-source"
 SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 if git -C "$SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
