@@ -22,6 +22,42 @@ if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
         || { echo -e "\033[31m[ERROR]\033[0m Neither curl nor wget is available and apt install failed. Install curl manually and re-run."; exit 1; }
 fi
 
+# Private GitHub repository bootstrap. Install a read-only Deploy Key before use.
+YAZID_REPO_SSH="git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git"
+YAZID_SOURCE_REPO="/opt/yazid-suite-source"
+YAZID_SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
+if git -C "$YAZID_SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
+    YAZID_SOURCE_REPO="$(git -C "$YAZID_SCRIPT_DIR" rev-parse --show-toplevel)"
+fi
+export YAZID_SOURCE_REPO
+export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
+ensure_private_repository() {
+    if ! command -v git >/dev/null 2>&1 || ! command -v ssh >/dev/null 2>&1; then
+        apt-get update -o DPkg::Lock::Timeout=180 >/dev/null 2>&1 &&
+            apt-get install -y -o DPkg::Lock::Timeout=180 git openssh-client ca-certificates >/dev/null 2>&1 || {
+                echo "[ERROR] Could not install git/openssh-client." >&2; return 1;
+            }
+    fi
+    if [ ! -d "$YAZID_SOURCE_REPO/.git" ]; then
+        if [ -e "$YAZID_SOURCE_REPO" ] && [ -n "$(find "$YAZID_SOURCE_REPO" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+            echo "[ERROR] $YAZID_SOURCE_REPO exists but is not a Git checkout. Move it aside and retry." >&2; return 1
+        fi
+        mkdir -p "$(dirname "$YAZID_SOURCE_REPO")" || return 1
+        rmdir "$YAZID_SOURCE_REPO" 2>/dev/null || true
+        git clone "$YAZID_REPO_SSH" "$YAZID_SOURCE_REPO" || {
+            echo "[ERROR] Private GitHub access failed. Add this VPS SSH public key as a read-only Deploy Key, then retry." >&2; return 1
+        }
+    fi
+    git -C "$YAZID_SOURCE_REPO" remote set-url origin "$YAZID_REPO_SSH" || return 1
+    git -C "$YAZID_SOURCE_REPO" ls-remote origin refs/heads/main >/dev/null 2>&1 || {
+        echo "[ERROR] GitHub denied access to the private YAZID repository. Check the VPS Deploy Key." >&2; return 1
+    }
+    git -C "$YAZID_SOURCE_REPO" fetch --prune --tags origin +refs/heads/main:refs/remotes/origin/main || {
+        echo "[ERROR] Could not fetch private YAZID source from origin/main." >&2; return 1
+    }
+}
+ensure_private_repository || exit 1
+
 INSTALL_LOG="/tmp/yazid_install.log"
 
 export DEBIAN_FRONTEND=noninteractive
@@ -318,71 +354,35 @@ _link_yazid() {
     chmod +x "$link" 2>/dev/null
 }
 
-# Self-update: every run, fetch the latest script from GitHub, validate it,
-# install it to /root/install.sh, link it into /usr/local/bin, and re-exec.
+# Self-update exclusively through the authenticated private Git remote.
 function self_update_script() {
     local MASTER_PATH="/root/install.sh"
     local BIN_LINK="/usr/local/bin/yazid"
-    local URL="https://raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/install.sh"
     local TEMP_FILE="/tmp/yazid_update.sh"
-
-    # Ensure network access before reaching the YAZID repository
-    ensure_dns >/dev/null 2>&1
-
-    echo -e "\e[33mChecking for the latest script version...\033[0m"
+    echo -e "\e[33mChecking private GitHub installer version...\033[0m"
     rm -f "$TEMP_FILE"
-    curl -fsSL --max-time 15 -o "$TEMP_FILE" "$URL" 2>/dev/null \
-        || wget -q -O "$TEMP_FILE" "$URL" 2>/dev/null
-
-    # Normalize line endings so a CRLF download can never break bash
-    [ -f "$TEMP_FILE" ] && sed -i 's/\r$//' "$TEMP_FILE"
-
-    # Validate the download is a complete, valid bash script (not a 404/HTML/partial)
-    local valid=0
-    if [ -s "$TEMP_FILE" ] \
-       && head -n1 "$TEMP_FILE" | grep -q '^#!/bin/bash' \
-       && grep -q 'process_arguments' "$TEMP_FILE" \
-       && bash -n "$TEMP_FILE" 2>/dev/null; then
-        valid=1
-    fi
-
-    if [ "$valid" -ne 1 ]; then
-        echo -e "\e[91mWarning: could not fetch a valid update (offline / bad download). Using current version.\033[0m"
+    git -C "$YAZID_SOURCE_REPO" show origin/main:install.sh > "$TEMP_FILE" 2>/dev/null || true
+    if [ ! -s "$TEMP_FILE" ] || ! head -n1 "$TEMP_FILE" | grep -q '^#!/bin/bash' \
+       || ! grep -q 'process_arguments' "$TEMP_FILE" || ! bash -n "$TEMP_FILE" 2>/dev/null; then
         rm -f "$TEMP_FILE"
-        if [ ! -f "$MASTER_PATH" ]; then
-            echo -e "\e[91mCritical: cannot install the script for the first time without internet.\033[0m"
-            exit 1
-        fi
-        _link_yazid "$MASTER_PATH" "$BIN_LINK"
-        return 0
+        echo "[ERROR] Could not read a valid install.sh from private origin/main." >&2
+        [ -f "$MASTER_PATH" ] && { _link_yazid "$MASTER_PATH" "$BIN_LINK"; return 0; }
+        exit 1
     fi
-
     local LOCAL_HASH REMOTE_HASH
-    if [ -f "$MASTER_PATH" ]; then
-        LOCAL_HASH=$(md5sum "$MASTER_PATH" | awk '{print $1}')
-    else
-        LOCAL_HASH="not_installed"
-    fi
+    if [ -f "$MASTER_PATH" ]; then LOCAL_HASH=$(md5sum "$MASTER_PATH" | awk '{print $1}'); else LOCAL_HASH="not_installed"; fi
     REMOTE_HASH=$(md5sum "$TEMP_FILE" | awk '{print $1}')
-
     if [ "$LOCAL_HASH" != "$REMOTE_HASH" ]; then
-        if [ "$LOCAL_HASH" = "not_installed" ]; then
-            echo -e "\e[32mInstalling script to the system...\033[0m"
-        else
-            echo -e "\e[32mNew version found - updating...\033[0m"
-        fi
-        install -m 0755 "$TEMP_FILE" "$MASTER_PATH" 2>/dev/null || { mv "$TEMP_FILE" "$MASTER_PATH"; chmod +x "$MASTER_PATH"; }
+        install -m 0755 "$TEMP_FILE" "$MASTER_PATH" || { rm -f "$TEMP_FILE"; return 1; }
         rm -f "$TEMP_FILE"
         _link_yazid "$MASTER_PATH" "$BIN_LINK"
-        echo -e "\e[32mUpdated. Restarting with the latest version...\033[0m"
+        echo -e "\e[32mPrivate installer updated. Restarting...\033[0m"
         sleep 1
         exec bash "$MASTER_PATH" "$@"
     fi
-
-    # Already up to date - just make sure it is linked under /usr/local/bin
     rm -f "$TEMP_FILE"
     _link_yazid "$MASTER_PATH" "$BIN_LINK"
-    echo -e "\e[32mScript is up to date.\033[0m"
+    echo -e "\e[32mPrivate installer is up to date.\033[0m"
 }
 self_update_script "$@"
 
@@ -460,43 +460,26 @@ state_clear() {
 }
 
 # ── YAZID installer core ─────────────────────────────────────
-# Prefer the core bundled with the installed YAZID source; on a fresh VPS,
-# download and validate the matching core before any install/update/remove.
+# Use the core from the authenticated private checkout; never fall back to raw URLs.
 ensure_installer_core() {
     local core_dir="/usr/local/lib/yazid-installer"
     local core_file="$core_dir/core.sh"
     local tmp_file="$core_file.download"
     local bundled="$BOT_DIR_DEFAULT/scripts/yazid-installer/core.sh"
     install -d -m 0755 "$core_dir" || return 1
-
     if [ -s "$bundled" ]; then
-        if ! cmp -s "$bundled" "$core_file" 2>/dev/null; then
-            install -m 0644 "$bundled" "$tmp_file" || return 1
-            bash -n "$tmp_file" || { rm -f "$tmp_file"; return 1; }
-            mv -f "$tmp_file" "$core_file" || return 1
-        fi
-    elif [ ! -s "$core_file" ]; then
-        local url="https://raw.githubusercontent.com/\${GIT_REPO}/main/scripts/yazid-installer/core.sh"
-        if command -v curl >/dev/null 2>&1; then
-            curl --fail --location --silent --show-error --retry 2 --connect-timeout 10 --max-time 60 "$url" -o "$tmp_file" || return 1
-        elif command -v wget >/dev/null 2>&1; then
-            wget -q --timeout=60 -O "$tmp_file" "$url" || return 1
-        else
-            echo "curl or wget is required to retrieve the YAZID installer core." >&2
-            return 1
-        fi
-        if [ ! -s "$tmp_file" ] || ! head -n1 "$tmp_file" | grep -q '^#!/usr/bin/env bash' \
-            || ! grep -q '^installer_lock()' "$tmp_file" \
-            || ! grep -q '^installer_set_phase()' "$tmp_file" \
-            || ! bash -n "$tmp_file"; then
-            rm -f "$tmp_file"
-            echo "Downloaded YAZID installer core failed integrity/syntax checks." >&2
-            return 1
-        fi
-        install -m 0644 "$tmp_file" "$core_file" || return 1
-        rm -f "$tmp_file"
+        install -m 0644 "$bundled" "$tmp_file" || return 1
+    else
+        git -C "$YAZID_SOURCE_REPO" show origin/main:scripts/yazid-installer/core.sh > "$tmp_file" 2>/dev/null || {
+            echo "Could not read installer core from private origin/main." >&2; rm -f "$tmp_file"; return 1
+        }
     fi
-
+    if [ ! -s "$tmp_file" ] || ! head -n1 "$tmp_file" | grep -q '^#!/usr/bin/env bash' \
+        || ! grep -q '^installer_lock()' "$tmp_file" \
+        || ! grep -q '^installer_set_phase()' "$tmp_file" || ! bash -n "$tmp_file"; then
+        rm -f "$tmp_file"; echo "YAZID installer core failed integrity/syntax checks." >&2; return 1
+    fi
+    if ! cmp -s "$tmp_file" "$core_file" 2>/dev/null; then mv -f "$tmp_file" "$core_file" || return 1; else rm -f "$tmp_file"; fi
     bash -n "$core_file" || return 1
     # shellcheck source=/dev/null
     source "$core_file"
@@ -1248,37 +1231,17 @@ get_installed_version() {
     fi
 }
 
-# Get latest version (newest git tag) from GitHub, cached for 1 hour
+# Read release tags from the authenticated local Git checkout.
 get_latest_version() {
     if [ -f "$LATEST_CACHE" ] && [ $(( $(date +%s) - $(stat -c %Y "$LATEST_CACHE" 2>/dev/null || echo 0) )) -lt 3600 ]; then
-        cat "$LATEST_CACHE"
-        return
+        cat "$LATEST_CACHE"; return
     fi
-    local tags v
-    tags=$(curl -fsSL --max-time 6 "https://api.github.com/repos/${GIT_REPO}/tags" 2>/dev/null)
-    if [ -n "$tags" ]; then
-        if command -v jq >/dev/null 2>&1; then
-            v=$(echo "$tags" | jq -r '.[].name' 2>/dev/null | sort -V | tail -1)
-        else
-            v=$(echo "$tags" | grep -oE '"name"[[:space:]]*:[[:space:]]*"[^"]+"' | sed -E 's/.*"([^"]+)".*/\1/' | sort -V | tail -1)
-        fi
-    fi
-    if [ -n "$v" ]; then
-        echo "$v" > "$LATEST_CACHE"
-        echo "$v"
-    fi
+    local v
+    v=$(list_tags_desc | head -1)
+    if [ -n "$v" ]; then echo "$v" > "$LATEST_CACHE"; echo "$v"; fi
 }
-
-# Print all release tags, newest first (one per line)
 list_tags_desc() {
-    local tags
-    tags=$(curl -fsSL --max-time 8 "https://api.github.com/repos/${GIT_REPO}/tags" 2>/dev/null)
-    [ -z "$tags" ] && return 1
-    if command -v jq >/dev/null 2>&1; then
-        echo "$tags" | jq -r '.[].name' 2>/dev/null | sort -Vr
-    else
-        echo "$tags" | grep -oE '"name"[[:space:]]*:[[:space:]]*"[^"]+"' | sed -E 's/.*"([^"]+)".*/\1/' | sort -Vr
-    fi
+    git -C "$YAZID_SOURCE_REPO" tag --list 2>/dev/null | sort -Vr
 }
 
 # Choose which source to download.
@@ -1287,8 +1250,7 @@ list_tags_desc() {
 # Returns: 0 = chosen, 1 = error, 2 = back to menu
 choose_source() {
     SRC_ZIP_URL=""; SRC_LABEL=""
-    local beta="https://github.com/${GIT_REPO}/archive/refs/heads/main.zip"
-    local tagbase="https://github.com/${GIT_REPO}/archive/refs/tags"
+    local beta="git:main"
 
     # ── Non-interactive (flags) ──────────────────────────────
     if [ -n "$ARG_VERSION" ]; then
@@ -1299,7 +1261,7 @@ choose_source() {
             echo -e " ${C_DIM}Available:${CR} $(echo "$_avail" | tr '\n' ' ')"
             return 1
         fi
-        SRC_ZIP_URL="${tagbase}/${ARG_VERSION}.zip"; SRC_LABEL="Release ${ARG_VERSION}"; return 0
+        SRC_ZIP_URL="git:${ARG_VERSION}"; SRC_LABEL="Release ${ARG_VERSION}"; return 0
     fi
     if [ -n "$ARG_CHANNEL" ]; then
         case "$ARG_CHANNEL" in
@@ -1307,7 +1269,7 @@ choose_source() {
                 SRC_ZIP_URL="$beta"; SRC_LABEL="YAZID customization (latest main branch)"; return 0 ;;
             release|stable)
                 local l; l=$(get_latest_version)
-                if [ -n "$l" ]; then SRC_ZIP_URL="${tagbase}/${l}.zip"; SRC_LABEL="Release ${l}";
+                if [ -n "$l" ]; then SRC_ZIP_URL="git:${l}"; SRC_LABEL="Release ${l}";
                 else echo -e " ${C_BAD}No stable release tag is available.${CR}"; return 1; fi
                 return 0 ;;
             *) echo -e " ${C_BAD}Unknown channel: ${ARG_CHANNEL}${CR}"; return 1 ;;
@@ -1362,7 +1324,7 @@ choose_source() {
                 echo -e " ${C_BAD}Invalid selection.${CR}"; return 1
             fi
             local selected="${TAGS[$((V-1))]}"
-            SRC_ZIP_URL="${tagbase}/${selected}.zip"
+            SRC_ZIP_URL="git:${selected}"
             SRC_LABEL="Release ${selected}"
             return 0 ;;
         *) echo -e " ${C_BAD}Invalid selection.${CR}"; return 1 ;;
@@ -2721,17 +2683,24 @@ function install_bot() {
         ZIP_URL="$(state_get SRC_ZIP_URL)"; [ -z "$ZIP_URL" ] && ZIP_URL="$SRC_ZIP_URL"
         SRC_LABEL_RESUME="$(state_get SRC_LABEL)"; [ -z "$SRC_LABEL_RESUME" ] && SRC_LABEL_RESUME="$SRC_LABEL"
 
-        # Normalize legacy YAZID branch selections and incomplete saved state.
-        # The standalone suite now ships from main; never retry the removed dev branch.
-        if [[ "$SRC_LABEL_RESUME" == "YAZID customization"* ]] || \
-           [[ -z "$ZIP_URL" ]] || \
-           [[ "$ZIP_URL" == *"/dev/yazid-customization"* ]]; then
-            ZIP_URL="https://github.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/archive/refs/heads/main.zip"
+        # Convert legacy resumable ZIP URLs to private Git refs.
+        if [[ "$ZIP_URL" == *"/refs/tags/"* ]]; then
+            SOURCE_REF="\${ZIP_URL##*/refs/tags/}"; SOURCE_REF="\${SOURCE_REF%.zip}"
+            ZIP_URL="git:$SOURCE_REF"
+        elif [[ "$ZIP_URL" != git:* ]] || [[ "$SRC_LABEL_RESUME" == "YAZID customization"* ]]; then
+            SOURCE_REF="main"; ZIP_URL="git:main"
             SRC_LABEL_RESUME="YAZID customization (latest main branch)"
-            state_set SRC_ZIP_URL "$ZIP_URL"
-            state_set SRC_LABEL "$SRC_LABEL_RESUME"
+        else
+            SOURCE_REF="\${ZIP_URL#git:}"
         fi
-
+        [ -n "$SOURCE_REF" ] || SOURCE_REF="main"
+        if [ "$SOURCE_REF" = "main" ]; then SOURCE_GIT_REF="origin/main"; else SOURCE_GIT_REF="$SOURCE_REF"; fi
+        git -C "$YAZID_SOURCE_REPO" rev-parse --verify "\${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
+            echo -e "\e[91mSelected source ref '$SOURCE_REF' is not available in the private repository.\033[0m"
+            install_pause "Verifying private source ref"
+        }
+        state_set SRC_ZIP_URL "git:$SOURCE_REF"
+        state_set SRC_LABEL "$SRC_LABEL_RESUME"
         if [ -d "$BOT_DIR" ]; then
             sudo rm -rf "$BOT_DIR" || {
                 echo -e "\e[91mError: Failed to remove existing directory $BOT_DIR.\033[0m"
@@ -2743,15 +2712,11 @@ function install_bot() {
             echo -e "\e[91mError: Failed to create directory $BOT_DIR.\033[0m"
             install_pause "Creating bot directory"
         fi
-
         TEMP_DIR="/tmp/yazid_install"
-        rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR"
-        run_step "Downloading YAZID (${SRC_LABEL_RESUME})" "wget -O '$TEMP_DIR/bot.zip' '$ZIP_URL'" \
+        rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR/source"
+        run_step "Downloading YAZID (\${SRC_LABEL_RESUME})" "set -o pipefail; git -C '$YAZID_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
             || { show_step_error; install_pause "Downloading bot files"; }
-        run_step "Extracting source files" "unzip -o '$TEMP_DIR/bot.zip' -d '$TEMP_DIR'" \
-            || { show_step_error; install_pause "Extracting bot files"; }
-
-        EXTRACTED_DIR=$(find "$TEMP_DIR" -mindepth 1 -maxdepth 1 -type d | head -1)
+        EXTRACTED_DIR="$TEMP_DIR/source"
         if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
             echo -e "\e[91mError: Extracted source folder not found (bad or empty download).\033[0m"
             install_pause "Locating extracted files"
@@ -3237,9 +3202,15 @@ function update_bot() {
     if [ "$_rc" -eq 2 ]; then show_menu; return 0; fi
     if [ "$_rc" -ne 0 ]; then sleep 2; show_menu; return 1; fi
     local ZIP_URL="$SRC_ZIP_URL" TARGET_LABEL="$SRC_LABEL"
+    local SOURCE_REF="\${ZIP_URL#git:}" SOURCE_GIT_REF
+    [ "$SOURCE_REF" = "main" ] && SOURCE_GIT_REF="origin/main" || SOURCE_GIT_REF="$SOURCE_REF"
+    git -C "$YAZID_SOURCE_REPO" rev-parse --verify "\${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
+        echo -e "\e[91mSelected source ref is not available in the private repository.\033[0m"
+        sleep 2; show_menu; return 1
+    }
 
     echo ""
-    echo -e " ${C_DIM}Update target:${CR} ${C_KEY}${TARGET_LABEL}${CR}"
+    echo -e " \${C_DIM}Update target:\${CR} \${C_KEY}\${TARGET_LABEL}\${CR}"
     _sec "Updating YAZID"
     run_step "Refreshing repositories & repairing system packages" "system_update_upgrade" \
         || { show_step_error; echo -e "\e[91mError updating the server. Exiting...\033[0m"; exit 1; }
@@ -3252,11 +3223,10 @@ function update_bot() {
     fi
     TEMP_DIR="/tmp/yazid_install_update"
     rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR"
-    run_step "Downloading ${TARGET_LABEL}" "wget -q -O '$TEMP_DIR/bot.zip' '$ZIP_URL'" \
-        || { show_step_error; echo -e "\e[91mError: Failed to download update package.\033[0m"; exit 1; }
-    run_step "Extracting update package" "unzip -o -q '$TEMP_DIR/bot.zip' -d '$TEMP_DIR'" \
-        || { show_step_error; echo -e "\e[91mError: Failed to extract update package.\033[0m"; exit 1; }
-    EXTRACTED_DIR=$(find "$TEMP_DIR" -mindepth 1 -maxdepth 1 -type d | head -1)
+    mkdir -p "$TEMP_DIR/source"
+    run_step "Downloading \${TARGET_LABEL}" "set -o pipefail; git -C '$YAZID_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
+        || { show_step_error; echo -e "\e[91mError: Failed to download update package from the private repository.\033[0m"; exit 1; }
+    EXTRACTED_DIR="$TEMP_DIR/source"
     if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
         echo -e "\e[91mError: Extracted update folder not found. Aborting before touching the current install.\033[0m"
         rm -rf "$TEMP_DIR"; sleep 2; show_menu; return 1
@@ -3359,9 +3329,7 @@ function update_bot() {
         rm -rf "$VPNBOT_BACKUP"
     fi
     LATEST_INSTALLER="$TEMP_DIR/latest-install.sh"
-    if curl -fsSL --retry 3 --retry-all-errors --max-time 45 \
-        "https://raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/install.sh" \
-        -o "$LATEST_INSTALLER" && bash -n "$LATEST_INSTALLER"; then
+    if git -C "$YAZID_SOURCE_REPO" show origin/main:install.sh > "$LATEST_INSTALLER" 2>/dev/null && bash -n "$LATEST_INSTALLER"; then
         cp -a /root/install.sh "/root/install.sh.backup.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
         install -m 755 "$LATEST_INSTALLER" /root/install.sh
         ln -sf /root/install.sh /usr/local/bin/yazid
@@ -3704,14 +3672,11 @@ function migrate_to_pro() {
     NEW_BOT_DIR="/var/www/html/yazidbotconfig"
     rm -rf "$OLD_BOT_DIR"
     mkdir -p "$NEW_BOT_DIR"
-    ZIP_URL="https://github.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/archive/refs/heads/main.zip"
     TEMP_DIR="/tmp/yazid_migration"
-    mkdir -p "$TEMP_DIR"
-    run_step "Downloading YAZID source" "wget -q -O '$TEMP_DIR/bot.zip' '$ZIP_URL'" \
-        || { show_step_error; echo -e "\033[31mError: Failed to download YAZID source.\033[0m"; exit 1; }
-    run_step "Extracting source files" "unzip -o -q '$TEMP_DIR/bot.zip' -d '$TEMP_DIR'" \
-        || { show_step_error; echo -e "\033[31mError: Failed to extract source files.\033[0m"; exit 1; }
-    EXTRACTED_DIR=$(find "$TEMP_DIR" -mindepth 1 -maxdepth 1 -type d | head -1)
+    rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR/source"
+    run_step "Downloading YAZID source" "set -o pipefail; git -C '$YAZID_SOURCE_REPO' archive --format=tar origin/main | tar -xf - -C '$TEMP_DIR/source'" \
+        || { show_step_error; echo -e "\033[31mError: Failed to download YAZID source from the private repository.\033[0m"; exit 1; }
+    EXTRACTED_DIR="$TEMP_DIR/source"
     if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
         echo -e "\033[31mError: Extracted source folder not found. Aborting migration.\033[0m"
         rm -rf "$TEMP_DIR"; exit 1
