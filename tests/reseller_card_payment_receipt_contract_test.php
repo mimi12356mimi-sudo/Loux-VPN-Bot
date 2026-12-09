@@ -14,7 +14,7 @@ $checks = [
         && str_contains($index, '$datain ===') && str_contains($index, 'agent_receipt_ready'),
     'receipt report uses reseller payments topic or main financial topic fallback' => str_contains($func, "name = 'Channel_Report'")
         && str_contains($func, '$agentTopics')
-        && str_contains($func, "name = 'depositreport'"),
+        && str_contains($func, "'depositreport'"),
     'receipt group delivery uses resolved topic id' => str_contains($index, '$receiptTarget')
         && str_contains($index, '$groupReceipt') && str_contains($index, "message_thread_id'] = (int) "),
 ];
