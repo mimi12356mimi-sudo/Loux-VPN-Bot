@@ -1298,7 +1298,7 @@ choose_source() {
                 echo -e " ${C_BAD}No stable release tag is available.${CR}"
                 return 1
             fi
-            SRC_ZIP_URL="${tagbase}/${l}.zip"
+            SRC_ZIP_URL="git:${l}"
             SRC_LABEL="Release ${l}"
             return 0 ;;
         3)
