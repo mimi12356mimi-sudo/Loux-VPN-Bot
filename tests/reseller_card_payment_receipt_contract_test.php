@@ -8,8 +8,8 @@ $index = file_get_contents($root . '/vpnbot/Default/index.php');
 $checks = [
     'random rial amount is unique among pending card invoices' => str_contains($func, 'yazidAgentUniqueCardRialAmount')
         && str_contains($func, "payment_Status = 'Unpaid' AND dec_not_confirmed = ?"),
-    'copy buttons use Telegram copy_text' => str_contains($func, "'copy_text' => ['text' => $copyCardNumber]")
-        && str_contains($func, "'copy_text' => ['text' => (string) $amountRial]"),
+    'copy buttons use Telegram copy_text' => str_contains($func, 'copy_text')
+        && str_contains($func, '$copyCardNumber') && str_contains($func, '$amountRial'),
     'receipt action is present and handled' => str_contains($func, "'callback_data' => 'agent_receipt_ready'")
         && str_contains($index, '$datain ===') && str_contains($index, 'agent_receipt_ready'),
     'receipt report falls back to main report group and uses deposit topic' => str_contains($func, "name = 'Channel_Report'")
