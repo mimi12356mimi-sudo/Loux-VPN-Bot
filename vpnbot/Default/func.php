@@ -147,21 +147,37 @@ function yazidAgentUniqueCardRialAmount(int $amount): int
 
 function yazidAgentReceiptReportTarget(): array
 {
-    global $pdo;
-    $settings = config_all('setting');
-    $chatId = trim((string) ($settings['Channel_Report'] ?? ''));
+    global $pdo, $ApiToken;
 
-    // If this reseller has no dedicated report group, safely fall back to the
-    // main YAZID report group instead of silently dropping the receipt.
-    if (isTelegramChatIdEmpty($chatId)) {
-        $stmt = $pdo->prepare("SELECT value FROM config WHERE scope = 'setting' AND name = 'Channel_Report' LIMIT 1");
-        $stmt->execute();
-        $chatId = trim((string) ($stmt->fetchColumn() ?: ''));
+    $agentStmt = $pdo->prepare("SELECT setting FROM botsaz WHERE bot_token = ? LIMIT 1");
+    $agentStmt->execute([$ApiToken]);
+    $agentRaw = $agentStmt->fetchColumn();
+    $agentSettings = is_string($agentRaw) ? json_decode($agentRaw, true) : [];
+    $agentGroup = is_array($agentSettings) ? trim((string) ($agentSettings['agent_report_group'] ?? '')) : '';
+    $agentTopics = is_array($agentSettings['agent_report_topics'] ?? null) ? $agentSettings['agent_report_topics'] : [];
+
+    // A dedicated reseller report group must use its own payments topic only.
+    if (!isTelegramChatIdEmpty($agentGroup)) {
+        return [
+            'chat_id' => $agentGroup,
+            'message_thread_id' => max(0, (int) ($agentTopics['payments'] ?? 0)),
+        ];
     }
 
-    $topicId = (int) config_get('topic', 'depositreport', 0);
-    if ($topicId <= 0) $topicId = (int) config_get('topic', 'paymentreport', 0);
-    return ['chat_id' => $chatId, 'message_thread_id' => $topicId];
+    // Otherwise use the main YAZID report group and its matching financial topic.
+    $mainGroupStmt = $pdo->prepare("SELECT value FROM config WHERE scope = 'setting' AND name = 'Channel_Report' LIMIT 1");
+    $mainGroupStmt->execute();
+    $mainGroup = trim((string) ($mainGroupStmt->fetchColumn() ?: ''));
+
+    $topicStmt = $pdo->prepare("SELECT value FROM config WHERE scope = 'topic' AND name = ? LIMIT 1");
+    $topicStmt->execute(['depositreport']);
+    $mainTopic = (int) ($topicStmt->fetchColumn() ?: 0);
+    if ($mainTopic <= 0) {
+        $topicStmt->execute(['paymentreport']);
+        $mainTopic = (int) ($topicStmt->fetchColumn() ?: 0);
+    }
+
+    return ['chat_id' => $mainGroup, 'message_thread_id' => $mainTopic];
 }
 
 function yazidAgentPaymentInsert(string $orderId, string $method, int $userId, int $amount, string $dec = ''): void
