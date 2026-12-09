@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euxo pipefail
+set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 bash -n "$ROOT/install.sh"
 grep -q '^ensure_installer_core()' "$ROOT/install.sh"
