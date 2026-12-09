@@ -321,32 +321,68 @@ _link_yazid() {
 # Self-update: every run, fetch the latest script from GitHub, validate it,
 # install it to /root/install.sh, link it into /usr/local/bin, and re-exec.
 function self_update_script() {
-    local MASTER_PATH="/root/install.sh" BIN_LINK="/usr/local/bin/yazid"
-    local SOURCE_DIR="/opt/yazid-suite-source" TEMP_FILE="/tmp/yazid_update.sh"
-    if ! command -v git >/dev/null 2>&1; then
-        apt-get update -o DPkg::Lock::Timeout=180 >/dev/null 2>&1 && apt-get install -y git openssh-client >/dev/null 2>&1 || { echo "Git/SSH installation failed."; exit 1; }
+    local MASTER_PATH="/root/install.sh"
+    local BIN_LINK="/usr/local/bin/yazid"
+    local URL="https://raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/install.sh"
+    local TEMP_FILE="/tmp/yazid_update.sh"
+
+    # Ensure network access before reaching the YAZID repository
+    ensure_dns >/dev/null 2>&1
+
+    echo -e "\e[33mChecking for the latest script version...\033[0m"
+    rm -f "$TEMP_FILE"
+    curl -fsSL --max-time 15 -o "$TEMP_FILE" "$URL" 2>/dev/null \
+        || wget -q -O "$TEMP_FILE" "$URL" 2>/dev/null
+
+    # Normalize line endings so a CRLF download can never break bash
+    [ -f "$TEMP_FILE" ] && sed -i 's/\r$//' "$TEMP_FILE"
+
+    # Validate the download is a complete, valid bash script (not a 404/HTML/partial)
+    local valid=0
+    if [ -s "$TEMP_FILE" ] \
+       && head -n1 "$TEMP_FILE" | grep -q '^#!/bin/bash' \
+       && grep -q 'process_arguments' "$TEMP_FILE" \
+       && bash -n "$TEMP_FILE" 2>/dev/null; then
+        valid=1
     fi
-    if [ ! -d "$SOURCE_DIR/.git" ]; then
-        echo "Cloning private YAZID Suite source via SSH..."
-        git clone --depth 1 --branch main "git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git" "$SOURCE_DIR" || { echo "Private repository access failed. Configure a read-only Deploy Key and retry."; exit 1; }
-    else
-        git -C "$SOURCE_DIR" remote set-url origin "git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git"
-        git -C "$SOURCE_DIR" fetch --quiet --tags origin || { echo "Cannot authenticate to private YAZID Suite."; exit 1; }
-        git -C "$SOURCE_DIR" merge --ff-only origin/main >/dev/null || { echo "Local source checkout diverged; refusing unsafe update."; exit 1; }
+
+    if [ "$valid" -ne 1 ]; then
+        echo -e "\e[91mWarning: could not fetch a valid update (offline / bad download). Using current version.\033[0m"
+        rm -f "$TEMP_FILE"
+        if [ ! -f "$MASTER_PATH" ]; then
+            echo -e "\e[91mCritical: cannot install the script for the first time without internet.\033[0m"
+            exit 1
+        fi
+        _link_yazid "$MASTER_PATH" "$BIN_LINK"
+        return 0
     fi
-    git -C "$SOURCE_DIR" show HEAD:install.sh > "$TEMP_FILE" || exit 1
-    if [ ! -s "$TEMP_FILE" ] || ! head -n1 "$TEMP_FILE" | grep -q "^#!/bin/bash" || ! grep -q "process_arguments" "$TEMP_FILE" || ! bash -n "$TEMP_FILE"; then
-        rm -f "$TEMP_FILE"; echo "Private installer failed syntax/integrity validation."; exit 1
-    fi
+
     local LOCAL_HASH REMOTE_HASH
-    LOCAL_HASH=$(md5sum "$MASTER_PATH" 2>/dev/null | awk '{print $1}'); [ -n "$LOCAL_HASH" ] || LOCAL_HASH="not_installed"
-    REMOTE_HASH=$(md5sum "$TEMP_FILE" | awk '{print $1}')
-    if [ "$LOCAL_HASH" != "$REMOTE_HASH" ]; then
-        [ ! -f "$MASTER_PATH" ] || cp -a "$MASTER_PATH" "$MASTER_PATH.backup.$(date +%Y%m%d%H%M%S)"
-        install -m 0755 "$TEMP_FILE" "$MASTER_PATH" || exit 1; rm -f "$TEMP_FILE"
-        _link_yazid "$MASTER_PATH" "$BIN_LINK"; echo "Private YAZID installer updated. Restarting..."; exec bash "$MASTER_PATH" "$@"
+    if [ -f "$MASTER_PATH" ]; then
+        LOCAL_HASH=$(md5sum "$MASTER_PATH" | awk '{print $1}')
+    else
+        LOCAL_HASH="not_installed"
     fi
-    rm -f "$TEMP_FILE"; _link_yazid "$MASTER_PATH" "$BIN_LINK"; echo "Private YAZID installer is up to date."
+    REMOTE_HASH=$(md5sum "$TEMP_FILE" | awk '{print $1}')
+
+    if [ "$LOCAL_HASH" != "$REMOTE_HASH" ]; then
+        if [ "$LOCAL_HASH" = "not_installed" ]; then
+            echo -e "\e[32mInstalling script to the system...\033[0m"
+        else
+            echo -e "\e[32mNew version found - updating...\033[0m"
+        fi
+        install -m 0755 "$TEMP_FILE" "$MASTER_PATH" 2>/dev/null || { mv "$TEMP_FILE" "$MASTER_PATH"; chmod +x "$MASTER_PATH"; }
+        rm -f "$TEMP_FILE"
+        _link_yazid "$MASTER_PATH" "$BIN_LINK"
+        echo -e "\e[32mUpdated. Restarting with the latest version...\033[0m"
+        sleep 1
+        exec bash "$MASTER_PATH" "$@"
+    fi
+
+    # Already up to date - just make sure it is linked under /usr/local/bin
+    rm -f "$TEMP_FILE"
+    _link_yazid "$MASTER_PATH" "$BIN_LINK"
+    echo -e "\e[32mScript is up to date.\033[0m"
 }
 self_update_script "$@"
 
@@ -1218,9 +1254,15 @@ get_latest_version() {
         cat "$LATEST_CACHE"
         return
     fi
-    local v
-    git -C /opt/yazid-suite-source fetch --quiet --tags origin || true
-    v=$(git -C /opt/yazid-suite-source for-each-ref --format='%(refname:strip=2)' refs/tags 2>/dev/null | sort -V | tail -1)
+    local tags v
+    tags=$(curl -fsSL --max-time 6 "https://api.github.com/repos/${GIT_REPO}/tags" 2>/dev/null)
+    if [ -n "$tags" ]; then
+        if command -v jq >/dev/null 2>&1; then
+            v=$(echo "$tags" | jq -r '.[].name' 2>/dev/null | sort -V | tail -1)
+        else
+            v=$(echo "$tags" | grep -oE '"name"[[:space:]]*:[[:space:]]*"[^"]+"' | sed -E 's/.*"([^"]+)".*/\1/' | sort -V | tail -1)
+        fi
+    fi
     if [ -n "$v" ]; then
         echo "$v" > "$LATEST_CACHE"
         echo "$v"
@@ -1229,8 +1271,14 @@ get_latest_version() {
 
 # Print all release tags, newest first (one per line)
 list_tags_desc() {
-    git -C /opt/yazid-suite-source fetch --quiet --tags origin || return 1
-    git -C /opt/yazid-suite-source for-each-ref --format='%(refname:strip=2)' refs/tags 2>/dev/null | sort -Vr
+    local tags
+    tags=$(curl -fsSL --max-time 8 "https://api.github.com/repos/${GIT_REPO}/tags" 2>/dev/null)
+    [ -z "$tags" ] && return 1
+    if command -v jq >/dev/null 2>&1; then
+        echo "$tags" | jq -r '.[].name' 2>/dev/null | sort -Vr
+    else
+        echo "$tags" | grep -oE '"name"[[:space:]]*:[[:space:]]*"[^"]+"' | sed -E 's/.*"([^"]+)".*/\1/' | sort -Vr
+    fi
 }
 
 # Choose which source to download.
@@ -2678,13 +2726,1000 @@ function install_bot() {
         if [[ "$SRC_LABEL_RESUME" == "YAZID customization"* ]] || \
            [[ -z "$ZIP_URL" ]] || \
            [[ "$ZIP_URL" == *"/dev/yazid-customization"* ]]; then
-            TEMP_DIR="/tmp/yazid_migration"; rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR"
-    run_step "Cloning private YAZID source" "git clone --depth 1 --branch main 'git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git' '$TEMP_DIR/source'" \
-        || { show_step_error; echo -e "\\033[31mError: Failed to clone private YAZID source. Check the Deploy Key.\\033[0m"; exit 1; }
-    EXTRACTED_DIR="$TEMP_DIR/source"; rm -rf "$EXTRACTED_DIR/.git"
+            ZIP_URL="https://github.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/archive/refs/heads/main.zip"
+            SRC_LABEL_RESUME="YAZID customization (latest main branch)"
+            state_set SRC_ZIP_URL "$ZIP_URL"
+            state_set SRC_LABEL "$SRC_LABEL_RESUME"
+        fi
+
+        if [ -d "$BOT_DIR" ]; then
+            sudo rm -rf "$BOT_DIR" || {
+                echo -e "\e[91mError: Failed to remove existing directory $BOT_DIR.\033[0m"
+                install_pause "Cleaning bot directory"
+            }
+        fi
+        sudo mkdir -p "$BOT_DIR"
+        if [ ! -d "$BOT_DIR" ]; then
+            echo -e "\e[91mError: Failed to create directory $BOT_DIR.\033[0m"
+            install_pause "Creating bot directory"
+        fi
+
+        TEMP_DIR="/tmp/yazid_install"
+        rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR"
+        run_step "Downloading YAZID (${SRC_LABEL_RESUME})" "wget -O '$TEMP_DIR/bot.zip' '$ZIP_URL'" \
+            || { show_step_error; install_pause "Downloading bot files"; }
+        run_step "Extracting source files" "unzip -o '$TEMP_DIR/bot.zip' -d '$TEMP_DIR'" \
+            || { show_step_error; install_pause "Extracting bot files"; }
+
+        EXTRACTED_DIR=$(find "$TEMP_DIR" -mindepth 1 -maxdepth 1 -type d | head -1)
+        if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
+            echo -e "\e[91mError: Extracted source folder not found (bad or empty download).\033[0m"
+            install_pause "Locating extracted files"
+        fi
+        # Never silently install an older release when the YAZID branch was selected.
+        if [[ "$SRC_LABEL_RESUME" == "YAZID customization"* ]]; then
+            source_marker="$(tr -d '[:space:]' < "$EXTRACTED_DIR/YAZID_BUILD_CHANNEL" 2>/dev/null || true)"
+            if [ "$source_marker" != "main" ]; then
+                echo -e "\e[91mError: Downloaded source is not the latest YAZID customization branch.\033[0m"
+                install_pause "Verifying YAZID source version"
+            fi
+        fi
+
+        purge_installer_dir "$EXTRACTED_DIR"
+        move_extracted_files "$EXTRACTED_DIR" "$BOT_DIR" || {
+            echo -e "\e[91mError: Failed to move extracted files.\033[0m"
+            install_pause "Moving bot files"
+        }
+        purge_installer_dir "$BOT_DIR"
+        rm -rf "$TEMP_DIR"
+        sudo chown -R www-data:www-data "$BOT_DIR"
+        sudo chmod -R 755 "$BOT_DIR"
+        wait
+        run_step "Installing PHP dependencies (composer)" "install_php_deps '$BOT_DIR'" \
+            || { show_step_error; install_pause "Installing PHP dependencies"; }
+        mark_phase FILES
+    else
+        echo -e " ${C_OK}●${CR} ${C_DIM}Bot files already downloaded - skipping.${CR}"
+    fi
+    # ╰─────────────────────────────────────────────────────────────╯
+
+    # ╭──────────────────────── PHASE: DBROOT ──────────────────────╮
+    if ! phase_done DBROOT; then
+        if [ ! -f "$DB_ROOT_CREDENTIALS" ] || ! grep -q '\$pass' $DB_ROOT_CREDENTIALS 2>/dev/null; then
+            run_step "Configuring MySQL root access" "STATE_DIR='$STATE_DIR' DB_ROOT_CREDENTIALS='$DB_ROOT_CREDENTIALS' DB_SERVICE='${DB_SERVICE:-mysql}' setup_mysql_root" \
+                || { show_step_error; install_pause "MySQL root setup"; }
+        fi
+        mark_phase DBROOT
+    fi
+    # ╰─────────────────────────────────────────────────────────────╯
+
+    # ── Domain capture (needed for SSL, VHost, config & webhook) ──
+    install_banner
+    phase_header SSL "SSL certificate"
+    domainname="$(state_get DOMAIN)"
+    if [ -n "$domainname" ]; then
+        echo -e " ${C_DIM}Domain (resumed):${CR} ${C_KEY}${domainname}${CR}"
+    else
+        if [ -n "$ARG_DOMAIN" ]; then
+            domainname="$ARG_DOMAIN"
+            echo -e " ${C_DIM}Domain (from --domain):${CR} ${C_KEY}${domainname}${CR}"
+        else
+            read -p "Enter the domain: " domainname
+        fi
+        while ! validate_domain "$domainname"; do
+            echo -e "\e[91mInvalid domain. Enter a full domain like bot.example.com (no http://, no slash).\033[0m"
+            read -p "Enter the domain: " domainname
+        done
+        # Verify the domain actually points to this server (certbot needs this)
+        domain_points_here "$domainname"
+        case $? in
+            0) echo -e " ${C_OK}●${CR} ${C_OK}Domain resolves to this server.${CR}" ;;
+            1) echo -e " ${C_WARN}!${CR} ${C_WARN}Domain does NOT point to this server's IP ($(get_server_ip)).${CR}"
+               echo -e " ${C_DIM}Let's Encrypt will fail until the DNS A record points here.${CR}"
+               printf " ${C_PROMPT}❯${CR} Continue anyway? ${C_DIM}[y/N]${CR}: "
+               read -r _gd
+               if [[ ! "$_gd" =~ ^[Yy]$ ]]; then echo -e " ${C_BAD}Aborted. Fix the DNS A record and retry.${CR}"; sleep 1; show_menu; return 1; fi ;;
+            2) echo -e " ${C_WARN}!${CR} ${C_WARN}Could not resolve the domain yet (DNS may still be propagating).${CR}"
+               printf " ${C_PROMPT}❯${CR} Continue anyway? ${C_DIM}[y/N]${CR}: "
+               read -r _gd
+               if [[ ! "$_gd" =~ ^[Yy]$ ]]; then echo -e " ${C_BAD}Aborted.${CR}"; sleep 1; show_menu; return 1; fi ;;
+        esac
+        state_set DOMAIN "$domainname"
+    fi
+    DOMAIN_NAME="$domainname"
+    PATHS=$(cat "$DB_ROOT_CREDENTIALS" | grep '$path' | cut -d"'" -f2)
+
+    # ╭──────────────────────── PHASE: SSL ─────────────────────────╮
+    if ! phase_done SSL; then
+        if [ -f "/etc/letsencrypt/live/$DOMAIN_NAME/fullchain.pem" ]; then
+            echo -e " ${C_OK}●${CR} ${C_DIM}SSL certificate for ${DOMAIN_NAME} already exists - skipping issuance.${CR}"
+        else
+            run_step "Opening firewall ports 80 & 443" "ufw allow 80/tcp && ufw allow 443/tcp" \
+                || { show_step_error; install_pause "Opening firewall ports"; }
+            run_step "Stopping Apache for certificate issuance" "systemctl stop apache2 && systemctl disable apache2" \
+                || { show_step_error; install_pause "Stopping Apache"; }
+            # Install the Apache authenticator on every supported distro; renewal uses --apache.
+            local _cb_pkg="certbot python3-certbot-apache"
+            run_step "Installing Let's Encrypt (certbot + Apache plugin)" "apt-get install -y -o DPkg::Lock::Timeout=180 $_cb_pkg && systemctl enable certbot.timer" \
+                || { show_step_error; install_pause "Installing certbot"; }
+
+            run_step "Requesting SSL certificate (Let's Encrypt)" \
+                "certbot certonly --standalone --non-interactive --agree-tos --register-unsafely-without-email --preferred-challenges http -d $DOMAIN_NAME" \
+                || { show_step_error; install_pause "Requesting SSL certificate"; }
+        fi
+        run_step "Enabling & starting Apache" "systemctl enable apache2 && systemctl start apache2" \
+            || { show_step_error; install_pause "Starting Apache"; }
+        mark_phase SSL
+    else
+        echo -e " ${C_OK}●${CR} ${C_DIM}SSL certificate already configured - skipping.${CR}"
+    fi
+    # ╰─────────────────────────────────────────────────────────────╯
+
+    # ╭──────────────────────── PHASE: VHOST ───────────────────────╮
+    if ! phase_done VHOST; then
+        VHOST_FILE="/etc/apache2/sites-available/${DOMAIN_NAME}.conf"
+        sudo tee "$VHOST_FILE" > /dev/null <<EOF
+<VirtualHost *:80>
+    ServerName $DOMAIN_NAME
+    DocumentRoot $BOT_DIR
+    <Directory $BOT_DIR>
+        Options Indexes FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    Include /etc/apache2/conf-available/phpmyadmin.conf
+    ErrorLog \${APACHE_LOG_DIR}/${DOMAIN_NAME}-error.log
+    CustomLog \${APACHE_LOG_DIR}/${DOMAIN_NAME}-access.log combined
+</VirtualHost>
+EOF
+        VHOST_SSL_FILE="/etc/apache2/sites-available/${DOMAIN_NAME}-ssl.conf"
+        sudo tee "$VHOST_SSL_FILE" > /dev/null <<EOF
+<VirtualHost *:443>
+    ServerName $DOMAIN_NAME
+    DocumentRoot $BOT_DIR
+    SSLEngine on
+    SSLCertificateFile /etc/letsencrypt/live/$DOMAIN_NAME/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/$DOMAIN_NAME/privkey.pem
+    <Directory $BOT_DIR>
+        Options Indexes FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    Include /etc/apache2/conf-available/phpmyadmin.conf
+    ErrorLog \${APACHE_LOG_DIR}/${DOMAIN_NAME}-error.log
+    CustomLog \${APACHE_LOG_DIR}/${DOMAIN_NAME}-access.log combined
+</VirtualHost>
+EOF
+        run_step "Configuring Apache virtual hosts" \
+            "a2ensite '${DOMAIN_NAME}.conf' && a2ensite '${DOMAIN_NAME}-ssl.conf' ; a2dissite 000-default.conf 2>/dev/null ; a2dissite 000-default-le-ssl.conf 2>/dev/null ; a2dissite default-ssl.conf 2>/dev/null ; rm -f /etc/apache2/sites-enabled/000-default.conf /etc/apache2/sites-enabled/000-default-le-ssl.conf /etc/apache2/sites-enabled/default-ssl.conf ; rm -f /etc/apache2/sites-available/000-default.conf /etc/apache2/sites-available/000-default-le-ssl.conf /etc/apache2/sites-available/default-ssl.conf ; a2enmod ssl ; a2enmod rewrite ; systemctl restart apache2" \
+            || { show_step_error; install_pause "Configuring Apache virtual hosts"; }
+        mark_phase VHOST
+    else
+        echo -e " ${C_OK}●${CR} ${C_DIM}Apache virtual hosts already configured - skipping.${CR}"
+    fi
+    # ╰─────────────────────────────────────────────────────────────╯
+
+    # ── Bot configuration inputs (token / chat id / botname) ──
+    install_banner
+    phase_header DB "Bot configuration"
+    YOUR_BOT_TOKEN="$(state_get BOT_TOKEN)"
+    if [ -n "$YOUR_BOT_TOKEN" ]; then
+        echo -e "\e[33m[+] \e[36mBot Token (resumed):\e[0m ${YOUR_BOT_TOKEN:0:10}..."
+    else
+        if [ -n "$ARG_TOKEN" ]; then
+            YOUR_BOT_TOKEN="$ARG_TOKEN"
+            echo -e "\e[33m[+] \e[36mBot Token (from --token):\e[0m ${YOUR_BOT_TOKEN:0:10}..."
+        else
+            printf "\e[33m[+] \e[36mBot Token: \033[0m"
+            read YOUR_BOT_TOKEN
+        fi
+        while [[ ! "$YOUR_BOT_TOKEN" =~ ^[0-9]{8,10}:[a-zA-Z0-9_-]{35}$ ]]; do
+            echo -e "\e[91mInvalid bot token format. Please try again.\033[0m"
+            printf "\e[33m[+] \e[36mBot Token: \033[0m"
+            read YOUR_BOT_TOKEN
+        done
+        # Live-verify the token with Telegram (getMe)
+        while true; do
+            validate_token "$YOUR_BOT_TOKEN"
+            case $? in
+                0) echo -e " ${C_OK}●${CR} ${C_OK}Token verified with Telegram.${CR}"; break ;;
+                2) echo -e " ${C_BAD}●${CR} ${C_BAD}Telegram rejected this token (or API unreachable).${CR}"
+                   printf " ${C_PROMPT}❯${CR} Re-enter token, or press Enter to keep it anyway: "
+                   read -r _t
+                   if [ -z "$_t" ]; then break; fi
+                   YOUR_BOT_TOKEN="$_t"
+                   while [[ ! "$YOUR_BOT_TOKEN" =~ ^[0-9]{8,10}:[a-zA-Z0-9_-]{35}$ ]]; do
+                       echo -e "\e[91mInvalid format.\033[0m"; printf " ${C_PROMPT}❯${CR} Bot Token: "; read -r YOUR_BOT_TOKEN
+                   done ;;
+                *) break ;;
+            esac
+        done
+        state_set BOT_TOKEN "$YOUR_BOT_TOKEN"
+    fi
+
+    YOUR_CHAT_ID="$(state_get CHAT_ID)"
+    if [ -n "$YOUR_CHAT_ID" ]; then
+        echo -e "\e[33m[+] \e[36mChat id (resumed):\e[0m ${YOUR_CHAT_ID}"
+    else
+        if [ -n "$ARG_ADMIN" ]; then
+            YOUR_CHAT_ID="$ARG_ADMIN"
+            echo -e "\e[33m[+] \e[36mChat id (from --admin):\e[0m ${YOUR_CHAT_ID}"
+        else
+            printf "\e[33m[+] \e[36mChat id: \033[0m"
+            read YOUR_CHAT_ID
+        fi
+        while [[ ! "$YOUR_CHAT_ID" =~ ^-?[0-9]+$ ]]; do
+            echo -e "\e[91mInvalid chat ID format. Please try again.\033[0m"
+            printf "\e[33m[+] \e[36mChat id: \033[0m"
+            read YOUR_CHAT_ID
+        done
+        state_set CHAT_ID "$YOUR_CHAT_ID"
+    fi
+
+    YOUR_DOMAIN="$DOMAIN_NAME"
+    YOUR_BOTNAME="$(state_get BOTNAME)"
+    if [ -n "$YOUR_BOTNAME" ]; then
+        echo -e "\e[33m[+] \e[36musernamebot (resumed):\e[0m ${YOUR_BOTNAME}"
+    else
+        YOUR_BOTNAME="$TG_BOT_USERNAME"
+        [ -z "$YOUR_BOTNAME" ] && YOUR_BOTNAME="$(fetch_bot_username "$YOUR_BOT_TOKEN")"
+        if [ -n "$YOUR_BOTNAME" ]; then
+            echo -e "\e[33m[+] \e[36musernamebot (from token):\e[0m @${YOUR_BOTNAME}"
+        else
+            echo -e " ${C_BAD}●${CR} ${C_BAD}Could not read the bot username from Telegram.${CR}"
+            while true; do
+                printf "\e[33m[+] \e[36musernamebot: \033[0m"
+                read YOUR_BOTNAME
+                if [ "$YOUR_BOTNAME" != "" ]; then
+                    break
+                else
+                    echo -e "\e[91mError: Bot username cannot be empty. Please enter a valid username.\033[0m"
+                fi
+            done
+        fi
+        YOUR_BOTNAME="${YOUR_BOTNAME#@}"
+        YOUR_BOTNAME="${YOUR_BOTNAME//[[:space:]]/}"
+        state_set BOTNAME "$YOUR_BOTNAME"
+    fi
+
+    ROOT_PASSWORD=$(cat "$DB_ROOT_CREDENTIALS" | grep '$pass' | cut -d"'" -f2)
+    ROOT_USER="root"
+    echo "SELECT 1" | mysql -u$ROOT_USER -p$ROOT_PASSWORD 2>/dev/null || {
+        echo -e "\e[91mError: MySQL connection failed.\033[0m"
+        install_pause "MySQL connection"
+    }
+
+    if [ "${DB_SERVICE:-mysql}" = "mariadb" ]; then
+        # MariaDB rejects the MySQL `IDENTIFIED WITH plugin BY` form; its
+        # default plugin for new users is already mysql_native_password.
+        MYSQL_IDENT_SQL="IDENTIFIED BY"
+    else
+        # MySQL 8.4+ disables mysql_native_password by default; fall back to the
+        # server default plugin when it is not ACTIVE so CREATE USER does not fail.
+        MYSQL_AUTH_PLUGIN="mysql_native_password"
+        if ! mysql -u"$ROOT_USER" -p"$ROOT_PASSWORD" -N -B -e \
+            "SELECT PLUGIN_STATUS FROM INFORMATION_SCHEMA.PLUGINS WHERE PLUGIN_NAME='mysql_native_password';" 2>/dev/null \
+            | grep -qi ACTIVE; then
+            MYSQL_AUTH_PLUGIN="caching_sha2_password"
+        fi
+        MYSQL_IDENT_SQL="IDENTIFIED WITH $MYSQL_AUTH_PLUGIN BY"
+    fi
+
+    randomdbpass=$(openssl rand -base64 10 | tr -dc 'a-zA-Z0-9' | cut -c1-8)
+    randomdbdb=$(openssl rand -base64 10 | tr -dc 'a-zA-Z' | cut -c1-8)
+    dbname="yazidbot"
+
+    # ╭──────────────────────── PHASE: DB ──────────────────────────╮
+    if ! phase_done DB; then
+        dbuser="$(state_get DBUSER)"
+        dbpass="$(state_get DBPASS)"
+        if [ -z "$dbuser" ] || [ -z "$dbpass" ]; then
+            clear
+            if [ -n "$ARG_DBUSER" ]; then
+                dbuser="$ARG_DBUSER"
+                echo -e "\e[32mDatabase username (from --db-user):\e[0m ${dbuser}"
+            else
+                echo -e "\n\e[32mPlease enter the database username!\033[0m"
+                printf "[+] Default user name is \e[91m${randomdbdb}\e[0m ( let it blank to use this user name ): "
+                read dbuser
+            fi
+            if [ "$dbuser" = "" ]; then
+                dbuser=$randomdbdb
+            fi
+            if ! valid_db_ident "$dbuser"; then
+                echo -e " ${C_WARN}!${CR} ${C_WARN}Invalid DB username (use only A-Z a-z 0-9 _). Using generated name.${CR}"
+                dbuser=$randomdbdb
+            fi
+            if [ -n "$ARG_DBPASS" ]; then
+                dbpass="$ARG_DBPASS"
+                echo -e "\e[32mDatabase password (from --db-pass): [hidden]\033[0m"
+            else
+                echo -e "\n\e[32mPlease enter the database password!\033[0m"
+                printf "[+] Default password is \e[91m${randomdbpass}\e[0m ( let it blank to use this password ): "
+                read dbpass
+            fi
+            if [ "$dbpass" = "" ]; then
+                dbpass=$randomdbpass
+            fi
+            if ! valid_db_pass "$dbpass"; then
+                echo -e " ${C_WARN}!${CR} ${C_WARN}Password has unsafe characters or is too short (need 6+, A-Z a-z 0-9 _). Using generated password.${CR}"
+                dbpass=$randomdbpass
+            fi
+            state_set DBUSER "$dbuser"
+            state_set DBPASS "$dbpass"
+        else
+            echo -e " ${C_OK}●${CR} ${C_DIM}Database credentials resumed.${CR}"
+        fi
+        # Idempotent: safe to re-run (IF NOT EXISTS), so a resumed install never breaks here
+        run_step "Creating database & user" \
+            "mysql -u root -p$ROOT_PASSWORD -e \"CREATE DATABASE IF NOT EXISTS $dbname;\" && mysql -u root -p$ROOT_PASSWORD -e \"CREATE USER IF NOT EXISTS '$dbuser'@'%' $MYSQL_IDENT_SQL '$dbpass'; GRANT ALL PRIVILEGES ON $dbname.* TO '$dbuser'@'%'; FLUSH PRIVILEGES;\" && mysql -u root -p$ROOT_PASSWORD -e \"CREATE USER IF NOT EXISTS '$dbuser'@'localhost' $MYSQL_IDENT_SQL '$dbpass'; GRANT ALL PRIVILEGES ON $dbname.* TO '$dbuser'@'localhost'; FLUSH PRIVILEGES;\"" \
+            || { show_step_error; install_pause "Creating database/user"; }
+        mark_phase DB
+    else
+        dbuser="$(state_get DBUSER)"
+        dbpass="$(state_get DBPASS)"
+        echo -e " ${C_OK}●${CR} ${C_DIM}Database already created - skipping.${CR}"
+    fi
+    # ╰─────────────────────────────────────────────────────────────╯
+
+    # ╭──────────────────────── PHASE: CONFIG ──────────────────────╮
+    if ! phase_done CONFIG; then
+        wait
+        sleep 1
+        file_path="$BOT_DIR_DEFAULT/config.php"
+        if [ -f "$file_path" ]; then
+            rm "$file_path" || {
+                echo -e "\e[91mError: Failed to delete old config.php.\033[0m"
+                install_pause "Removing old config.php"
+            }
+        fi
+        sleep 1
+        cat <<EOF > "$BOT_DIR_DEFAULT/config.php"
+<?php
+// This variable added for high load panels which their response time is long and bot can't communicate with online panel!
+// null for default settings
+\$request_exec_timeout = null;
+\$dbhost = 'localhost';
+\$dbname = '$dbname';
+\$usernamedb = '$dbuser';
+\$passworddb = '$dbpass';
+\$options = [ PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false, ];
+\$dsn = "mysql:host=\$dbhost;dbname=\$dbname;charset=utf8mb4";
+try { \$pdo = new PDO(\$dsn, \$usernamedb, \$passworddb, \$options); \$pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci"); } catch (\PDOException \$e) { error_log("Database connection failed: " . \$e->getMessage()); die("error: database connection failed"); }
+\$APIKEY = '${YOUR_BOT_TOKEN}';
+\$adminnumber = '${YOUR_CHAT_ID}';
+\$domainhosts = '${YOUR_DOMAIN}';
+\$usernamebot = '${YOUR_BOTNAME}';
+?>
+EOF
+        sudo chown www-data:www-data "$BOT_DIR_DEFAULT/config.php" 2>/dev/null
+        sudo chmod 640 "$BOT_DIR_DEFAULT/config.php" 2>/dev/null
+        mark_phase CONFIG
+    else
+        echo -e " ${C_OK}●${CR} ${C_DIM}config.php already written - skipping.${CR}"
+    fi
+    # ╰─────────────────────────────────────────────────────────────╯
+
+    # ╭──────────────────────── PHASE: WEBHOOK ─────────────────────╮
+    if ! phase_done WEBHOOK; then
+        # Start HTTPS and initialize all database tables before registering the webhook.
+        run_step "Starting Apache" "systemctl enable apache2 && systemctl restart apache2" \
+            || { show_step_error; install_pause "Starting Apache"; }
+        sleep 2
+        run_step "Initializing database tables" "cd '$BOT_DIR' && php${PHP_VER} table.php" \
+            || { show_step_error; install_pause "Initializing database tables"; }
+
+        # Install the narrowly-scoped root helper after config.php and schema are ready.
+        if [ -f "$BOT_DIR/panel/install_factory_db_helper.sh" ]; then
+            run_step "Installing YAZID factory database helper" \
+                "bash '$BOT_DIR/panel/install_factory_db_helper.sh' '$BOT_DIR'" \
+                || { show_step_error; install_pause "Installing YAZID factory database helper"; }
+        fi
+
+        # Verify the HTTPS endpoint before enabling Telegram delivery.
+        run_step "Checking HTTPS webhook endpoint" \
+            "curl -fsS --connect-timeout 8 --max-time 15 'https://${YOUR_DOMAIN}/index.php' -o /dev/null" \
+            || { show_step_error; install_pause "Checking HTTPS webhook endpoint"; }
+
+        # table.php registers the secret-protected webhook without pinning an IP.
+        # Telegram resolves the hostname through DNS, so installs keep working
+        # when the domain's A record changes or DNS propagation is still settling.
+        # Verify the webhook URL and actual delivery health instead of comparing
+        # Telegram's resolved IP with this server's local DNS answer.
+        local hook_info hook_expected webhook_check
+        hook_expected="https://${YOUR_DOMAIN}/index.php?secret="
+
+        hook_info=$(curl -fsS --connect-timeout 8 --max-time 20 \
+            "https://api.telegram.org/bot${YOUR_BOT_TOKEN}/getWebhookInfo") \
+            || { echo "Telegram getWebhookInfo request failed."; install_pause "Verifying Telegram webhook"; }
+
+        webhook_check=$(HOOK_INFO="$hook_info" HOOK_EXPECTED="$hook_expected" python3 - <<'PY'
+import json, os, sys
+try:
+    payload = json.loads(os.environ["HOOK_INFO"])
+    result = payload.get("result") or {}
+    if not payload.get("ok"):
+        raise ValueError("Telegram API did not return ok=true")
+    url = result.get("url", "")
+    pending = int(result.get("pending_update_count", 0))
+    error = result.get("last_error_message", "")
+    expected_url = os.environ["HOOK_EXPECTED"]
+    if not url.startswith(expected_url):
+        raise ValueError("registered webhook URL does not match the installation domain")
+    print("OK")
+    if pending:
+        print("NOTICE: Telegram has %d queued update(s); this alone does not mean webhook delivery failed." % pending)
+    if error:
+        print("NOTICE: Telegram's last recorded delivery error: " + str(error))
+except Exception as exc:
+    print("ERROR: " + str(exc))
+    sys.exit(1)
+PY
+) || {
+            echo "Telegram webhook configuration could not be verified:"
+            printf '%s\\n' "$webhook_check"
+            echo "Check the bot token and registered webhook URL, then resume installation."
+            install_pause "Verifying Telegram webhook"
+        }
+
+        if printf '%s\\n' "$webhook_check" | grep -q '^NOTICE:'; then
+            printf '%s\\n' "$webhook_check" | while IFS= read -r line; do
+                case "$line" in
+                    NOTICE:*) echo -e " \\033[1;33m!\\033[0m $line" ;;
+                esac
+            done
+        fi
+
+        MESSAGE="✅ YAZID bot is installed! Send /start to begin."
+        curl -fsS --connect-timeout 8 --max-time 15 -X POST \
+            "https://api.telegram.org/bot${YOUR_BOT_TOKEN}/sendMessage" \
+            -d chat_id="${YOUR_CHAT_ID}" --data-urlencode "text=$MESSAGE" >/dev/null \
+            || echo "Warning: installation notification could not be delivered."
+        mark_phase WEBHOOK
+    fi
+    # ╰─────────────────────────────────────────────────────────────╯
+
+    # ── Done ──
+    mark_phase COMPLETE
+    clear
+    banner "${C_OK}Installed${CR}" "${C_DIM}took $(_fmt_secs $(( $(date +%s) - INSTALL_STARTED )))${CR}"
+    _phase_line COMPLETE
+    _rule
+    printf " ${C_OK}✔${CR} ${C_TITLE}YAZID %s is running. Send /start to %s to open the admin panel.${CR}\n" \
+        "$(get_installed_version)" "$([ -n "$YOUR_BOTNAME" ] && echo "@${YOUR_BOTNAME#@}" || echo "your bot")"
+    _sec "Open"
+    [ -n "$YOUR_BOTNAME" ] && _kv "Bot" "https://t.me/${YOUR_BOTNAME#@}"
+    _kv "Admin" "${YOUR_CHAT_ID}"
+    _kv "Website" "https://${YOUR_DOMAIN}"
+    _kv "phpMyAdmin" "https://${YOUR_DOMAIN}/phpmyadmin"
+    _sec "Saved on this server"
+    _kv "Database" "${dbname} ${C_DIM}· user${CR} ${dbuser} ${C_DIM}· password in config.php${CR}"
+    _kv "DB root credentials" "$DB_ROOT_CREDENTIALS"
+    _kv "Config" "${BOT_DIR}/config.php"
+    _sec "Next"
+    printf " ${C_KEY}%-14s${CR} %s\n" "yazid" "open the YAZID menu any time"
+    printf " ${C_KEY}%-14s${CR} %s\n" "yazid backup" "send a database backup to Telegram"
+    echo ""
+    _rule
+    echo ""
+
+    chmod +x /root/install.sh
+    ln -sf /root/install.sh /usr/local/bin/yazid
+    rm -f /usr/local/bin/mirza
+    self_update_script
+}
+function update_bot() {
+    clear
+    banner
+    BOT_DIR="$BOT_DIR_DEFAULT"
+    if [ ! -d "$BOT_DIR" ]; then
+        _sec "Update"
+        printf " ${C_BAD}●${CR} ${C_BAD}YAZID is not installed. Install it first.${CR}\n"
+        sleep 2
+        show_menu
+        return 1
+    fi
+
+    # ── Show current version + choose source (has Back option) ──
+    local current
+    current=$(get_installed_version); [ -z "$current" ] && current="unknown"
+    _sec "Update"
+    printf " ${C_DIM}Currently installed:${CR} ${C_OK}%s${CR}\n" "$current"
+    if ! ensure_connectivity; then
+        printf " ${C_BAD}●${CR} ${C_BAD}No internet connection (even after DNS reset). Try again later.${CR}\n"
+        sleep 2; show_menu; return 1
+    fi
+    # Updates default to the latest maintained main branch so users receive fixes,
+    # not an older stable tag that lacks current menu and delivery behavior.
+    [ -z "$ARG_VERSION" ] && [ -z "$ARG_CHANNEL" ] && ARG_CHANNEL="main"
+    choose_source
+    local _rc=$?
+    if [ "$_rc" -eq 2 ]; then show_menu; return 0; fi
+    if [ "$_rc" -ne 0 ]; then sleep 2; show_menu; return 1; fi
+    local ZIP_URL="$SRC_ZIP_URL" TARGET_LABEL="$SRC_LABEL"
+
+    echo ""
+    echo -e " ${C_DIM}Update target:${CR} ${C_KEY}${TARGET_LABEL}${CR}"
+    _sec "Updating YAZID"
+    run_step "Refreshing repositories & repairing system packages" "system_update_upgrade" \
+        || { show_step_error; echo -e "\e[91mError updating the server. Exiting...\033[0m"; exit 1; }
+    run_step "Ensuring cron is installed and running" "ensure_cron" \
+        || { show_step_error; echo -e "\e[91mError: Failed to install or start cron.\033[0m"; exit 1; }
+    echo -e "\e[92mYAZID: server package preparation completed successfully.\033[0m\n"
+    if ! upgrade_php_if_needed; then
+        echo -e "\e[91mError: this YAZID version requires PHP ${PHP_MIN_VERSION}+. The update was aborted and your bot files were left untouched.\033[0m"
+        sleep 2; show_menu; return 1
+    fi
+    TEMP_DIR="/tmp/yazid_install_update"
+    rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR"
+    run_step "Downloading ${TARGET_LABEL}" "wget -q -O '$TEMP_DIR/bot.zip' '$ZIP_URL'" \
+        || { show_step_error; echo -e "\e[91mError: Failed to download update package.\033[0m"; exit 1; }
+    run_step "Extracting update package" "unzip -o -q '$TEMP_DIR/bot.zip' -d '$TEMP_DIR'" \
+        || { show_step_error; echo -e "\e[91mError: Failed to extract update package.\033[0m"; exit 1; }
+    EXTRACTED_DIR=$(find "$TEMP_DIR" -mindepth 1 -maxdepth 1 -type d | head -1)
+    if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
+        echo -e "\e[91mError: Extracted update folder not found. Aborting before touching the current install.\033[0m"
+        rm -rf "$TEMP_DIR"; sleep 2; show_menu; return 1
+    fi
+    # Build vendor/ inside the extracted copy first. The live install is still
+    # untouched at this point, so a composer or network failure aborts the update
+    # instead of leaving the bot without its dependencies.
+    run_step "Installing PHP dependencies (composer)" "install_php_deps '$EXTRACTED_DIR'" \
+        || { show_step_error
+             echo -e "\e[91mError: Failed to install PHP dependencies. The update was aborted and your current installation was left untouched.\033[0m"
+             rm -rf "$TEMP_DIR"; sleep 2; show_menu; return 1; }
+    CONFIG_PATH="$BOT_DIR/config.php"
+    TEMP_CONFIG="/root/yazid_config_backup.php"
+    if [ -f "$CONFIG_PATH" ]; then
+        cp "$CONFIG_PATH" "$TEMP_CONFIG" || {
+            echo -e "\e[91mConfig file backup failed!\033[0m"
+            exit 1
+        }
+    else
+        echo -e "\e[93mWarning: config.php not found. Proceeding without backup.\033[0m"
+    fi
+    LANG_OVERRIDE_BACKUP="/root/yazid_lang_override_backup"
+    rm -rf "$LANG_OVERRIDE_BACKUP"
+    [ -d "$BOT_DIR/lang/override" ] && cp -a "$BOT_DIR/lang/override" "$LANG_OVERRIDE_BACKUP"
+    QR_BACKGROUND_BACKUP="/root/yazid_custom_qr.jpg"
+    rm -f "$QR_BACKGROUND_BACKUP"
+    [ -f "$BOT_DIR/custom.jpg" ] && cp "$BOT_DIR/custom.jpg" "$QR_BACKGROUND_BACKUP"
+    run_step "Backing up vpnbots" "backup_vpnbots '$BOT_DIR'" \
+        || { show_step_error
+             echo -e "\e[91mError: Failed to backup vpnbots.\033[0m"
+             rm -rf "$TEMP_DIR"; sleep 2; show_menu; return 1; }
+    run_step "Backing up factory-created bots" "backup_factory_bots '$BOT_DIR'" \
+        || { show_step_error
+             echo -e "\e[91mError: Failed to backup factory-created bots.\033[0m"
+             rm -rf "$TEMP_DIR"; sleep 2; show_menu; return 1; }
+    _factory_live=$(factory_bot_instance_count "$BOT_DIR/bots")
+    _factory_bak=$(factory_bot_instance_count "$FACTORY_BOTS_BACKUP")
+    if [ "$_factory_live" -gt 0 ] && [ "$_factory_bak" -lt "$_factory_live" ]; then
+        echo -e "\e[91mError: factory bot backup incomplete ($_factory_bak/$_factory_live). Update aborted.\033[0m"
+        rm -rf "$TEMP_DIR"; sleep 2; show_menu; return 1
+    fi
+    _vpnbot_live=$(vpnbot_instance_count "$BOT_DIR/vpnbot")
+    _vpnbot_bak=$(vpnbot_instance_count "$VPNBOT_BACKUP")
+    if [ "$_vpnbot_live" -gt 0 ] && [ "$_vpnbot_bak" -lt "$_vpnbot_live" ]; then
+        echo -e "\e[91mError: vpnbot backup incomplete ($_vpnbot_bak/$_vpnbot_live). Update aborted.\033[0m"
+        rm -rf "$TEMP_DIR"; sleep 2; show_menu; return 1
+    fi
+    sudo rm -rf "$BOT_DIR" || {
+        echo -e "\e[91mFailed to remove old bot files!\033[0m"
+        echo -e "\e[93mvpnbot backup: ${VPNBOT_BACKUP}\033[0m"
+        exit 1
+    }
+    sudo mkdir -p "$BOT_DIR"
+    purge_installer_dir "$EXTRACTED_DIR"
+    purge_installer_dir "$BOT_DIR"
+    move_extracted_files "$EXTRACTED_DIR" "$BOT_DIR" || {
+        echo -e "\e[91mFile transfer failed!\033[0m"
+        echo -e "\e[93mvpnbot backup: ${VPNBOT_BACKUP}\033[0m"
+        exit 1
+    }
+    purge_installer_dir "$BOT_DIR"
+    if [ -f "$TEMP_CONFIG" ]; then
+        sudo mv "$TEMP_CONFIG" "$CONFIG_PATH" || {
+            echo -e "\e[91mConfig file restore failed!\033[0m"
+            echo -e "\e[93mvpnbot backup: ${VPNBOT_BACKUP}\033[0m"
+            exit 1
+        }
+    fi
+    if [ -f "$CONFIG_PATH" ] && grep -q 'PDO::MYSQL_ATTR_INIT_COMMAND' "$CONFIG_PATH"; then
+        sed -E '/^[[:space:]]*PDO::MYSQL_ATTR_INIT_COMMAND => "[^"]*",[[:space:]]*$/d; s/ PDO::MYSQL_ATTR_INIT_COMMAND => "[^"]*",//; s/(\$pdo = new PDO\(\$dsn, \$usernamedb, \$passworddb, \$options\);)/\1 $pdo->exec("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci");/' \
+            "$CONFIG_PATH" > "$CONFIG_PATH.new" && php -l "$CONFIG_PATH.new" >/dev/null 2>&1 \
+            && sudo mv "$CONFIG_PATH.new" "$CONFIG_PATH" || sudo rm -f "$CONFIG_PATH.new"
+    fi
+    if [ -d "$LANG_OVERRIDE_BACKUP" ]; then
+        sudo rm -rf "$BOT_DIR/lang/override"
+        sudo mv "$LANG_OVERRIDE_BACKUP" "$BOT_DIR/lang/override"
+    fi
+    if [ -f "$QR_BACKGROUND_BACKUP" ]; then
+        sudo cp "$QR_BACKGROUND_BACKUP" "$BOT_DIR/images.jpg"
+        sudo mv "$QR_BACKGROUND_BACKUP" "$BOT_DIR/custom.jpg"
+    fi
+    run_step "Restoring vpnbots" "restore_vpnbots '$BOT_DIR'" \
+        || { show_step_error
+             echo -e "\e[91mError: Failed to restore vpnbots. Backup: ${VPNBOT_BACKUP}\033[0m"; }
+    run_step "Updating existing reseller bot runtimes" "sync_vpnbot_runtime_files '$BOT_DIR'" \
+        || { show_step_error; echo -e "\e[93mWarning: some existing reseller bot runtime files could not be updated.\033[0m"; }
+    run_step "Restoring factory-created bots" "restore_factory_bots '$BOT_DIR'" \
+        || { show_step_error; echo -e "\e[91mError: Failed to restore factory bots. Backup: ${FACTORY_BOTS_BACKUP}\033[0m"; }
+    _factory_restored=$(factory_bot_instance_count "$BOT_DIR/bots")
+    if [ "$_factory_bak" -gt 0 ] && [ "$_factory_restored" -lt "$_factory_bak" ]; then
+        echo -e "\e[91mError: factory bot restore incomplete ($_factory_restored/$_factory_bak). Backup kept at ${FACTORY_BOTS_BACKUP}\033[0m"
+        exit 1
+    else
+        rm -rf "$FACTORY_BOTS_BACKUP"
+    fi
+    _vpnbot_restored=$(vpnbot_instance_count "$BOT_DIR/vpnbot")
+    if [ "$_vpnbot_bak" -gt 0 ] && [ "$_vpnbot_restored" -lt "$_vpnbot_bak" ]; then
+        echo -e "\e[91mError: vpnbot restore incomplete ($_vpnbot_restored/$_vpnbot_bak). Backup kept at ${VPNBOT_BACKUP}\033[0m"
+    else
+        rm -rf "$VPNBOT_BACKUP"
+    fi
+    LATEST_INSTALLER="$TEMP_DIR/latest-install.sh"
+    if curl -fsSL --retry 3 --retry-all-errors --max-time 45 \
+        "https://raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/install.sh" \
+        -o "$LATEST_INSTALLER" && bash -n "$LATEST_INSTALLER"; then
+        cp -a /root/install.sh "/root/install.sh.backup.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
+        install -m 755 "$LATEST_INSTALLER" /root/install.sh
+        ln -sf /root/install.sh /usr/local/bin/yazid
+        echo -e "\n\e[92mLatest GitHub main installer installed and syntax-checked.\033[0m"
+    else
+        echo -e "\n\e[91mCould not fetch/validate the latest GitHub installer; existing installer preserved.\033[0m"
+    fi
+    sudo chown -R www-data:www-data "$BOT_DIR"
+    sudo chmod -R 755 "$BOT_DIR"
+    # Child configs contain independent DB passwords and must not be world-readable.
+    sudo find "$BOT_DIR" -type f -name config.php -exec chmod 640 {} + 2>/dev/null || true
+    DOMAIN_NAME=""
+    if [ -f "$CONFIG_PATH" ]; then
+        DOMAIN_NAME=$(grep "^\$domainhosts" "$CONFIG_PATH" | cut -d"'" -f2 | cut -d'/' -f1)
+    fi
+    if [ -n "$DOMAIN_NAME" ]; then
+        echo -e "\e[33mUpdating Apache VirtualHost configuration for domain: $DOMAIN_NAME\033[0m"
+        VHOST_FILE="/etc/apache2/sites-available/${DOMAIN_NAME}.conf"
+        sudo tee "$VHOST_FILE" > /dev/null <<EOF
+<VirtualHost *:80>
+    ServerName $DOMAIN_NAME
+    DocumentRoot $BOT_DIR
+    <Directory $BOT_DIR>
+        Options Indexes FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    Include /etc/apache2/conf-available/phpmyadmin.conf
+    ErrorLog \${APACHE_LOG_DIR}/${DOMAIN_NAME}-error.log
+    CustomLog \${APACHE_LOG_DIR}/${DOMAIN_NAME}-access.log combined
+</VirtualHost>
+EOF
+        VHOST_SSL_FILE="/etc/apache2/sites-available/${DOMAIN_NAME}-ssl.conf"
+        sudo tee "$VHOST_SSL_FILE" > /dev/null <<EOF
+<VirtualHost *:443>
+    ServerName $DOMAIN_NAME
+    DocumentRoot $BOT_DIR
+    SSLEngine on
+    SSLCertificateFile /etc/letsencrypt/live/$DOMAIN_NAME/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/$DOMAIN_NAME/privkey.pem
+    <Directory $BOT_DIR>
+        Options Indexes FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    Include /etc/apache2/conf-available/phpmyadmin.conf
+    ErrorLog \${APACHE_LOG_DIR}/${DOMAIN_NAME}-error.log
+    CustomLog \${APACHE_LOG_DIR}/${DOMAIN_NAME}-access.log combined
+</VirtualHost>
+EOF
+        if ! sudo apache2ctl -S 2>/dev/null | grep -q "$DOMAIN_NAME"; then
+            sudo a2ensite "${DOMAIN_NAME}.conf" 2>/dev/null || true
+            sudo a2ensite "${DOMAIN_NAME}-ssl.conf" 2>/dev/null || true
+            echo -e "\e[33mCleaning up conflicting default Apache sites...\033[0m"
+            sudo a2dissite 000-default.conf 2>/dev/null || true
+            sudo a2dissite 000-default-le-ssl.conf 2>/dev/null || true
+            sudo a2dissite default-ssl.conf 2>/dev/null || true
+            sudo rm -f /etc/apache2/sites-enabled/000-default* 2>/dev/null || true
+            sudo rm -f /etc/apache2/sites-enabled/default-ssl* 2>/dev/null || true
+            sudo rm -f /etc/apache2/sites-available/000-default.conf 2>/dev/null || true
+            sudo rm -f /etc/apache2/sites-available/000-default-le-ssl.conf 2>/dev/null || true
+            sleep 3
+            sudo a2enmod ssl 2>/dev/null || true
+        fi
+        sudo a2enmod rewrite 2>/dev/null || true
+        sudo a2enmod ssl 2>/dev/null || true
+        if sudo apache2ctl configtest >/dev/null 2>&1; then
+            sudo systemctl restart apache2 || {
+                echo -e "\e[91mWarning: Failed to restart Apache2 after updating VirtualHost.\033[0m"
+            }
+            echo -e "\e[92mVirtualHost configuration updated and Apache restarted.\033[0m"
+        else
+            echo -e "\e[93mWarning: Apache configuration test failed. Skipping restart.\033[0m"
+            sudo apache2ctl configtest
+        fi
+    fi
+    # Refresh the restricted root DB helper after every code update so
+    # newly added factory actions are available to the web process.
+    if [ -f "$BOT_DIR/panel/install_factory_db_helper.sh" ] && [ -f "$CONFIG_PATH" ]; then
+        run_step "Updating YAZID factory database helper" \
+            "bash '$BOT_DIR/panel/install_factory_db_helper.sh' '$BOT_DIR'" \
+            || { show_step_error; echo -e "\\e[93mWarning: factory helper update failed; check the factory healthcheck before creating bots.\\033[0m"; }
+    fi
+
+    if [ -f "$CONFIG_PATH" ]; then
+        URL_PATH=$(grep "^\$domainhosts" "$CONFIG_PATH" | cut -d"'" -f2)
+        if [ -n "$URL_PATH" ]; then
+            run_step "Updating database tables" "curl -s 'https://$URL_PATH/table.php' > /dev/null" \
+                || echo -e "\e[91mSetup script execution failed! Check logs.\033[0m"
+        fi
+        run_step "Setting vpnbot webhooks" "set_vpnbot_webhooks '$CONFIG_PATH'" \
+            || echo -e "\e[93mWarning: vpnbot webhook update failed.\033[0m"
+    fi
+    # Restart PHP-FPM as well as Apache so stale OPcache bytecode cannot
+    # keep old admin keyboards/callback handlers alive after a successful update.
+    local _php_fpm_service
+    while IFS= read -r _php_fpm_service; do
+        [ -n "$_php_fpm_service" ] || continue
+        sudo systemctl restart "$_php_fpm_service" 2>/dev/null \
+            || echo -e "\e[93mWarning: could not restart ${_php_fpm_service}.\033[0m"
+    done < <(systemctl list-unit-files --type=service --no-legend 2>/dev/null | awk '$1 ~ /^php([0-9.]+-)?fpm\.service$/ {print $1}')
+    rm -rf "$TEMP_DIR"
+    echo -e "\n\e[92mYAZID bot updated successfully!\033[0m"
+    if [ -f "/root/install.sh" ]; then
+        sudo chmod +x /root/install.sh
+        sudo ln -sf /root/install.sh /usr/local/bin/yazid
+        sudo rm -f /usr/local/bin/mirza
+        echo -e "\e[92mEnsured /root/install.sh is executable and 'yazid' command is linked.\033[0m"
+        exec /root/install.sh menu
+    else
+        echo -e "\e[91mError: /root/install.sh not found after update attempt.\033[0m"
+    fi
+}
+function remove_bot() {
+    clear
+    banner "Remove YAZID" "${C_DIM}safe application removal${CR}"
+    _sec "Review before removal"
+    local BOT_DIR="$BOT_DIR_DEFAULT" CONFIG_PATH="$BOT_DIR_DEFAULT/config.php"
+    local LOG_FILE="/var/log/yazid-remove.log" DOMAIN="" DB_NAME="" DB_USER=""
+    local ROOT_USER="root" ROOT_PASS="" MYSQL_CMD=() CRON_BIN="" CRON_TMP="" VHOST="" _cron_user
+
+    if [ ! -d "$BOT_DIR" ] && [ ! -f "$CONFIG_PATH" ]; then
+        printf " ${C_WARN}YAZID files were not found at %s.${CR}\n" "$BOT_DIR"
+        printf " ${C_DIM}Nothing was changed.${CR}\n"
+        printf "\n ${C_PROMPT}Press Enter to return...${CR} "
+        read -r _
+        return 0
+    fi
+
+    if [ -f "$CONFIG_PATH" ]; then
+        DOMAIN=$(sed -n "s/.*\$domainhosts[[:space:]]*=[[:space:]]*['\"]\([^'\"]*\)['\"].*/\1/p" "$CONFIG_PATH" | head -n1)
+        DB_NAME=$(sed -n "s/.*\$dbname[[:space:]]*=[[:space:]]*['\"]\([A-Za-z0-9_]*\)['\"].*/\1/p" "$CONFIG_PATH" | head -n1)
+        DB_USER=$(sed -n "s/.*\$usernamedb[[:space:]]*=[[:space:]]*['\"]\([A-Za-z0-9_]*\)['\"].*/\1/p" "$CONFIG_PATH" | head -n1)
+    fi
+
+    echo
+    printf " ${C_TITLE}This action removes only the YAZID application.${CR}\n"
+    printf " ${C_DIM}Application directory:${CR} %s\n" "$BOT_DIR"
+    [ -n "$DOMAIN" ] && printf " ${C_DIM}Domain configuration:${CR} %s\n" "$DOMAIN"
+    [ -n "$DB_NAME" ] && printf " ${C_DIM}Application database:${CR} %s\n" "$DB_NAME"
+    echo
+    printf " ${C_OK}The following are kept:${CR} Apache, PHP, MySQL/MariaDB, other websites,\n"
+    printf " ${C_OK}other databases, SSL certificates and unrelated cron jobs.${CR}\n"
+    echo
+    printf " ${C_PROMPT}Type REMOVE to confirm:${CR} "
+    local choice
+    read -r choice
+    if [ "$choice" != "REMOVE" ]; then
+        printf "\n ${C_WARN}Removal cancelled. No changes were made.${CR}\n"
+        sleep 1
+        return 0
+    fi
+
+    : > "$LOG_FILE"
+    echo "YAZID removal started: $(date -Is)" >> "$LOG_FILE"
+
+    if [ -x /usr/bin/crontab ]; then CRON_BIN=/usr/bin/crontab
+    elif command -v crontab >/dev/null 2>&1; then CRON_BIN="$(command -v crontab)"
+    fi
+    if [ -n "$CRON_BIN" ]; then
+        for _cron_user in root www-data; do
+            id "$_cron_user" >/dev/null 2>&1 || continue
+            CRON_TMP=$(mktemp)
+            "$CRON_BIN" -u "$_cron_user" -l 2>/dev/null | grep -Fv -- "$BOT_DIR" > "$CRON_TMP" || true
+            if ! cmp -s "$CRON_TMP" <("$CRON_BIN" -u "$_cron_user" -l 2>/dev/null); then
+                "$CRON_BIN" -u "$_cron_user" "$CRON_TMP" 2>>"$LOG_FILE" || true
+            fi
+            rm -f "$CRON_TMP"
+        done
+    fi
+
+    # Keep database content by default: config values do not prove exclusivity.
+    if [ -n "$DB_NAME" ] || [ -n "$DB_USER" ]; then
+        printf " ${C_WARN}Database and database user were preserved for safety.${CR}\n"
+        echo "Database preserved: ownership/exclusivity was not independently verified." >> "$LOG_FILE"
+    fi
+
+    if [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]]; then
+        for VHOST in "/etc/apache2/sites-available/${DOMAIN}.conf" "/etc/apache2/sites-available/${DOMAIN}-le-ssl.conf"; do
+            [ -f "$VHOST" ] || continue
+            # Only disable a vhost whose DocumentRoot exactly matches YAZID.
+            if awk -v dir="$BOT_DIR" '$1 == "DocumentRoot" { gsub(/["\\047]/, "", $2); if ($2 == dir) found=1 } END { exit(found ? 0 : 1) }' "$VHOST"; then
+                a2dissite "$(basename "$VHOST")" >>"$LOG_FILE" 2>&1 || true
+                rm -f -- "$VHOST"
+            fi
+        done
+    fi
+
+    if [ -d "$BOT_DIR" ]; then
+        rm -rf -- "$BOT_DIR" || {
+            printf " ${C_BAD}Could not remove %s. See %s${CR}\n" "$BOT_DIR" "$LOG_FILE"
+            return 1
+        }
+    fi
+
+    # Delete only installer-owned state files, not entire legacy directories.
+    rm -f -- "$STATE_FILE" "$DB_ROOT_CREDENTIALS" \
+        "$LEGACY_STATE_DIR/.mirza_install_state" "$LEGACY_STATE_DIR/dbrootmirza.txt"
+    rmdir -- "$STATE_DIR" "$LEGACY_STATE_DIR" 2>/dev/null || true
+
+    systemctl reload apache2 >>"$LOG_FILE" 2>&1 || systemctl restart apache2 >>"$LOG_FILE" 2>&1 || true
+
+    printf "\n ${C_OK}YAZID application files and its own configuration have been removed.${CR}\n"
+    printf " ${C_OK}Shared server services and unrelated websites were preserved.${CR}\n"
+    printf " ${C_DIM}Log: %s${CR}\n" "$LOG_FILE"
+    printf "\n ${C_PROMPT}Press Enter to finish uninstall...${CR} "
+    read -r _
+    # Remove management entry points too, otherwise `yazid` would reopen the menu.
+    rm -f -- /usr/local/bin/yazid /root/install.sh
+    printf " ${C_OK}YAZID management command and installer have been removed.${CR}\n"
+    printf " ${C_DIM}To install again, use the official command from the YAZID repository.${CR}\n"
+    exit 0
+}
+function migrate_to_pro() {
+    clear
+    echo -e "\033[1;33mStarting Migration from Free to Pro Version...\033[0m"
+    set_db_vars
+    if ! ensure_connectivity; then
+        echo -e " ${C_BAD}●${CR} ${C_BAD}No internet connection (even after DNS reset). Aborting.${CR}"
+        sleep 2; show_menu; return 1
+    fi
+    OLD_BOT_DIR="/var/www/html/mirzabotconfig"
+    if [ ! -d "$OLD_BOT_DIR" ]; then
+        echo -e "\033[31m[ERROR] Free version source code not found in $OLD_BOT_DIR.\033[0m"
+        echo -e "\033[33mMake sure the free version is installed.\033[0m"
+        exit 1
+    fi
+    if ! systemctl is-active --quiet mysql; then
+        echo -e "\033[31m[ERROR] MySQL service is not active or not installed.\033[0m"
+        echo -e "\033[33mPlease ensure MySQL is running locally.\033[0m"
+        exit 1
+    else
+        echo -e "\033[32mMySQL is running.\033[0m"
+    fi
+    echo ""
+    read -p "Are you sure you want to migrate to the Pro version? (y/n): " confirm_mig
+    if [[ "$confirm_mig" != "y" && "$confirm_mig" != "Y" ]]; then
+        echo -e "\033[31mMigration aborted.\033[0m"
+        exit 0
+    fi
+    echo ""
+    read -p "Have you created a backup of your database? (y/n): " confirm_backup
+    if [[ "$confirm_backup" != "y" && "$confirm_backup" != "Y" ]]; then
+        echo -e "\033[31mPlease create a backup first!\033[0m"
+        exit 1
+    fi
+    BACKUP_FILE="/root/yazid_backup.sql"
+    if [ ! -f "$BACKUP_FILE" ]; then
+        echo -e "\033[31m[ERROR] Backup file not found at $BACKUP_FILE\033[0m"
+        echo -e "\033[33mPlease run the 'yazid' command (YAZID installer) and use option 4 to create a backup.\033[0m"
+        exit 1
+    else
+        echo -e "\033[32mBackup file found.\033[0m"
+    fi
+    echo ""
+    echo -e "\033[43;30m[WARNING] Additional Bots Notice\033[0m"
+    echo -e "\033[33mThis migration process will reconfigure Apache for the Pro version.\033[0m"
+    echo -e "\033[33mOnly the main legacy bot installation will be migrated.\033[0m"
+    echo -e "\033[33mExisting Additional Bots in /var/www/html/ might stop working.\033[0m"
+    echo -e "\033[36mFound directories:\033[0m"
+    ls -d /var/www/html/*/ 2>/dev/null | grep -v "mirzabotconfig"
+    echo ""
+    read -p "Do you understand and want to proceed? (y/n): " confirm_add
+    if [[ "$confirm_add" != "y" && "$confirm_add" != "Y" ]]; then
+        echo -e "\033[31mMigration aborted.\033[0m"
+        exit 0
+    fi
+    echo -e "\n\033[36mChecking Database Credentials...\033[0m"
+    ROOT_CRED_FILE="$DB_ROOT_CREDENTIALS"
+    ROOT_PASS=""
+    ROOT_USER="root"
+    if [ -f "$ROOT_CRED_FILE" ]; then
+        ROOT_PASS=$(grep '$pass' "$ROOT_CRED_FILE" | cut -d"'" -f2)
+    fi
+    if [ -z "$ROOT_PASS" ]; then
+        echo -e "\033[33mRoot password not found in config file.\033[0m"
+        read -s -p "Please enter MySQL root password: " ROOT_PASS
+        echo ""
+    fi
+    if ! mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "SELECT 1;" &>/dev/null; then
+        echo -e "\033[31m[ERROR] Incorrect MySQL root password. Migration stopped.\033[0m"
+        exit 1
+    fi
+    # MySQL 8.4+ disables mysql_native_password by default; fall back to the server
+    # default plugin when it is not ACTIVE so CREATE USER does not fail.
+    if [ "${DB_SERVICE:-mysql}" = "mariadb" ]; then
+        MYSQL_IDENT_SQL="IDENTIFIED BY"
+    else
+        MYSQL_AUTH_PLUGIN="mysql_native_password"
+        if ! mysql -u "$ROOT_USER" -p"$ROOT_PASS" -N -B -e \
+            "SELECT PLUGIN_STATUS FROM INFORMATION_SCHEMA.PLUGINS WHERE PLUGIN_NAME='mysql_native_password';" 2>/dev/null \
+            | grep -qi ACTIVE; then
+            MYSQL_AUTH_PLUGIN="caching_sha2_password"
+        fi
+        MYSQL_IDENT_SQL="IDENTIFIED WITH $MYSQL_AUTH_PLUGIN BY"
+    fi
+    echo -e "\033[32mDatabase connection successful.\033[0m"
+    OLD_DB="mirzabot"
+    NEW_DB="yazidbot"
+    if ! mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "USE $OLD_DB;" &>/dev/null; then
+        echo -e "\033[31m[ERROR] Database '$OLD_DB' not found!\033[0m"
+        exit 1
+    fi
+    echo -e "\033[33mCleaning up old tables (setting, admin, channels)...\033[0m"
+    mysql -u "$ROOT_USER" -p"$ROOT_PASS" "$OLD_DB" -e "DROP TABLE IF EXISTS setting, admin, channels;"
+    echo -e "\033[33mUpdating panel status...\033[0m"
+    if mysql -u "$ROOT_USER" -p"$ROOT_PASS" "$OLD_DB" -e "DESCRIBE marzban_panel;" &>/dev/null; then
+         mysql -u "$ROOT_USER" -p"$ROOT_PASS" "$OLD_DB" -e "UPDATE marzban_panel SET status = 'active';"
+    fi
+    echo -e "\033[33mMigrating Database from $OLD_DB to $NEW_DB...\033[0m"
+    mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "CREATE DATABASE IF NOT EXISTS $NEW_DB;"
+    TABLES=$(mysql -u "$ROOT_USER" -p"$ROOT_PASS" -N -e "SHOW TABLES FROM $OLD_DB")
+    for t in $TABLES; do
+        mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "RENAME TABLE $OLD_DB.$t TO $NEW_DB.$t"
+    done
+    mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "DROP DATABASE IF EXISTS $OLD_DB;"
+    echo -e "\033[32mDatabase migrated successfully.\033[0m"
+    OLD_CONFIG="/var/www/html/mirzabotconfig/config.php"
+    OLD_DB_USER=$(grep '$usernamedb' "$OLD_CONFIG" | cut -d"'" -f2)
+    if [ -n "$OLD_DB_USER" ]; then
+        echo -e "\033[33mRemoving old database user ($OLD_DB_USER)...\033[0m"
+        mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "DROP USER IF EXISTS '$OLD_DB_USER'@'localhost';"
+        mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "DROP USER IF EXISTS '$OLD_DB_USER'@'%';"
+    fi
+    NEW_DB_USER=$(openssl rand -base64 10 | tr -dc 'a-zA-Z' | cut -c1-8)
+    NEW_DB_PASS=$(openssl rand -base64 12 | tr -dc 'a-zA-Z0-9' | cut -c1-10)
+    echo -e "\033[33mCreating new database user...\033[0m"
+    mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "CREATE USER '$NEW_DB_USER'@'localhost' $MYSQL_IDENT_SQL '$NEW_DB_PASS';"
+    mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "GRANT ALL PRIVILEGES ON $NEW_DB.* TO '$NEW_DB_USER'@'localhost';"
+    mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "CREATE USER '$NEW_DB_USER'@'%' $MYSQL_IDENT_SQL '$NEW_DB_PASS';"
+    mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "GRANT ALL PRIVILEGES ON $NEW_DB.* TO '$NEW_DB_USER'@'%';"
+    mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "FLUSH PRIVILEGES;"
+    echo -e "\033[33mReading old configuration...\033[0m"
+    OLD_API_KEY=$(grep '$APIKEY' "$OLD_CONFIG" | cut -d"'" -f2)
+    OLD_ADMIN_ID=$(grep '$adminnumber' "$OLD_CONFIG" | cut -d"'" -f2)
+    OLD_BOT_NAME=$(grep '$usernamebot' "$OLD_CONFIG" | cut -d"'" -f2)
+    OLD_DOMAIN_FULL=$(grep '$domainhosts' "$OLD_CONFIG" | cut -d"'" -f2)
+    DOMAIN_NAME=$(echo "$OLD_DOMAIN_FULL" | cut -d'/' -f1)
+    echo -e "\033[32mDomain detected: $DOMAIN_NAME\033[0m"
+    NEW_BOT_DIR="/var/www/html/yazidbotconfig"
+    rm -rf "$OLD_BOT_DIR"
+    mkdir -p "$NEW_BOT_DIR"
+    ZIP_URL="https://github.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/archive/refs/heads/main.zip"
+    TEMP_DIR="/tmp/yazid_migration"
+    mkdir -p "$TEMP_DIR"
+    run_step "Downloading YAZID source" "wget -q -O '$TEMP_DIR/bot.zip' '$ZIP_URL'" \
+        || { show_step_error; echo -e "\033[31mError: Failed to download YAZID source.\033[0m"; exit 1; }
+    run_step "Extracting source files" "unzip -o -q '$TEMP_DIR/bot.zip' -d '$TEMP_DIR'" \
+        || { show_step_error; echo -e "\033[31mError: Failed to extract source files.\033[0m"; exit 1; }
+    EXTRACTED_DIR=$(find "$TEMP_DIR" -mindepth 1 -maxdepth 1 -type d | head -1)
+    if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
+        echo -e "\033[31mError: Extracted source folder not found. Aborting migration.\033[0m"
+        rm -rf "$TEMP_DIR"; exit 1
+    fi
     purge_installer_dir "$EXTRACTED_DIR"
     move_extracted_files "$EXTRACTED_DIR" "$NEW_BOT_DIR"
-    purge_installer_dir "$NEW_BOT_DIR"; rm -rf "$TEMP_DIR"
+    purge_installer_dir "$NEW_BOT_DIR"
+    rm -rf "$TEMP_DIR"
     cat <<EOF > "$NEW_BOT_DIR/config.php"
 <?php
 // This variable added for high load panels which their response time is long and bot can't communicate with online panel!
