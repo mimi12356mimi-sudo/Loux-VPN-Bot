@@ -230,7 +230,7 @@ function yazidAgentUpdateReceiptMessages(string $orderId, string $userId): int
     $updated = 0;
     foreach ($rows as $row) {
         $body = preg_replace('/^\\s*⭕️\\s*رسید پرداخت جدید\\s*/u', '', (string) $row['message_body']);
-        $approvedText = "تأیید شده ✅\\n\\n" . (trim((string) $body) !== '' ? $body : ltrim((string) $row['message_body']));
+        $approvedText = "تأیید شده ✅\n\n" . (trim((string) $body) !== '' ? $body : ltrim((string) $row['message_body']));
         $method = ($row['media_type'] ?? '') === 'photo' ? 'editMessageCaption' : 'editMessageText';
         $payload = [
             'chat_id' => $row['chat_id'],
@@ -433,7 +433,7 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
         savedata('clear', 'id_order', $orderId);
         step('getresidcart', $from_id);
         $voucherKeyboard = json_encode(['inline_keyboard' => [[['text' => 'باز کردن درگاه پرداخت', 'url' => 'https://t.me/AvidTrx_Bot?start=' . rawurlencode($dec)]]]], JSON_UNESCAPED_UNICODE);
-        sendmessage($from_id, "🇮🇷 <b>ایران‌پی ۳</b>\\nفاکتور: <code>{$orderId}</code>\\nمبلغ: " . number_format($amount) . " تومان\\nابتدا پرداخت را در ربات درگاه انجام بده، سپس رسید/کد پرداخت را همین‌جا ارسال کن تا مدیر بررسی کند.", $voucherKeyboard, 'HTML');
+        sendmessage($from_id, "🇮🇷 <b>ایران‌پی ۳</b>\nفاکتور: <code>{$orderId}</code>\nمبلغ: " . number_format($amount) . " تومان\nابتدا پرداخت را در ربات درگاه انجام بده، سپس رسید/کد پرداخت را همین‌جا ارسال کن تا مدیر بررسی کند.", $voucherKeyboard, 'HTML');
         yazidAgentSendPaymentHelp('iranpay3');
         return true;
     } elseif ($gateway === 'digi') {
