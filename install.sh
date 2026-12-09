@@ -3202,15 +3202,15 @@ function update_bot() {
     if [ "$_rc" -eq 2 ]; then show_menu; return 0; fi
     if [ "$_rc" -ne 0 ]; then sleep 2; show_menu; return 1; fi
     local ZIP_URL="$SRC_ZIP_URL" TARGET_LABEL="$SRC_LABEL"
-    local SOURCE_REF="\${ZIP_URL#git:}" SOURCE_GIT_REF
+    local SOURCE_REF="${ZIP_URL#git:}" SOURCE_GIT_REF
     [ "$SOURCE_REF" = "main" ] && SOURCE_GIT_REF="origin/main" || SOURCE_GIT_REF="$SOURCE_REF"
-    git -C "$YAZID_SOURCE_REPO" rev-parse --verify "\${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
+    git -C "$YAZID_SOURCE_REPO" rev-parse --verify "${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
         echo -e "\e[91mSelected source ref is not available in the private repository.\033[0m"
         sleep 2; show_menu; return 1
     }
 
     echo ""
-    echo -e " \${C_DIM}Update target:\${CR} \${C_KEY}\${TARGET_LABEL}\${CR}"
+    echo -e " ${C_DIM}Update target:${CR} ${C_KEY}${TARGET_LABEL}${CR}"
     _sec "Updating YAZID"
     run_step "Refreshing repositories & repairing system packages" "system_update_upgrade" \
         || { show_step_error; echo -e "\e[91mError updating the server. Exiting...\033[0m"; exit 1; }
