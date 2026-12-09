@@ -17,8 +17,12 @@ jobs:
         with:
           php-version: '8.3'
           extensions: curl, openssl, pdo_mysql
-      - name: Shell syntax
-        run: bash -n install.sh
+      - name: Shell syntax and private installer contracts
+        run: |
+          bash -n install.sh
+          bash -n scripts/install-new-vps.sh
+          bash tests/installer_core_test.sh
+          bash tests/installer_entrypoint_contract_test.sh
       - name: PHP syntax
         run: |
           php -l panel/factory_bridge.php

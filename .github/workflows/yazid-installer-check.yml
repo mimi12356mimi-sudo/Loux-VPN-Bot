@@ -16,6 +16,7 @@ on:
       - "install.sh"
       - "scripts/**"
       - "tests/installer_core_test.sh"
+      - "tests/installer_entrypoint_contract_test.sh"
       - ".github/workflows/yazid-installer-check.yml"
 
 jobs:
@@ -37,5 +38,6 @@ jobs:
         run: |
           grep -q 'local BIN_LINK="/usr/local/bin/yazid"' install.sh
           grep -q 'yazid \[command\] \[options\]' install.sh
-          grep -q 'YAZID-VPN-SUITE/main/install.sh' install.sh
-          grep -q 'REPO="mimi12356mimi-sudo/YAZID-VPN-SUITE"' scripts/install-new-vps.sh
+          grep -q 'show origin/main:install.sh' install.sh
+          grep -q 'git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git' scripts/install-new-vps.sh
+          ! grep -q 'raw.githubusercontent.com' install.sh scripts/install-new-vps.sh

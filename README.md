@@ -328,3 +328,57 @@ YAZID با هویت مستقل YAZID توسعه داده می‌شود و در �
   <a href="https://t.me/vpnyazid">Telegram</a> ·
   <a href="https://t.me/YazidSup">Support</a>
 </div>
+
+
+## نصب و به‌روزرسانی مخزن خصوصی
+
+مخزن YAZID SUITE خصوصی است؛ بنابراین دریافت سورس، فهرست نسخه‌ها و به‌روزرسانی نصب‌کننده فقط از طریق SSH و یک **Deploy Key فقط‌خواندنی** انجام می‌شود. از لینک‌های عمومی `raw.githubusercontent.com` یا ZIP آرشیو برای نصب استفاده نکنید.
+
+### ۱. ساخت کلید اختصاصی روی VPS
+
+با کاربر `root` اجرا کنید:
+
+```bash
+mkdir -p /root/.ssh
+chmod 700 /root/.ssh
+ssh-keygen -t ed25519 -C "yazid-suite-deploy" -f /root/.ssh/yazid_suite_deploy -N ""
+cat /root/.ssh/yazid_suite_deploy.pub
+```
+
+متن کلید عمومی نمایش‌داده‌شده را کپی کنید. فایل بدون پسوند `.pub` خصوصی است؛ آن را ارسال یا منتشر نکنید.
+
+### ۲. ثبت Deploy Key در GitHub
+
+در مخزن خصوصی YAZID-VPN-SUITE وارد مسیر **Settings → Deploy keys → Add deploy key** شوید، کلید عمومی را ثبت کنید و گزینه **Allow write access** را فعال نکنید. این کلید فقط برای خواندن سورس است.
+
+سپس روی VPS فایل SSH config را بسازید:
+
+```bash
+cat > /root/.ssh/config <<'EOF'
+Host github.com
+  HostName github.com
+  User git
+  IdentityFile /root/.ssh/yazid_suite_deploy
+  IdentitiesOnly yes
+EOF
+chmod 600 /root/.ssh/config
+ssh -T git@github.com
+```
+
+در اولین اتصال، اثرانگشت میزبان GitHub را بررسی و تأیید کنید. پیام موفقیت احراز هویت کافی است؛ GitHub برای SSH دسترسی shell ارائه نمی‌کند.
+
+### ۳. دریافت سورس و اجرای نصب‌کننده
+
+```bash
+git clone git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git /opt/yazid-suite-source
+cd /opt/yazid-suite-source
+bash install.sh
+```
+
+نصب‌کننده پس از اجرا، دسترسی مخزن را بررسی و شاخه اصلی و تگ‌ها را از Git دریافت می‌کند. فایل‌های برنامه همچنان در مسیر نصب YAZID قرار می‌گیرند و پوشه سورس خصوصی در `/opt/yazid-suite-source` برای مدیریت نسخه‌ها نگهداری می‌شود.
+
+### به‌روزرسانی‌های بعدی
+
+پس از نصب و تنظیم Deploy Key، دستور `yazid` را اجرا کنید و گزینه **Update YAZID** را انتخاب کنید. نصب‌کننده پیش از اجرا، مخزن خصوصی را با SSH به‌روزرسانی می‌کند و سورس انتخاب‌شده را مستقیماً از Git می‌خواند. اگر دسترسی SSH قطع یا Deploy Key حذف شده باشد، عملیات قبل از دریافت سورس متوقف می‌شود.
+
+**نکته:** برای نصب اولیه، ابتدا Deploy Key را تنظیم کنید و سپس مخزن را با آدرس SSH بالا Clone کنید. اجرای نسخه قدیمی نصب‌کننده از لینک عمومی بعد از خصوصی‌شدن مخزن پشتیبانی نمی‌شود.

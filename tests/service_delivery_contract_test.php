@@ -73,8 +73,8 @@ $checks = [
         strpos($function, '"[Interface]\\nPrivateKey') !== false
         && strpos($function, 'rtrim($content) . "\\n"') !== false
         && strpos($function, "preg_match('/^\\s*\\[Interface\\]/mi'") !== false,
-    'installer updates sync main and default to current fixes' =>
-        strpos($installer, 'raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/install.sh') !== false
+    'installer updates sync main and default to current fixes through private Git' =>
+        strpos($installer, 'git -C "$YAZID_SOURCE_REPO" show origin/main:install.sh') !== false
         && strpos($installer, 'ARG_CHANNEL="main"') !== false
         && strpos($installer, 'exec /root/install.sh menu') !== false,
     'representative bot creation accepts any typed numeric Telegram ID' =>
