@@ -12,8 +12,9 @@ $checks = [
         && str_contains($func, '$copyCardNumber') && str_contains($func, '$amountRial'),
     'receipt action is present and handled' => str_contains($func, "'callback_data' => 'agent_receipt_ready'")
         && str_contains($index, '$datain ===') && str_contains($index, 'agent_receipt_ready'),
-    'receipt report falls back to main report group and uses deposit topic' => str_contains($func, "name = 'Channel_Report'")
-        && str_contains($func, "config_get('topic', 'depositreport'"),
+    'receipt report uses reseller payments topic or main financial topic fallback' => str_contains($func, "name = 'Channel_Report'")
+        && str_contains($func, '$agentTopics')
+        && str_contains($func, "name = 'depositreport'"),
     'receipt group delivery uses resolved topic id' => str_contains($index, '$receiptTarget')
         && str_contains($index, '$groupReceipt') && str_contains($index, "message_thread_id'] = (int) "),
 ];
