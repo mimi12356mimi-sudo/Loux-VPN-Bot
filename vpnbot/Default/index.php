@@ -222,6 +222,16 @@ if ($from_id != 0) {
     $stmt->execute();
 }
 $user = select("user", "*", "id", $from_id, "select");
+if ($datain === 'agent_receipt_ready' && !empty($callback_query_id)) {
+    if (($user['step'] ?? '') === 'getresidcart') {
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'حالا تصویر یا توضیحات رسید را ارسال کن.']);
+        sendmessage($from_id, '📨 حالا تصویر رسید یا توضیحات پرداخت را همین‌جا ارسال کن.', null, 'HTML');
+    } else {
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'فاکتور فعالی برای ارسال رسید پیدا نشد.', 'show_alert' => true]);
+    }
+    return;
+}
+
 
 // Route ReplyKeyboard labels only while the user is at the main menu.
 // During admin text editing and all purchase/input steps, user text must
@@ -304,7 +314,7 @@ $porsantreport = config_get('topic', "porsantreport");
 $reportcron = config_get('topic', "reportcron");
 $otherservice = config_get('topic', "otherservice");
 
-$paymentreports = config_get('topic', "paymentreport");
+$paymentreports = (int) config_get('topic', "depositreport", config_get('topic', "paymentreport", 0));
 $admin_idsmain = select("admin", "id_admin", "rule", "administrator", "FETCH_COLUMN");
 $id_invoice = select("invoice", "id_invoice", null, null, "FETCH_COLUMN");
 $userbot = select("user", "*", "id", $dataBase['id_user'], "select");
@@ -1662,7 +1672,9 @@ $textonebuy
         ]
     ], JSON_UNESCAPED_UNICODE);
     $format_price_cart = number_format($PaymentReport['price']);
-    $textsendrasid = "\n⭕️ رسید پرداخت جدید\n👤 شناسه کاربر: <a href=\"tg://user?id=$from_id\">$from_id</a>\n🧾 کد پیگیری: {$PaymentReport['id_order']}\n💸 مبلغ: $format_price_cart تومان\nروش: " . htmlspecialchars((string) $PaymentReport['Payment_Method'], ENT_QUOTES, 'UTF-8') . "\nتوضیحات: " . htmlspecialchars("$caption $text", ENT_QUOTES, 'UTF-8');
+    $rialAmount = (int) ($PaymentReport['dec_not_confirmed'] ?? 0);
+    $rialLine = $rialAmount > 0 ? "\n💵 مبلغ دقیق واریزی: " . number_format($rialAmount) . " ریال" : '';
+    $textsendrasid = "\n⭕️ رسید پرداخت جدید\n👤 شناسه کاربر: <a href=\"tg://user?id=$from_id\">$from_id</a>\n🧾 کد پیگیری: {$PaymentReport['id_order']}\n💸 اعتبار درخواستی: $format_price_cart تومان" . $rialLine . "\nروش: " . htmlspecialchars((string) $PaymentReport['Payment_Method'], ENT_QUOTES, 'UTF-8') . "\nتوضیحات: " . htmlspecialchars("$caption $text", ENT_QUOTES, 'UTF-8');
     foreach ($admin_ids as $id_admin) {
         if ($photo) {
             telegram('sendphoto', [
@@ -1676,21 +1688,29 @@ $textonebuy
             sendmessage($id_admin, $textsendrasid, $Confirm_pay, 'HTML');
         }
     }
-    if (!empty($settingmain['Channel_Report'])) {
+    $receiptTarget = yazidAgentReceiptReportTarget();
+    if (!isTelegramChatIdEmpty($receiptTarget['chat_id'])) {
         $groupReceipt = [
-            'chat_id' => $settingmain['Channel_Report'],
-            'message_thread_id' => $paymentreports,
+            'chat_id' => $receiptTarget['chat_id'],
             'parse_mode' => 'HTML',
             'reply_markup' => $Confirm_pay,
         ];
+        if ((int) $receiptTarget['message_thread_id'] > 0) {
+            $groupReceipt['message_thread_id'] = (int) $receiptTarget['message_thread_id'];
+        }
         if ($photo) {
             $groupReceipt['photo'] = $photoid;
             $groupReceipt['caption'] = $textsendrasid;
-            telegram('sendphoto', $groupReceipt, $APIKEY);
+            $groupResult = telegram('sendphoto', $groupReceipt, $APIKEY);
         } else {
             $groupReceipt['text'] = $textsendrasid;
-            telegram('sendmessage', $groupReceipt, $APIKEY);
+            $groupResult = telegram('sendmessage', $groupReceipt, $APIKEY);
         }
+        if (empty($groupResult['ok'])) {
+            error_log('YAZID reseller receipt report delivery failed: ' . (string) ($groupResult['description'] ?? 'Telegram API error'));
+        }
+    } else {
+        error_log('YAZID reseller receipt report skipped: no report group configured');
     }
     step('home', $from_id);
     sendmessage($from_id, '💎 رسید شما ارسال شد و پس از بررسی مدیر، حساب شارژ خواهد شد.', $keyboard, 'HTML');
