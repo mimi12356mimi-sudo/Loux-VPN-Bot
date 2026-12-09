@@ -132,6 +132,38 @@ function yazidAgentPaymentKeyboard(): string
     return json_encode(['inline_keyboard' => $rows], JSON_UNESCAPED_UNICODE);
 }
 
+function yazidAgentUniqueCardRialAmount(int $amount): int
+{
+    global $pdo, $ApiToken;
+    $baseRial = $amount * 10;
+    for ($attempt = 0; $attempt < 50; $attempt++) {
+        $candidate = $baseRial + random_int(100, 999);
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM payment_report WHERE bottype = ? AND Payment_Method = 'cart to cart' AND payment_Status = 'Unpaid' AND dec_not_confirmed = ?");
+        $stmt->execute([$ApiToken, (string) $candidate]);
+        if ((int) $stmt->fetchColumn() === 0) return $candidate;
+    }
+    throw new RuntimeException('ساخت مبلغ ریالی یکتا ممکن نشد؛ دوباره تلاش کن.');
+}
+
+function yazidAgentReceiptReportTarget(): array
+{
+    global $pdo;
+    $settings = config_all('setting');
+    $chatId = trim((string) ($settings['Channel_Report'] ?? ''));
+
+    // If this reseller has no dedicated report group, safely fall back to the
+    // main YAZID report group instead of silently dropping the receipt.
+    if (isTelegramChatIdEmpty($chatId)) {
+        $stmt = $pdo->prepare("SELECT value FROM config WHERE scope = 'setting' AND name = 'Channel_Report' LIMIT 1");
+        $stmt->execute();
+        $chatId = trim((string) ($stmt->fetchColumn() ?: ''));
+    }
+
+    $topicId = (int) config_get('topic', 'depositreport', 0);
+    if ($topicId <= 0) $topicId = (int) config_get('topic', 'paymentreport', 0);
+    return ['chat_id' => $chatId, 'message_thread_id' => $topicId];
+}
+
 function yazidAgentPaymentInsert(string $orderId, string $method, int $userId, int $amount, string $dec = ''): void
 {
     global $pdo, $ApiToken;
@@ -245,10 +277,23 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
             step('home', $from_id);
             return false;
         }
-        yazidAgentPaymentInsert($orderId, 'cart to cart', (int) $from_id, $amount);
+        $copyCardNumber = preg_replace('/\D+/', '', $cardNumber);
+        if ($copyCardNumber === '' && $legacyCardInfo !== '' && preg_match('/(?<!\d)(?:\d[\s-]?){16,19}(?!\d)/', $legacyCardInfo, $cardMatch)) {
+            $copyCardNumber = preg_replace('/\D+/', '', $cardMatch[0]);
+        }
+        $amountRial = yazidAgentUniqueCardRialAmount($amount);
+        yazidAgentPaymentInsert($orderId, 'cart to cart', (int) $from_id, $amount, (string) $amountRial);
         savedata('clear', 'id_order', $orderId);
         step('getresidcart', $from_id);
-        sendmessage($from_id, "💳 <b>اطلاعات واریز به حساب نماینده</b>\n\n" . $cardInfo . "\n\n💰 مبلغ قابل واریز: <b>" . number_format($amount) . " تومان</b>\n🧾 کد پیگیری: <code>{$orderId}</code>\nپس از واریز، تصویر رسید یا توضیحات پرداخت را ارسال کن.", $keyboard, 'HTML');
+        $cardRows = [];
+        if (strlen($copyCardNumber) >= 16 && strlen($copyCardNumber) <= 19) {
+            $cardRows[] = [['text' => '📋 کپی شماره کارت', 'copy_text' => ['text' => $copyCardNumber]]];
+        }
+        $cardRows[] = [['text' => '📋 کپی مبلغ دقیق ریالی', 'copy_text' => ['text' => (string) $amountRial]]];
+        $cardRows[] = [['text' => '✅ پرداخت کردم، ارسال رسید', 'callback_data' => 'agent_receipt_ready']];
+        $cardRows[] = [['text' => '↩️ بازگشت', 'callback_data' => 'account']];
+        $cardPaymentKeyboard = json_encode(['inline_keyboard' => $cardRows], JSON_UNESCAPED_UNICODE);
+        sendmessage($from_id, "💳 <b>اطلاعات واریز به حساب نماینده</b>\n\n" . $cardInfo . "\n\n💰 مبلغ شارژ کیف پول: <b>" . number_format($amount) . " تومان</b>\n💵 مبلغ دقیق قابل واریز: <b>" . number_format($amountRial) . " ریال</b>\n🧾 کد پیگیری: <code>{$orderId}</code>\n\nپس از واریز، دکمه «پرداخت کردم، ارسال رسید» را بزن و تصویر رسید را همین‌جا بفرست.", $cardPaymentKeyboard, 'HTML');
         yazidAgentSendPaymentHelp('card');
         return true;
     }
