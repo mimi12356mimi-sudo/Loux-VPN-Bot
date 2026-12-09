@@ -15,7 +15,7 @@ $checks = [
     'receipt report falls back to main report group and uses deposit topic' => str_contains($func, "name = 'Channel_Report'")
         && str_contains($func, "config_get('topic', 'depositreport'"),
     'receipt group delivery uses resolved topic id' => str_contains($index, '$receiptTarget')
-        && str_contains($index, "'message_thread_id' => (int) $receiptTarget"),
+        && str_contains($index, "$groupReceipt") && str_contains($index, "message_thread_id'] = (int) $receiptTarget"),
 ];
 
 foreach ($checks as $name => $passed) {
