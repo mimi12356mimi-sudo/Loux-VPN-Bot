@@ -2685,17 +2685,17 @@ function install_bot() {
 
         # Convert legacy resumable ZIP URLs to private Git refs.
         if [[ "$ZIP_URL" == *"/refs/tags/"* ]]; then
-            SOURCE_REF="\${ZIP_URL##*/refs/tags/}"; SOURCE_REF="\${SOURCE_REF%.zip}"
+            SOURCE_REF="${ZIP_URL##*/refs/tags/}"; SOURCE_REF="${SOURCE_REF%.zip}"
             ZIP_URL="git:$SOURCE_REF"
         elif [[ "$ZIP_URL" != git:* ]] || [[ "$SRC_LABEL_RESUME" == "YAZID customization"* ]]; then
             SOURCE_REF="main"; ZIP_URL="git:main"
             SRC_LABEL_RESUME="YAZID customization (latest main branch)"
         else
-            SOURCE_REF="\${ZIP_URL#git:}"
+            SOURCE_REF="${ZIP_URL#git:}"
         fi
         [ -n "$SOURCE_REF" ] || SOURCE_REF="main"
         if [ "$SOURCE_REF" = "main" ]; then SOURCE_GIT_REF="origin/main"; else SOURCE_GIT_REF="$SOURCE_REF"; fi
-        git -C "$YAZID_SOURCE_REPO" rev-parse --verify "\${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
+        git -C "$YAZID_SOURCE_REPO" rev-parse --verify "${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
             echo -e "\e[91mSelected source ref '$SOURCE_REF' is not available in the private repository.\033[0m"
             install_pause "Verifying private source ref"
         }
@@ -2714,7 +2714,7 @@ function install_bot() {
         fi
         TEMP_DIR="/tmp/yazid_install"
         rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR/source"
-        run_step "Downloading YAZID (\${SRC_LABEL_RESUME})" "set -o pipefail; git -C '$YAZID_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
+        run_step "Downloading YAZID (${SRC_LABEL_RESUME})" "set -o pipefail; git -C '$YAZID_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
             || { show_step_error; install_pause "Downloading bot files"; }
         EXTRACTED_DIR="$TEMP_DIR/source"
         if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
