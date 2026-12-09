@@ -2,53 +2,51 @@
 set -Eeuo pipefail
 
 REPO="mimi12356mimi-sudo/YAZID-VPN-SUITE"
-INSTALL_URL="https://raw.githubusercontent.com/${REPO}/main/install.sh"
-INSTALLER="/root/yazid-install.sh"
-TEMP_FILE="${INSTALLER}.download"
-
-NEON=$'\033[1;96m'
-VIOLET=$'\033[1;35m'
-WHITE=$'\033[1;97m'
-MUTED=$'\033[0;37m'
-GREEN=$'\033[1;32m'
-RED=$'\033[1;31m'
-RESET=$'\033[0m'
-
-draw_header() {
-  clear 2>/dev/null || true
-  printf '\n'
-  printf '  %b╔═╗%b  %bY A Z I D%b  %bS U I T E%b\n' "$VIOLET" "$RESET" "$WHITE" "$RESET" "$NEON" "$RESET"
-  printf '  %bN E O N   D E P L O Y M E N T%b\n' "$MUTED" "$RESET"
-  printf '  %b━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%b\n\n' "$VIOLET" "$RESET"
-}
+REPO_SSH="git@github.com:${REPO}.git"
+SOURCE_DIR="/opt/yazid-suite-source"
+SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
+if git -C "$SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
+  SOURCE_DIR="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
+fi
+export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
 
 fail() {
-  printf '  %b✖ %s%b\n' "$RED" "$1" "$RESET" >&2
+  printf '[ERROR] %s\n' "$1" >&2
   exit 1
 }
 
-draw_header
 if [[ "${EUID}" -ne 0 ]]; then
   fail "Run as root: sudo bash $0"
 fi
 
-printf '  %b01%b  Checking server access...\n' "$NEON" "$RESET"
-command -v curl >/dev/null 2>&1 || fail "curl is required. Install it with apt-get install -y curl."
-mkdir -p /root
+if ! command -v git >/dev/null 2>&1 || ! command -v ssh >/dev/null 2>&1; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update
+  apt-get install -y git openssh-client ca-certificates
+fi
 
-printf '  %b02%b  Downloading the official YAZID SUITE installer...\n' "$NEON" "$RESET"
-rm -f "$TEMP_FILE"
-curl --fail --location --silent --show-error --retry 3 --retry-delay 2 --connect-timeout 10 "$INSTALL_URL" -o "$TEMP_FILE" \
-  || fail "Could not download the installer. Check DNS and network access."
+if [[ ! -d "$SOURCE_DIR/.git" ]]; then
+  if [[ -e "$SOURCE_DIR" ]] && [[ -n "$(find "$SOURCE_DIR" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
+    fail "$SOURCE_DIR exists but is not a Git checkout. Move it aside and retry."
+  fi
+  mkdir -p "$(dirname "$SOURCE_DIR")"
+  rmdir "$SOURCE_DIR" 2>/dev/null || true
+  git clone "$REPO_SSH" "$SOURCE_DIR" || fail "Private GitHub access failed. Add this VPS public key as a read-only Deploy Key."
+fi
 
-printf '  %b03%b  Verifying installer integrity and syntax...\n' "$NEON" "$RESET"
-[[ -s "$TEMP_FILE" ]] || fail "The downloaded installer is empty."
-head -n 1 "$TEMP_FILE" | grep -q '^#!/bin/bash' || fail "The downloaded file is not a valid Bash installer."
+git -C "$SOURCE_DIR" remote set-url origin "$REPO_SSH"
+git -C "$SOURCE_DIR" ls-remote origin refs/heads/main >/dev/null 2>&1 || fail "GitHub denied access. Check the VPS Deploy Key."
+git -C "$SOURCE_DIR" fetch --prune --tags origin +refs/heads/main:refs/remotes/origin/main
+
+INSTALLER="/root/yazid-install.sh"
+TEMP_FILE="${INSTALLER}.download"
+git -C "$SOURCE_DIR" show origin/main:install.sh > "$TEMP_FILE" || fail "Could not read install.sh from private origin/main."
+[[ -s "$TEMP_FILE" ]] || fail "The private installer is empty."
+head -n1 "$TEMP_FILE" | grep -q '^#!/bin/bash' || fail "The private installer is not a valid Bash script."
 grep -q 'process_arguments' "$TEMP_FILE" || fail "Installer validation failed."
 bash -n "$TEMP_FILE" || fail "Installer syntax validation failed."
-
-install -m 0700 "$TEMP_FILE" "$INSTALLER" || fail "Could not save the verified installer."
+install -m 0700 "$TEMP_FILE" "$INSTALLER"
 rm -f "$TEMP_FILE"
 
-printf '  %b✔ YAZID SUITE bootstrap verified. Launching setup...%b\n\n' "$GREEN" "$RESET"
+printf 'YAZID SUITE private source verified. Launching installer...\n'
 exec bash "$INSTALLER" "$@"
