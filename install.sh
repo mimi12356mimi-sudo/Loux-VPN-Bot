@@ -23,7 +23,7 @@ if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
 fi
 
 # Private GitHub repository bootstrap. Install a read-only Deploy Key before use.
-YAZID_REPO_SSH="git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git"
+YAZID_REPO_SSH="git@github-suite:mimi12356mimi-sudo/YAZID-VPN-SUITE.git"
 YAZID_SOURCE_REPO="/opt/yazid-suite-source"
 YAZID_SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 if git -C "$YAZID_SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
