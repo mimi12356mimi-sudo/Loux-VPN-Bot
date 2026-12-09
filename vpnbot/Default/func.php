@@ -180,6 +180,72 @@ function yazidAgentReceiptReportTarget(): array
     return ['chat_id' => $mainGroup, 'message_thread_id' => $mainTopic];
 }
 
+
+function yazidAgentStoreReceiptMessage(string $orderId, string $chatId, int $messageId, string $mediaType, string $body): void
+{
+    global $pdo, $ApiToken;
+    if ($messageId <= 0 || trim($chatId) === '') return;
+    $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_agent_receipt_messages (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        bottype VARCHAR(255) NOT NULL,
+        id_order VARCHAR(100) NOT NULL,
+        chat_id VARCHAR(64) NOT NULL,
+        message_id BIGINT NOT NULL,
+        media_type VARCHAR(10) NOT NULL,
+        message_body TEXT NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_yazid_agent_receipt_copy (bottype, id_order, chat_id, message_id),
+        KEY idx_yazid_agent_receipt_order (bottype, id_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $stmt = $pdo->prepare("INSERT INTO yazid_agent_receipt_messages
+        (bottype, id_order, chat_id, message_id, media_type, message_body)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE media_type = VALUES(media_type), message_body = VALUES(message_body)");
+    $stmt->execute([$ApiToken, $orderId, $chatId, $messageId, $mediaType, $body]);
+}
+
+function yazidAgentUpdateReceiptMessages(string $orderId, string $userId): int
+{
+    global $pdo, $ApiToken;
+    $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_agent_receipt_messages (
+        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+        bottype VARCHAR(255) NOT NULL,
+        id_order VARCHAR(100) NOT NULL,
+        chat_id VARCHAR(64) NOT NULL,
+        message_id BIGINT NOT NULL,
+        media_type VARCHAR(10) NOT NULL,
+        message_body TEXT NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_yazid_agent_receipt_copy (bottype, id_order, chat_id, message_id),
+        KEY idx_yazid_agent_receipt_order (bottype, id_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $stmt = $pdo->prepare("SELECT chat_id, message_id, media_type, message_body FROM yazid_agent_receipt_messages WHERE bottype = ? AND id_order = ?");
+    $stmt->execute([$ApiToken, $orderId]);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) return 0;
+    $keyboard = json_encode(['inline_keyboard' => [
+        [['text' => 'تأیید شده ✅', 'callback_data' => 'receipt_paid']],
+        [['text' => '👤 مدیریت کاربر', 'callback_data' => 'manageuser_' . $userId]],
+    ]], JSON_UNESCAPED_UNICODE);
+    $updated = 0;
+    foreach ($rows as $row) {
+        $body = preg_replace('/^\\s*⭕️\\s*رسید پرداخت جدید\\s*/u', '', (string) $row['message_body']);
+        $approvedText = "تأیید شده ✅\\n\\n" . (trim((string) $body) !== '' ? $body : ltrim((string) $row['message_body']));
+        $method = ($row['media_type'] ?? '') === 'photo' ? 'editMessageCaption' : 'editMessageText';
+        $payload = [
+            'chat_id' => $row['chat_id'],
+            'message_id' => (int) $row['message_id'],
+            ($method === 'editMessageCaption' ? 'caption' : 'text') => $approvedText,
+            'parse_mode' => 'HTML',
+            'reply_markup' => $keyboard,
+        ];
+        $result = telegram($method, $payload, $ApiToken);
+        if (!empty($result['ok'])) $updated++;
+        else error_log('YAZID reseller receipt status sync failed: ' . (string) ($result['description'] ?? 'Telegram API error'));
+    }
+    return $updated;
+}
+
 function yazidAgentPaymentInsert(string $orderId, string $method, int $userId, int $amount, string $dec = ''): void
 {
     global $pdo, $ApiToken;
@@ -309,7 +375,7 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
         $cardRows[] = [['text' => '✅ پرداخت کردم، ارسال رسید', 'callback_data' => 'agent_receipt_ready']];
         $cardRows[] = [['text' => '↩️ بازگشت', 'callback_data' => 'account']];
         $cardPaymentKeyboard = json_encode(['inline_keyboard' => $cardRows], JSON_UNESCAPED_UNICODE);
-        sendmessage($from_id, "💳 <b>اطلاعات واریز به حساب نماینده</b>\n\n" . $cardInfo . "\n\n💰 مبلغ شارژ کیف پول: <b>" . number_format($amount) . " تومان</b>\n💵 مبلغ دقیق قابل واریز: <b>" . number_format($amountRial) . " ریال</b>\n🧾 کد پیگیری: <code>{$orderId}</code>\n\nپس از واریز، دکمه «پرداخت کردم، ارسال رسید» را بزن و تصویر رسید را همین‌جا بفرست.", $cardPaymentKeyboard, 'HTML');
+        sendmessage($from_id, $cardInfo . "\n\n💰 مبلغ شارژ کیف پول: <b>" . number_format($amount) . " تومان</b>\n💵 مبلغ دقیق قابل واریز: <b>" . number_format($amountRial) . " ریال</b>\n🧾 کد پیگیری: <code>{$orderId}</code>\n\nپس از واریز، دکمه «پرداخت کردم، ارسال رسید» را بزن و تصویر رسید را همین‌جا بفرست.", $cardPaymentKeyboard, 'HTML');
         yazidAgentSendPaymentHelp('card');
         return true;
     }
