@@ -11,6 +11,7 @@ use Endroid\QrCode\Writer\PngWriter;
 
 $textadmin = ["panel", "/panel", "پنل مدیریت", "ادمین", "👨‍💼 پنل مدیریت", "🛠 پنل مدیریت"];
 $callbackChatId = (int) ($update['callback_query']['message']['chat']['id'] ?? $from_id);
+$manageUserMatch = [];
 $editReceiptStatus = static function (string $statusText) use ($callbackChatId, $message_id, $update, $APIKEY): void {
     $callbackMessage = $update['callback_query']['message'] ?? [];
     if (!empty($callbackMessage['photo'])) {
