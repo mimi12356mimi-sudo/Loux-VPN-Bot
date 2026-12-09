@@ -3224,7 +3224,7 @@ function update_bot() {
     TEMP_DIR="/tmp/yazid_install_update"
     rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR"
     mkdir -p "$TEMP_DIR/source"
-    run_step "Downloading \${TARGET_LABEL}" "set -o pipefail; git -C '$YAZID_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
+    run_step "Downloading ${TARGET_LABEL}" "set -o pipefail; git -C '$YAZID_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
         || { show_step_error; echo -e "\e[91mError: Failed to download update package from the private repository.\033[0m"; exit 1; }
     EXTRACTED_DIR="$TEMP_DIR/source"
     if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
@@ -3333,7 +3333,7 @@ function update_bot() {
         cp -a /root/install.sh "/root/install.sh.backup.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
         install -m 755 "$LATEST_INSTALLER" /root/install.sh
         ln -sf /root/install.sh /usr/local/bin/yazid
-        echo -e "\n\e[92mLatest GitHub main installer installed and syntax-checked.\033[0m"
+        echo -e "\n\e[92mLatest private main installer installed and syntax-checked.\033[0m"
     else
         echo -e "\n\e[91mCould not fetch/validate the latest GitHub installer; existing installer preserved.\033[0m"
     fi
