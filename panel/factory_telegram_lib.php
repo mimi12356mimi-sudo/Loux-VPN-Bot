@@ -156,22 +156,55 @@ function ybf_php_cli(): string {
     throw new RuntimeException('PHP CLI executable not found; install php-cli.');
 }
 function ybf_db_helper(array $request): void {
-    $command = ['/usr/bin/sudo', '-n', '/usr/local/sbin/yazid-db-helper'];
-    $pipes = [];
-    $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-    if (!is_resource($process)) throw new RuntimeException('اجرای ابزار امن دیتابیس ناموفق بود؛ نصب‌کننده را اجرا کن.');
-    fwrite($pipes[0], json_encode($request, JSON_THROW_ON_ERROR));
-    fclose($pipes[0]);
-    stream_set_timeout($pipes[1], 35);
-    stream_set_timeout($pipes[2], 35);
-    $stdout = stream_get_contents($pipes[1]);
-    $stderr = stream_get_contents($pipes[2]);
-    fclose($pipes[1]); fclose($pipes[2]);
-    $exitCode = proc_close($process);
-    if ($exitCode !== 0 || !str_contains((string) $stdout, 'YAZID_DB_')) {
-        error_log('YAZID DB helper failed: ' . trim((string) $stderr));
-        $detail = trim((string) $stderr);
-        throw new RuntimeException('عملیات دیتابیس اختصاصی ناموفق بود.' . ($detail !== '' ? ' جزئیات: ' . mb_substr($detail, 0, 220) : ' نصب ابزار Root را بررسی کن.'));
+    // The privileged database helper is exposed through a local Unix socket.
+    // Apache never invokes sudo and never receives general root privileges.
+    $socketPath = '/run/yazid-factory-helper/helper.sock';
+    $payload = json_encode($request, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+    if (strlen($payload) > 4096) {
+        throw new RuntimeException('درخواست ابزار دیتابیس بیش از حد بزرگ است.');
+    }
+
+    $errorCode = 0;
+    $errorMessage = '';
+    $socket = @stream_socket_client(
+        'unix://' . $socketPath,
+        $errorCode,
+        $errorMessage,
+        3,
+        STREAM_CLIENT_CONNECT
+    );
+    if (!is_resource($socket)) {
+        error_log('YAZID DB helper socket unavailable: ' . $errorMessage);
+        throw new RuntimeException('سرویس امن دیتابیس در دسترس نیست؛ وضعیت YAZID Factory Helper را بررسی کن.');
+    }
+
+    stream_set_timeout($socket, 65);
+    $message = $payload . "\\n";
+    $offset = 0;
+    $messageLength = strlen($message);
+    while ($offset < $messageLength) {
+        $written = fwrite($socket, substr($message, $offset));
+        if ($written === false || $written === 0) {
+            fclose($socket);
+            throw new RuntimeException('ارسال درخواست به سرویس امن دیتابیس ناموفق بود.');
+        }
+        $offset += $written;
+    }
+
+    $responseLine = fgets($socket, 8192);
+    $meta = stream_get_meta_data($socket);
+    fclose($socket);
+    if (!is_string($responseLine) || !empty($meta['timed_out'])) {
+        throw new RuntimeException('پاسخ سرویس امن دیتابیس دریافت نشد.');
+    }
+
+    $response = json_decode($responseLine, true);
+    if (!is_array($response) || empty($response['ok'])
+        || !is_string($response['stdout'] ?? null)
+        || !str_contains($response['stdout'], 'YAZID_DB_')) {
+        $detail = is_array($response) ? trim((string) ($response['stderr'] ?? '')) : '';
+        error_log('YAZID DB helper socket failed: ' . mb_substr($detail, 0, 500));
+        throw new RuntimeException('عملیات دیتابیس اختصاصی ناموفق بود.' . ($detail !== '' ? ' جزئیات: ' . mb_substr($detail, 0, 220) : ' سرویس امن دیتابیس را بررسی کن.'));
     }
 }
 
