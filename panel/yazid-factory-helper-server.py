@@ -105,7 +105,7 @@ def main():
     os.chmod(SOCKET_PATH, 0o660)
 
     def stop(_signum, _frame):
-        server.shutdown()
+        raise SystemExit(0)
 
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
