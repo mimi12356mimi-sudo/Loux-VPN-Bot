@@ -178,7 +178,9 @@ function ybf_db_helper(array $request): void {
         throw new RuntimeException('سرویس امن دیتابیس در دسترس نیست؛ وضعیت YAZID Factory Helper را بررسی کن.');
     }
 
-    stream_set_timeout($socket, 65);
+    $action = (string) ($request['action'] ?? '');
+    $socketTimeout = $action === 'backup_restore' ? 960 : ($action === 'backup_dump' ? 660 : 65);
+    stream_set_timeout($socket, $socketTimeout);
     $message = $payload . chr(10);
     $offset = 0;
     $messageLength = strlen($message);
