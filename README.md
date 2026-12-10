@@ -382,3 +382,23 @@ bash install.sh
 پس از نصب و تنظیم Deploy Key، دستور `yazid` را اجرا کنید و گزینه **Update YAZID** را انتخاب کنید. نصب‌کننده پیش از اجرا، مخزن خصوصی را با SSH به‌روزرسانی می‌کند و سورس انتخاب‌شده را مستقیماً از Git می‌خواند. اگر دسترسی SSH قطع یا Deploy Key حذف شده باشد، عملیات قبل از دریافت سورس متوقف می‌شود.
 
 **نکته:** برای نصب اولیه، ابتدا Deploy Key را تنظیم کنید و سپس مخزن را با آدرس SSH بالا Clone کنید. اجرای نسخه قدیمی نصب‌کننده از لینک عمومی بعد از خصوصی‌شدن مخزن پشتیبانی نمی‌شود.
+
+
+## Factory privileged database helper
+
+The private HTTPS Factory bridge remains the only Panel-to-Suite API. Its database operations are delegated to a local Unix-domain socket service rather than invoking `sudo` from Apache/PHP.
+
+- The socket is available only at `/run/yazid-factory-helper/helper.sock`, owned by `root:www-data`, mode `0660`.
+- The broker accepts only the host `www-data` UID via Linux `SO_PEERCRED`.
+- The broker has a strict action allowlist and invokes the existing root-owned database helper without a shell.
+- The existing helper continues to validate exact request fields, bot ownership/state, database names, and backup identifiers.
+- No TCP port is opened and no general root command is exposed to Apache.
+- The systemd unit is hardened and recreates the socket at boot. The installer removes the legacy sudoers rule only after the socket healthcheck succeeds.
+
+Install/update the bridge helper from the Suite checkout with:
+
+```bash
+bash /var/www/html/yazidbotconfig/panel/install_factory_db_helper.sh /var/www/html/yazidbotconfig
+```
+
+The Panel continues to authenticate to `/panel/factory_bridge.php` with timestamped HMAC signatures; no new public endpoint or Panel secret is required.

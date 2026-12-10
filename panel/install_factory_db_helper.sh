@@ -10,15 +10,18 @@ APP_ROOT="${1:-/var/www/html/mirzaprobotconfig}"
 CONFIG_FILE="$APP_ROOT/config.php"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 HELPER_SOURCE="$SCRIPT_DIR/yazid-db-helper.py"
+SERVER_SOURCE="$SCRIPT_DIR/yazid-factory-helper-server.py"
+SERVICE_SOURCE="$SCRIPT_DIR/yazid-factory-helper.service"
 
 [[ -f "$CONFIG_FILE" ]] || { echo "Missing app config: $CONFIG_FILE" >&2; exit 1; }
 [[ -f "$HELPER_SOURCE" ]] || { echo "Missing helper source: $HELPER_SOURCE" >&2; exit 1; }
+[[ -f "$SERVER_SOURCE" ]] || { echo "Missing socket server source: $SERVER_SOURCE" >&2; exit 1; }
+[[ -f "$SERVICE_SOURCE" ]] || { echo "Missing socket service unit: $SERVICE_SOURCE" >&2; exit 1; }
 [[ -r /etc/mysql/debian.cnf ]] || { echo "Missing /etc/mysql/debian.cnf; install/configure MySQL system client credentials first." >&2; exit 1; }
 command -v mysql >/dev/null
 command -v mysqldump >/dev/null
 command -v tar >/dev/null
 command -v python3 >/dev/null
-command -v sudo >/dev/null
 command -v php >/dev/null
 
 BRIDGE_SECRET="${YAZID_FACTORY_BRIDGE_SECRET:-}"
@@ -65,15 +68,20 @@ printf '{"parent_db":"%s"}\n' "$PARENT_DB" > /etc/yazid-db-helper.json
 chown root:root /etc/yazid-db-helper.json
 chmod 0600 /etc/yazid-db-helper.json
 
-cat > /etc/sudoers.d/yazid-db-helper <<'SUDOERS'
-www-data ALL=(root) NOPASSWD: /usr/local/sbin/yazid-db-helper ""
-SUDOERS
-chmod 0440 /etc/sudoers.d/yazid-db-helper
-visudo -cf /etc/sudoers.d/yazid-db-helper
+# Install the root-owned local socket broker. Apache connects only as www-data;
+# the broker verifies SO_PEERCRED and the existing helper validates every DB action.
+install -d -o root -g root -m 0755 /usr/local/libexec
+install -o root -g root -m 0750 "$SCRIPT_DIR/yazid-factory-helper-server.py" /usr/local/libexec/yazid-factory-helper-server.py
+install -o root -g root -m 0644 "$SCRIPT_DIR/yazid-factory-helper.service" /etc/systemd/system/yazid-factory-helper.service
+systemctl daemon-reload
+systemctl enable --now yazid-factory-helper.service
 
-# Prove the exact PHP-FPM account can invoke the root helper and reach MySQL.
-health="$(printf '{\"action\":\"healthcheck\"}' | runuser -u www-data -- /usr/bin/sudo -n /usr/local/sbin/yazid-db-helper)"
-[[ "$health" == *"YAZID_DB_HEALTH_OK"* ]] || { echo "Factory helper healthcheck failed." >&2; exit 1; }
+health="$(runuser -u www-data -- python3 -c 'import json,socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(8); s.connect("/run/yazid-factory-helper/helper.sock"); s.sendall(json.dumps({"action":"healthcheck"}).encode()+bytes([10])); r=json.loads(s.makefile("rb").readline()); s.close(); assert r.get("ok") and "YAZID_DB_HEALTH_OK" in r.get("stdout",""), r.get("stderr",""); print(r["stdout"])')"
+[[ "$health" == *"YAZID_DB_HEALTH_OK"* ]] || { echo "Factory helper socket healthcheck failed." >&2; exit 1; }
 
-echo "YAZID_DB_HELPER_INSTALLED"
+# Retire the old sudo rule only after the new restricted socket passed its healthcheck.
+rm -f /etc/sudoers.d/yazid-db-helper
+visudo -c
+
+echo "YAZID_DB_HELPER_SOCKET_INSTALLED"
 echo "Parent database: $PARENT_DB"
