@@ -10,9 +10,13 @@ APP_ROOT="${1:-/var/www/html/mirzaprobotconfig}"
 CONFIG_FILE="$APP_ROOT/config.php"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 HELPER_SOURCE="$SCRIPT_DIR/yazid-db-helper.py"
+SERVER_SOURCE="$SCRIPT_DIR/yazid-factory-helper-server.py"
+SERVICE_SOURCE="$SCRIPT_DIR/yazid-factory-helper.service"
 
 [[ -f "$CONFIG_FILE" ]] || { echo "Missing app config: $CONFIG_FILE" >&2; exit 1; }
 [[ -f "$HELPER_SOURCE" ]] || { echo "Missing helper source: $HELPER_SOURCE" >&2; exit 1; }
+[[ -f "$SERVER_SOURCE" ]] || { echo "Missing socket server source: $SERVER_SOURCE" >&2; exit 1; }
+[[ -f "$SERVICE_SOURCE" ]] || { echo "Missing socket service unit: $SERVICE_SOURCE" >&2; exit 1; }
 [[ -r /etc/mysql/debian.cnf ]] || { echo "Missing /etc/mysql/debian.cnf; install/configure MySQL system client credentials first." >&2; exit 1; }
 command -v mysql >/dev/null
 command -v mysqldump >/dev/null
