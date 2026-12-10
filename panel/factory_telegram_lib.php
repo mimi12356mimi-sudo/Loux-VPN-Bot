@@ -179,7 +179,7 @@ function ybf_db_helper(array $request): void {
     }
 
     stream_set_timeout($socket, 65);
-    $message = $payload . "\\n";
+    $message = $payload . chr(10);
     $offset = 0;
     $messageLength = strlen($message);
     while ($offset < $messageLength) {
