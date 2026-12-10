@@ -24,7 +24,7 @@ def response(handler, ok, stdout="", stderr=""):
     payload = json.dumps(
         {"ok": bool(ok), "stdout": stdout[:4096], "stderr": stderr[:2048]},
         separators=(",", ":"),
-    ).encode("utf-8") + b"\\n"
+    ).encode("utf-8") + bytes([10])
     handler.wfile.write(payload)
     handler.wfile.flush()
 
@@ -43,7 +43,7 @@ class RequestHandler(socketserver.StreamRequestHandler):
                 return
 
             raw = self.rfile.readline(MAX_REQUEST + 1)
-            if not raw or len(raw) > MAX_REQUEST or not raw.endswith(b"\\n"):
+            if not raw or len(raw) > MAX_REQUEST or raw[-1:] != bytes([10]):
                 response(self, False, stderr="Invalid or oversized request")
                 return
 
