@@ -23,9 +23,11 @@ jobs:
           bash -n scripts/install-new-vps.sh
           bash tests/installer_core_test.sh
           bash tests/installer_entrypoint_contract_test.sh
+          bash -n panel/install_factory_db_helper.sh
       - name: PHP syntax
         run: |
           php -l panel/factory_bridge.php
+          php -l panel/factory_telegram_lib.php
           php -l panel/factory_bridge_contract.php
           php -l panel/factory_backup_lib.php
           php -l panel/factory_bot_admin_lib.php
@@ -47,3 +49,12 @@ jobs:
           php tests/panel_custom_emoji_name_contract_test.php
       - name: Backup encryption and bridge contract tests
         run: php tests/factory_backup_crypto_test.php
+
+  factory-helper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate restricted helper service
+        run: |
+          python3 -m py_compile panel/yazid-db-helper.py panel/yazid-factory-helper-server.py
+          systemd-analyze verify panel/yazid-factory-helper.service
