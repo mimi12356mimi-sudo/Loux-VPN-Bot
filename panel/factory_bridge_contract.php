@@ -190,7 +190,7 @@ function yazid_bridge_validate_payload(array $payload): ?string
         return null;
     }
 
-    $backupActions = ['backup_sql_export', 'backup_create', 'backup_list', 'backup_restore', 'backup_delete', 'backup_download'];
+    $backupActions = ['backup_sql_export', 'backup_create', 'backup_list', 'backup_restore', 'backup_delete', 'backup_download', 'backup_reset'];
     if (in_array($action, $backupActions, true)) {
         $needsBackupId = in_array($action, ['backup_restore', 'backup_delete', 'backup_download'], true);
         $expected = ['action', 'bot_id', 'customer_telegram_id'];
