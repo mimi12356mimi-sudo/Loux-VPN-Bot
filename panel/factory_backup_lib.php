@@ -404,6 +404,11 @@ function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName
         throw new RuntimeException('فایل باید بکاپ امن YAZID با حجم حداکثر ۲۰ مگابایت باشد.');
     }
     yazid_factory_backup_decrypt($blob, $apiKey);
+    $count = $pdo->prepare('SELECT COUNT(*) FROM yazid_factory_backups WHERE bot_id = ? AND admin_id = ?');
+    $count->execute([(int) $botId, (int) $row['admin_id']]);
+    if ((int) $count->fetchColumn() >= 20) {
+        throw new RuntimeException('سقف ۲۰ نسخه بکاپ برای این ربات پر شده است؛ ابتدا یک نسخه قدیمی را حذف کن.');
+    }
     $backupId = bin2hex(random_bytes(16));
     $storedName = 'backup-' . $botId . '-' . $backupId . '.ybk';
     $insert = $pdo->prepare('INSERT INTO yazid_factory_backups (id, bot_id, admin_id, file_name, sha256, file_size, file_blob) VALUES (?, ?, ?, ?, ?, ?, ?)');
