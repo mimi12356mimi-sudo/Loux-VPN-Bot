@@ -686,7 +686,8 @@ try {
         $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
         yazid_bridge_reply(201, $response);
     } catch (Throwable $error) {
-        error_log('YAZID Factory bridge action failed: ' . $error->getMessage());
+        $logAction = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($action ?? 'unknown'));
+        error_log('YAZID Factory bridge action failed [action=' . ($logAction !== '' ? $logAction : 'unknown') . ']: ' . $error->getMessage());
         // Expose only the known missing-instance signal so Factory can safely
         // fall back from archived-instance recovery to fresh provisioning.
         // Keep every other internal exception behind the generic public message.
