@@ -203,7 +203,7 @@ function yazid_factory_backup_sync_webhook_secret(PDO $pdo, array $row): string
     return $secret;
 }
 
-function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey): array
+function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey, bool $forExpiry = false): array
 {
     yazid_factory_backup_table($pdo);
     $storage = yazid_factory_backup_storage();
@@ -218,7 +218,7 @@ function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey): arra
     }
     $recent = $pdo->prepare('SELECT COUNT(*) FROM yazid_factory_backups WHERE bot_id = ? AND admin_id = ? AND created_at >= (NOW() - INTERVAL 10 MINUTE)');
     $recent->execute([(int) $botId, (int) $row['admin_id']]);
-    if ((int) $recent->fetchColumn() > 0) {
+    if (!$forExpiry && (int) $recent->fetchColumn() > 0) {
         throw new RuntimeException('برای جلوگیری از مصرف بی‌رویه فضا، بین ساخت بکاپ‌ها حداقل ۱۰ دقیقه فاصله بگذار.');
     }
     if (disk_free_space(YAZID_FACTORY_BACKUP_DIR) < 536870912) {
