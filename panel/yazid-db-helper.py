@@ -201,7 +201,7 @@ try:
             # Suite's historical payment schema contains such a foreign key;
             # allow it only for this isolated restore session, preserving the FK.
             server_version = run_sql("SELECT VERSION()")
-            version_match = re.match(r"^(\\d+)\\.(\\d+)", server_version)
+            version_match = re.match(r"^(\d+)\.(\d+)", server_version)
             if (version_match and version_match.group(1) == "8"
                     and int(version_match.group(2)) >= 4
                     and "mariadb" not in server_version.lower()):
