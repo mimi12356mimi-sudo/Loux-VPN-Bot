@@ -202,7 +202,9 @@ try:
                     stdin=sql_input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=900
                 )
             if result.returncode != 0:
-                raise RuntimeError("Database restore failed")
+                detail = result.stderr.decode("utf-8", "replace").strip()
+                detail = re.sub(r"\s+", " ", detail)[-500:]
+                raise RuntimeError("Database restore failed: " + (detail or "MySQL returned a non-zero exit code"))
             os.unlink(source)
             print("YAZID_DB_BACKUP_RESTORE_OK")
             sys.exit(0)
@@ -257,5 +259,6 @@ try:
         print("YAZID_DB_DELETE_OK")
     else:
         fail("Unsupported action")
-except Exception:
-    fail("Database helper operation failed")
+except Exception as error:
+    # Preserve a bounded diagnostic for the trusted PHP bridge/server log.
+    fail(str(error)[:700] or "Database helper operation failed")
