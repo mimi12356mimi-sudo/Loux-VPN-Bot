@@ -527,6 +527,8 @@ try {
                 $result = yazid_factory_backup_download($pdo, $botId, $customerId, (string) $decoded['backup_id']);
             } elseif ($action === 'backup_restore') {
                 $result = yazid_factory_backup_restore($pdo, $instance, (string) $decoded['backup_id'], (string) $APIKEY);
+            } elseif ($action === 'backup_reset') {
+                $result = yazid_factory_backup_reset($pdo, $instance, (string) $APIKEY);
             } else {
                 yazid_factory_backup_delete($pdo, $botId, $customerId, (string) $decoded['backup_id']);
                 $result = ['backup_id' => (string) $decoded['backup_id'], 'deleted' => true];
