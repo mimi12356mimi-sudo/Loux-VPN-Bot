@@ -323,7 +323,18 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
             }
         }
         yazid_factory_backup_run(['/usr/bin/tar', '--no-same-owner', '--no-same-permissions', '-xzf', $archive, '-C', $work]);
-        if (!is_dir($work . '/runtime') || is_link($work . '/runtime') || !is_file($sql) || is_link($sql)) {
+        if (!is_dir($work . '/runtime') || is_link($work . '/runtime') || !is_file($sql) || is_link($sql)
+            || !is_file($work . '/runtime/config.php') || is_link($work . '/runtime/config.php')) {
+            throw new RuntimeException('محتوای بکاپ ناقص است.');
+        }
+        // Reject backups created for another bot/customer before touching this runtime.
+        $currentConfig = ybf_read_child_config($target . '/config.php');
+        $archiveConfig = ybf_read_child_config($work . '/runtime/config.php');
+        foreach (['dbname', 'usernamedb', 'adminnumber', 'factory_parent_dbname', 'usernamebot'] as $ownerField) {
+            if ((string) ($archiveConfig[$ownerField] ?? '') !== (string) ($currentConfig[$ownerField] ?? '')) {
+                throw new RuntimeException('این فایل بکاپ متعلق به همین ربات و مالک نیست؛ هیچ تغییری اعمال نشد.');
+            }
+        }
             throw new RuntimeException('محتوای بکاپ ناقص است.');
         }
         $sqlSize = filesize($sql);
@@ -369,6 +380,37 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
         // Keep a rollback directory if recovery itself failed; never destroy
         // the only remaining copy of a customer's runtime in a finally block.
     }
+}
+
+/**
+ * Import a customer-supplied encrypted .ybk archive into this bot's private
+ * backup catalog, then restore it through the same rollback-protected path.
+ */
+function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName, string $fileBase64, string $apiKey): array
+{
+    yazid_factory_backup_table($pdo);
+    [$botId, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
+    if ($type !== 'standalone' || (string) ($row['status'] ?? '') !== 'paused') {
+        throw new RuntimeException('برای ایمپورت امن، همین ربات باید متوقف باشد.');
+    }
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,90}\.ybk$/i', $fileName)
+        || strlen($fileBase64) > 28 * 1024 * 1024) {
+        throw new InvalidArgumentException('نام یا حجم فایل بکاپ معتبر نیست.');
+    }
+    $blob = base64_decode($fileBase64, true);
+    if (!is_string($blob) || strlen($blob) < 37 || strlen($blob) > 20 * 1024 * 1024
+        || substr($blob, 0, 9) !== 'YAZIDBKP1') {
+        throw new RuntimeException('فایل باید بکاپ امن YAZID با حجم حداکثر ۲۰ مگابایت باشد.');
+    }
+    yazid_factory_backup_decrypt($blob, $apiKey);
+    $backupId = bin2hex(random_bytes(16));
+    $storedName = 'backup-' . $botId . '-' . $backupId . '.ybk';
+    $insert = $pdo->prepare('INSERT INTO yazid_factory_backups (id, bot_id, admin_id, file_name, sha256, file_size, file_blob) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    $insert->execute([$backupId, (int) $botId, (int) $row['admin_id'], $storedName, hash('sha256', $blob), strlen($blob), $blob]);
+
+    // Restore verifies archive paths and bot ownership and creates an emergency rollback point.
+    yazid_factory_backup_restore($pdo, $row, $backupId, $apiKey);
+    return ['backup_id' => $backupId, 'bot_id' => $botId, 'imported' => true, 'restored' => true];
 }
 
 function yazid_factory_backup_delete(PDO $pdo, string $botId, string $adminId, string $backupId): void
