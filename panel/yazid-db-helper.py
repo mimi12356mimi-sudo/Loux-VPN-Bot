@@ -205,7 +205,7 @@ try:
             if (version_match and version_match.group(1) == "8"
                     and int(version_match.group(2)) >= 4
                     and "mariadb" not in server_version.lower()):
-                restore_command.insert(1, "--init-command=SET SESSION restrict_fk_on_non_standard_key=OFF")
+                restore_command.insert(2, "--init-command=SET SESSION restrict_fk_on_non_standard_key=OFF")
             with open(source, "rb") as sql_input:
                 result = subprocess.run(
                     restore_command,
