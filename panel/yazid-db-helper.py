@@ -61,6 +61,21 @@ try:
     user = "yzb_" + bot_id
     account = "'" + user + "'@'localhost'"
 
+    if action == "delete_orphan":
+        if set(request) != {"action", "bot_id", "admin_id"}:
+            fail("Invalid orphan delete fields")
+        admin_id = str(request.get("admin_id", ""))
+        if not re.fullmatch(r"[1-9][0-9]{4,19}", admin_id):
+            fail("Invalid owner ID")
+        exists = run_sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE schema_name='" + db + "'")
+        admins = run_sql("SELECT COUNT(*) FROM " + Q + db + Q + ".admin WHERE id_admin=" + admin_id + " AND rule='administrator'")
+        if exists != "1" or admins != "1":
+            fail("Orphan bot ownership verification failed")
+        run_sql("DROP DATABASE " + Q + db + Q)
+        run_sql("DROP USER IF EXISTS " + account)
+        print("YAZID_DB_DELETE_ORPHAN_OK")
+        sys.exit(0)
+
     if action == "backup_dump_orphan":
         if set(request) != {"action", "bot_id", "admin_id", "backup_id"}:
             fail("Invalid orphan backup fields")
