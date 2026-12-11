@@ -1781,10 +1781,37 @@ function import_bot() {
     fi
 
     echo ""
+    printf " ${C_DIM}To delete a listed backup, enter D followed by its number (example: D1). This only deletes that backup file.${CR}\n"
     printf " ${C_KEY}[0]${CR}  ${C_TXT}Enter a custom file path${CR}\n"
     echo ""
-    printf " ${C_PROMPT}❯${CR} Select a file ${C_DIM}[0-%d]${CR} or enter path: " "${#files[@]}"
+    printf " ${C_PROMPT}❯${CR} Select a file ${C_DIM}[0-%d], D<number>, or enter path: " "${#files[@]}"
     read -r choice
+
+    # Delete is deliberately limited to the numbered files discovered in /root.
+    if [[ "$choice" =~ ^[Dd][0-9]+$ ]]; then
+        local delete_index="${choice:1}"
+        if [ "$delete_index" -ge 1 ] && [ "$delete_index" -le "${#files[@]}" ]; then
+            local delete_file="${files[$((delete_index - 1))]}"
+            printf "\n ${C_WARN}! ${CR}${C_WARN}Delete backup permanently: %s ? [y/N]: ${CR}" "$(basename "$delete_file")"
+            read -r delete_confirm
+            if [[ "$delete_confirm" =~ ^[Yy]$ ]]; then
+                if rm -f -- "$delete_file"; then
+                    printf "\n ${C_OK}✔${CR} ${C_OK}Backup deleted: %s${CR}\n" "$(basename "$delete_file")"
+                else
+                    printf "\n ${C_BAD}●${CR} ${C_BAD}Could not delete backup file.${CR}\n"
+                fi
+            else
+                printf "\n ${C_DIM}Delete cancelled.${CR}\n"
+            fi
+        else
+            printf "\n ${C_BAD}●${CR} ${C_BAD}Invalid backup number.${CR}\n"
+        fi
+        echo ""
+        printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
+        read -r _
+        show_menu
+        return 0
+    fi
 
     local sql_file=""
     if [[ "$choice" =~ ^[0-9]+$ ]] && [ "$choice" -ge 1 ] && [ "$choice" -le "${#files[@]}" ]; then
