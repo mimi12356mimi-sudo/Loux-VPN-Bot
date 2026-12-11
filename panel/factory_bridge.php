@@ -384,7 +384,7 @@ try {
             if ($username === '' || (isset($usernamebot) && (string) $usernamebot !== '' && strcasecmp($username, (string) $usernamebot) !== 0)) {
                 throw new RuntimeException('هویت ربات تلگرام با تنظیمات ربات اصلی YAZID یکسان نیست.');
             }
-            $credentials = yazid_factory_issue_web_credentials($pdo, $customerId);
+            $credentials = yazid_factory_reset_existing_web_credentials($pdo, $customerId);
             $result = [
                 'bot_id' => (string) $identity['result']['id'],
                 'username' => $username,
