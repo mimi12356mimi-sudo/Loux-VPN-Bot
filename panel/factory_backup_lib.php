@@ -469,8 +469,9 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
             (string) $config['factory_parent_dbname']
         );
 
-        ybf_db_helper(['action' => 'backup_reset', 'bot_id' => $botId, 'admin_id' => $adminId]);
+        // Mark rollback as required before the helper call: DROP may succeed even if CREATE fails.
         $dbReset = true;
+        ybf_db_helper(['action' => 'backup_reset', 'bot_id' => $botId, 'admin_id' => $adminId]);
 
         $command = [ybf_php_cli(), $stage . '/panel/factory_child_init.php'];
         $pipes = [];
