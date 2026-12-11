@@ -213,7 +213,7 @@ function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey, bool 
     }
     $count = $pdo->prepare('SELECT COUNT(*) FROM yazid_factory_backups WHERE bot_id = ? AND admin_id = ?');
     $count->execute([(int) $botId, (int) $row['admin_id']]);
-    if ((int) $count->fetchColumn() >= 20) {
+    if (!$forExpiry && (int) $count->fetchColumn() >= 20) {
         throw new RuntimeException('سقف ۲۰ نسخه پشتیبان برای این ربات پر شده؛ ابتدا نسخه‌های قدیمی را حذف کن.');
     }
     $recent = $pdo->prepare('SELECT COUNT(*) FROM yazid_factory_backups WHERE bot_id = ? AND admin_id = ? AND created_at >= (NOW() - INTERVAL 10 MINUTE)');
