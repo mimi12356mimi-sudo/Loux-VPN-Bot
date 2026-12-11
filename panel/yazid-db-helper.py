@@ -61,6 +61,47 @@ try:
     user = "yzb_" + bot_id
     account = "'" + user + "'@'localhost'"
 
+    if action == "backup_dump_orphan":
+        if set(request) != {"action", "bot_id", "admin_id", "backup_id"}:
+            fail("Invalid orphan backup fields")
+        admin_id = str(request.get("admin_id", ""))
+        backup_id = str(request.get("backup_id", ""))
+        if not re.fullmatch(r"[1-9][0-9]{4,19}", admin_id):
+            fail("Invalid owner ID")
+        if not re.fullmatch(r"[a-f0-9]{32}", backup_id):
+            fail("Invalid backup ID")
+        exists = run_sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE schema_name='" + db + "'")
+        admins = run_sql("SELECT COUNT(*) FROM " + Q + db + Q + ".admin WHERE id_admin=" + admin_id + " AND rule='administrator'")
+        if exists != "1" or admins != "1":
+            fail("Orphan bot ownership verification failed")
+        os.makedirs(BACKUP_DIR, mode=0o700, exist_ok=True)
+        if os.path.islink(BACKUP_DIR) or not os.path.isdir(BACKUP_DIR):
+            fail("Backup storage is not a safe directory")
+        if not os.path.isfile(MYSQLDUMP):
+            fail("mysqldump is not installed")
+        target = os.path.join(BACKUP_DIR, "dump-" + bot_id + "-" + backup_id + ".sql")
+        if os.path.lexists(target):
+            fail("Backup dump already exists")
+        with open(target, "xb") as output:
+            result = subprocess.run(
+                [MYSQLDUMP, "--defaults-file=" + AUTH, "--protocol=socket",
+                 "--single-transaction", "--quick", "--routines", "--triggers",
+                 "--set-gtid-purged=OFF", "--hex-blob", "--default-character-set=utf8mb4", db],
+                stdout=output, stderr=subprocess.PIPE, timeout=600
+            )
+            if result.returncode != 0:
+                output.close()
+                try: os.unlink(target)
+                except OSError: pass
+                raise RuntimeError("Database export failed")
+        if os.path.getsize(target) > 64 * 1024 * 1024:
+            os.unlink(target)
+            fail("Database export exceeds the 64 MiB backup limit")
+        os.chown(target, web_uid, web_gid)
+        os.chmod(target, 0o600)
+        print("YAZID_DB_BACKUP_DUMP_OK")
+        sys.exit(0)
+
     if action in ("backup_dump", "backup_restore"):
         if set(request) != {"action", "bot_id", "admin_id", "backup_id"}:
             fail("Invalid backup fields")
