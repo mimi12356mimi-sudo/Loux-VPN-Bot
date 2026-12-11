@@ -335,8 +335,6 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
                 throw new RuntimeException('این فایل بکاپ متعلق به همین ربات و مالک نیست؛ هیچ تغییری اعمال نشد.');
             }
         }
-            throw new RuntimeException('محتوای بکاپ ناقص است.');
-        }
         $sqlSize = filesize($sql);
         if (!is_int($sqlSize) || $sqlSize > YAZID_FACTORY_BACKUP_MAX_BYTES) {
             throw new RuntimeException('فایل دیتابیس بازیابی بیش از حد بزرگ است.');
