@@ -126,7 +126,7 @@ function yazid_factory_backup_validate_instance(PDO $pdo, string $botId, string 
     if (!preg_match('/^[1-9][0-9]{4,14}$/', $botId) || !preg_match('/^[1-9][0-9]{4,19}$/', $adminId)) {
         throw new InvalidArgumentException('شناسه ربات یا مالک معتبر نیست.');
     }
-    $stmt = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
     $stmt->execute([(int) $botId, $adminId]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!is_array($row)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
