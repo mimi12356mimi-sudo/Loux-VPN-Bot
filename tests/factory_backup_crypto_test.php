@@ -11,6 +11,23 @@ if (!is_string($backupSource)
     throw new RuntimeException('Backup restore must synchronize the restored child webhook secret with the paused Factory registry');
 }
 
+$ownerRecoverySource = file_get_contents(dirname(__DIR__) . '/panel/factory_backup_lib.php');
+if (!is_string($ownerRecoverySource)
+    || !str_contains($ownerRecoverySource, 'function yazid_factory_backup_preserve_owner')
+    || !str_contains($ownerRecoverySource, 'yazid_factory_issue_web_credentials($freshPdo, $adminId)')
+    || !str_contains($ownerRecoverySource, 'بکاپ حساب مدیر مالک را ندارد')) {
+    throw new RuntimeException('Backup import/restore/reset must preserve or safely recover the registry owner account');
+}
+
+$expiryBackupContract = yazid_bridge_validate_payload([
+    'action' => 'backup_create_expiry',
+    'bot_id' => '123456789',
+    'customer_telegram_id' => '987654321',
+]);
+if ($expiryBackupContract !== null) {
+    throw new RuntimeException('Automatic expiry backup payload was rejected: ' . $expiryBackupContract);
+}
+
 $downloadContract = yazid_bridge_validate_payload([
     'action' => 'backup_download',
     'bot_id' => '123456789',
