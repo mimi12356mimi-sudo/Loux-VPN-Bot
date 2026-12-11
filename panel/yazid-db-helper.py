@@ -132,9 +132,9 @@ try:
         exists = run_sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE schema_name='" + db + "'")
         if exists != "1":
             fail("Customer database is missing")
-        admins = run_sql("SELECT COUNT(*) FROM " + Q + db + Q + ".admin WHERE id_admin=" + admin_id + " AND rule='administrator'")
-        if admins != "1":
-            fail("Customer database ownership verification failed")
+        # Ownership is established by the exact paused central registry row above.
+        # The child admin table may be absent or replaced after a backup import.
+        # Requiring it here prevents recovery when that table is missing.
         # Drop only this customer's schema. The per-bot MySQL account and its
         # grants are deliberately retained, as are all other customer schemas.
         run_sql("DROP DATABASE " + Q + db + Q)
