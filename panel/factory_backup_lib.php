@@ -419,8 +419,10 @@ function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName
         if (file_put_contents($incoming, $sql, LOCK_EX) !== strlen($sql)) {
             throw new RuntimeException('ذخیره فایل SQL برای بازیابی ناموفق بود.');
         }
-        @chown($incoming, 33, 33);
-        @chmod($incoming, 0600);
+        // PHP creates this file as the web-server user; do not call chown with a uid/gid pair.
+        if (!chmod($incoming, 0600)) {
+            throw new RuntimeException('تنظیم دسترسی امن فایل SQL ناموفق بود.');
+        }
         ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $id]);
         return ['bot_id' => $botId, 'imported' => true, 'restored' => true, 'sha256' => hash('sha256', $sql)];
     } catch (Throwable $error) {
