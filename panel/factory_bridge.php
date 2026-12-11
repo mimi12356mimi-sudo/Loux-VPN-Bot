@@ -33,7 +33,7 @@ if (strlen($secret) < 32) {
     yazid_bridge_fail(503, 'bridge_not_configured', 'The private bridge is not configured.');
 }
 $rawBody = file_get_contents('php://input');
-if (!is_string($rawBody) || strlen($rawBody) > 30 * 1024 * 1024) {
+if (!is_string($rawBody) || strlen($rawBody) > 90 * 1024 * 1024) {
     yazid_bridge_fail(413, 'body_too_large', 'Request body is too large.');
 }
 
@@ -528,7 +528,7 @@ try {
             } elseif ($action === 'backup_import') {
                 $result = yazid_factory_backup_import_file(
                     $pdo, $instance, (string) $decoded['file_name'],
-                    (string) $decoded['file_base64'], (string) $APIKEY
+                    (string) $decoded['file_base64']
                 );
             } elseif ($action === 'backup_restore') {
                 $result = yazid_factory_backup_restore($pdo, $instance, (string) $decoded['backup_id'], (string) $APIKEY);
