@@ -488,7 +488,7 @@ try {
         } elseif ($action === 'orphan_delete') {
             $botId = (string) $decoded['bot_id'];
             $adminId = $customerId;
-            $registeredCheck = $pdo->prepare('SELECT COUNT(*) FROM yazid_bot_instances WHERE bot_id = ?');
+            $registeredCheck = $pdo->prepare('SELECT COUNT(*) FROM yazidbot.yazid_bot_instances WHERE bot_id = ?');
             $registeredCheck->execute([(int) $botId]);
             if ((int) $registeredCheck->fetchColumn() !== 0) {
                 throw new RuntimeException('این ربات رکورد مرکزی دارد؛ مسیر حذف عادی باید استفاده شود.');
