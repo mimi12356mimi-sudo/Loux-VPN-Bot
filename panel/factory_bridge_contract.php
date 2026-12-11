@@ -190,6 +190,22 @@ function yazid_bridge_validate_payload(array $payload): ?string
         return null;
     }
 
+    if ($action === 'backup_import') {
+        $expected = ['action', 'bot_id', 'customer_telegram_id', 'file_name', 'file_base64'];
+        sort($expected);
+        if ($keys !== $expected
+            || !is_string($payload['bot_id'] ?? null)
+            || !preg_match('/^[1-9]\\d{4,14}$/', $payload['bot_id'])
+            || !is_string($payload['file_name'] ?? null)
+            || !preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,90}\\.ybk$/i', $payload['file_name'])
+            || !is_string($payload['file_base64'] ?? null)
+            || strlen($payload['file_base64']) > 28 * 1024 * 1024
+            || !preg_match('/^[A-Za-z0-9+\\/]+={0,2}$/', $payload['file_base64'])) {
+            return 'Secure backup import fields are invalid.';
+        }
+        return null;
+    }
+
     $backupActions = ['backup_sql_export', 'backup_create', 'backup_list', 'backup_restore', 'backup_delete', 'backup_download', 'backup_reset'];
     if (in_array($action, $backupActions, true)) {
         $needsBackupId = in_array($action, ['backup_restore', 'backup_delete', 'backup_download'], true);
