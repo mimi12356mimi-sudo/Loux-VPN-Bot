@@ -16,7 +16,7 @@ HELPER = "/usr/local/sbin/yazid-db-helper"
 WEB_UID = 33
 MAX_REQUEST = 4096
 ALLOWED_ACTIONS = {
-    "healthcheck", "create", "delete", "rollback", "backup_dump", "backup_restore", "backup_dump_orphan"
+    "healthcheck", "create", "delete", "rollback", "backup_dump", "backup_restore", "backup_dump_orphan", "delete_orphan"
 }
 
 
