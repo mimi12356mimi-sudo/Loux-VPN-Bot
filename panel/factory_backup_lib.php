@@ -447,6 +447,7 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
     $old = $botsRoot . '/.yazid-reset-old-' . $botId . '-' . $id;
     $dbReset = false;
     $swapped = false;
+    $preserveSnapshot = false;
     try {
         ybf_db_helper(['action' => 'backup_dump', 'bot_id' => $botId, 'admin_id' => $adminId, 'backup_id' => $id]);
         if (is_link($snapshotDump) || !is_file($snapshotDump)
@@ -523,13 +524,14 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
                 ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => $adminId, 'backup_id' => $id]);
             } catch (Throwable $rollbackError) {
                 error_log('YAZID factory bot reset database rollback failed bot=' . $botId . ': ' . $rollbackError->getMessage());
+                $preserveSnapshot = true;
                 throw new RuntimeException('ریست کامل نشد و بازیابی خودکار دیتابیس نیاز به بررسی مدیر سرور دارد. فایل نقطه‌بازگشت حفظ شده است.');
             }
         }
         throw $error;
     } finally {
         if (is_file($restoreSql) && !is_link($restoreSql)) @unlink($restoreSql);
-        if (is_file($snapshotDump) && !is_link($snapshotDump)) @unlink($snapshotDump);
+        if (!$preserveSnapshot && is_file($snapshotDump) && !is_link($snapshotDump)) @unlink($snapshotDump);
         yazid_factory_backup_remove_tree($stage);
     }
 }
