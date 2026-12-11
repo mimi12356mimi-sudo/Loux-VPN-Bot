@@ -4,7 +4,7 @@ declare(strict_types=1);
 /** Registry for Telegram-created YAZID reseller bots (not standalone main-bot clones). */
 function yazid_factory_admin_table_ready(PDO $pdo): bool
 {
-    $stmt = $pdo->prepare("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?");
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = 'yazidbot' AND TABLE_NAME = ?");
     $stmt->execute(['yazid_bot_instances']);
     return (int) $stmt->fetchColumn() === 1;
 }
@@ -12,7 +12,7 @@ function yazid_factory_admin_table_ready(PDO $pdo): bool
 function yazid_factory_admin_list(PDO $pdo, string $agentId): array
 {
     if (!yazid_factory_admin_table_ready($pdo)) return [];
-    $stmt = $pdo->prepare("SELECT id, bot_id, bot_username, admin_id, db_name, folder, webhook_secret, status, created_at FROM yazid_bot_instances WHERE admin_id = ? ORDER BY id DESC");
+    $stmt = $pdo->prepare("SELECT id, bot_id, bot_username, admin_id, db_name, folder, webhook_secret, status, created_at FROM yazidbot.yazid_bot_instances WHERE admin_id = ? ORDER BY id DESC");
     $stmt->execute([$agentId]);
     return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
 }
@@ -20,7 +20,7 @@ function yazid_factory_admin_list(PDO $pdo, string $agentId): array
 function yazid_factory_admin_get(PDO $pdo, int $rowId, string $agentId): ?array
 {
     if (!yazid_factory_admin_table_ready($pdo)) return null;
-    $stmt = $pdo->prepare("SELECT * FROM yazid_bot_instances WHERE id = ? AND admin_id = ? LIMIT 1");
+    $stmt = $pdo->prepare("SELECT * FROM yazidbot.yazid_bot_instances WHERE id = ? AND admin_id = ? LIMIT 1");
     $stmt->execute([$rowId, $agentId]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     return is_array($row) ? $row : null;
@@ -119,7 +119,7 @@ function yazid_factory_admin_delete(PDO $pdo, array $row, string $apiKey): void
 function yazid_factory_admin_legacy_list(PDO $pdo, string $agentId): array
 {
     if (yazid_factory_admin_table_ready($pdo)) {
-        $stmt = $pdo->prepare("SELECT b.* FROM botsaz b LEFT JOIN yazid_bot_instances r ON r.admin_id = b.id_user AND r.bot_username = b.username WHERE b.id_user = ? AND r.id IS NULL ORDER BY b.id DESC");
+        $stmt = $pdo->prepare("SELECT b.* FROM botsaz b LEFT JOIN yazidbot.yazid_bot_instances r ON r.admin_id = b.id_user AND r.bot_username = b.username WHERE b.id_user = ? AND r.id IS NULL ORDER BY b.id DESC");
         $stmt->execute([$agentId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
