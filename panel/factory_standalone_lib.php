@@ -18,7 +18,7 @@ function yazid_factory_standalone_existing_result(
     string $apiKey,
     string $root
 ): ?array {
-    $stmt = $parentPdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? LIMIT 1');
+    $stmt = $parentPdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? LIMIT 1');
     $stmt->execute([(int) $botId]);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!is_array($row)) return null;
@@ -132,7 +132,7 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
         throw new RuntimeException('پوشه مقصد از قبل وجود دارد؛ برای جلوگیری از حذف اطلاعات متوقف شد.');
     }
 
-    $parentPdo->exec("CREATE TABLE IF NOT EXISTS yazid_bot_instances (
+    $parentPdo->exec("CREATE TABLE IF NOT EXISTS yazidbot.yazid_bot_instances (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         bot_id BIGINT NOT NULL UNIQUE,
         bot_username VARCHAR(191) NOT NULL,
@@ -145,7 +145,7 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
-    $duplicate = $parentPdo->prepare('SELECT id FROM yazid_bot_instances WHERE bot_id = ? LIMIT 1');
+    $duplicate = $parentPdo->prepare('SELECT id FROM yazidbot.yazid_bot_instances WHERE bot_id = ? LIMIT 1');
     $duplicate->execute([$botId]);
     if ($duplicate->fetchColumn()) {
         throw new RuntimeException('این ربات قبلاً در YAZID ثبت شده است.');
@@ -156,7 +156,7 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
     $dbPassword = bin2hex(random_bytes(32));
     $parentPdo->beginTransaction();
     try {
-        $insert = $parentPdo->prepare("INSERT INTO yazid_bot_instances
+        $insert = $parentPdo->prepare("INSERT INTO yazidbot.yazid_bot_instances
             (bot_id, bot_username, admin_id, db_name, folder, token_cipher, webhook_secret, status)
             VALUES (?, ?, ?, ?, ?, ?, '', 'provisioning')");
         $insert->execute([(int) $botId, $username, $customerTelegramId, $dbName, $folder, ybf_encrypt($token)]);
@@ -224,7 +224,7 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
         // Fail closed: a freshly created bot must not receive updates before
         // its first paid subscription. The Factory worker queues resume only
         // after the subscription becomes active.
-        $update = $parentPdo->prepare("UPDATE yazid_bot_instances
+        $update = $parentPdo->prepare("UPDATE yazidbot.yazid_bot_instances
             SET webhook_secret = ?, status = 'paused' WHERE bot_id = ? AND status = 'provisioning'");
         $update->execute([$webhookSecret, (int) $botId]);
         if ($update->rowCount() !== 1) throw new RuntimeException('ثبت وضعیت نهایی ربات در Factory ناموفق بود.');
@@ -241,7 +241,7 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
         ] + $webCredentials;
     } catch (Throwable $error) {
         try {
-            $parentPdo->prepare("UPDATE yazid_bot_instances SET status = 'provisioning' WHERE bot_id = ?")
+            $parentPdo->prepare("UPDATE yazidbot.yazid_bot_instances SET status = 'provisioning' WHERE bot_id = ?")
                 ->execute([(int) $botId]);
         } catch (Throwable $ignored) {}
         if ($databaseCreated) {
@@ -251,7 +251,7 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
             }
         }
         if ($folderCreated && is_dir($target) && !is_link($target)) ybf_remove_tree($target);
-        try { $parentPdo->prepare('DELETE FROM yazid_bot_instances WHERE bot_id = ? AND status = ?')
+        try { $parentPdo->prepare('DELETE FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND status = ?')
             ->execute([(int) $botId, 'provisioning']); }
         catch (Throwable $ignored) {}
         throw $error;
