@@ -521,6 +521,8 @@ try {
                 $result = yazid_factory_backup_export_sql($pdo, $instance);
             } elseif ($action === 'backup_create') {
                 $result = yazid_factory_backup_create($pdo, $instance, (string) $APIKEY);
+            } elseif ($action === 'backup_create_expiry') {
+                $result = yazid_factory_backup_create($pdo, $instance, (string) $APIKEY, true);
             } elseif ($action === 'backup_list') {
                 $result = ['items' => yazid_factory_backup_list($pdo, $botId, $customerId)];
             } elseif ($action === 'backup_download') {
