@@ -17,6 +17,7 @@ $base = ['customer_telegram_id' => '123456789', 'bot_id' => '987654321'];
 expectValid($base + ['action' => 'backup_sql_export'], 'backup_sql_export');
 expectValid($base + ['action' => 'backup_create'], 'backup_create');
 expectValid($base + ['action' => 'backup_list'], 'backup_list');
+expectValid($base + ['action' => 'backup_reset'], 'backup_reset');
 expectValid($base + ['action' => 'backup_restore', 'backup_id' => 'backup_12345678'], 'backup_restore');
 expectValid($base + ['action' => 'backup_delete', 'backup_id' => 'backup_12345678'], 'backup_delete');
 expectValid(['action' => 'provision', 'customer_telegram_id' => '123456789', 'bot_token' => '123456:abcdefghijklmnopqrstuvwxyz_ABC-123'], 'provision');
@@ -39,6 +40,7 @@ expectInvalid($base + ['action' => 'web_credentials_reset'], 'removed web creden
 expectInvalid($base + ['action' => 'transfer', 'new_owner_telegram_id' => '123456789'], 'transfer to same owner');
 expectInvalid($base + ['action' => 'backup_sql_export', 'backup_id' => 'unexpected_id'], 'unexpected backup_sql_export field');
 expectInvalid($base + ['action' => 'backup_create', 'backup_id' => 'unexpected_id'], 'unexpected backup_create field');
+expectInvalid($base + ['action' => 'backup_reset', 'backup_id' => 'unexpected_id'], 'unexpected backup_reset field');
 expectInvalid($base + ['action' => 'backup_restore'], 'restore without backup id');
 expectInvalid($base + ['action' => 'backup_delete', 'backup_id' => '../escape'], 'unsafe backup id');
 expectInvalid($base + ['action' => 'backup_list', 'extra' => 'field'], 'unexpected backup_list field');
