@@ -485,6 +485,26 @@ try {
             } finally {
                 if (is_file($dump) && !is_link($dump)) @unlink($dump);
             }
+        } elseif ($action === 'orphan_delete') {
+            $botId = (string) $decoded['bot_id'];
+            $adminId = $customerId;
+            $root = dirname(__DIR__);
+            $botsRoot = realpath($root . '/bots');
+            $target = $root . '/bots/y' . $botId;
+            if ($botsRoot === false || is_link($target) || !is_dir($target)
+                || realpath($target) !== $botsRoot . '/y' . $botId
+                || !is_file($target . '/config.php') || is_link($target . '/config.php')) {
+                throw new RuntimeException('مسیر ربات برای حذف امن نیست.');
+            }
+            $childPdo = yazid_factory_open_child_pdo($target . '/config.php');
+            $ownerCheck = $childPdo->prepare("SELECT COUNT(*) FROM admin WHERE id_admin = ? AND rule = 'administrator'");
+            $ownerCheck->execute([(int) $adminId]);
+            if ((int) $ownerCheck->fetchColumn() !== 1) {
+                throw new RuntimeException('مالکیت ربات برای حذف تأیید نشد.');
+            }
+            ybf_db_helper(['action' => 'delete_orphan', 'bot_id' => $botId, 'admin_id' => $adminId]);
+            ybf_remove_tree($target);
+            $result = ['bot_id' => $botId, 'deleted' => true, 'orphan' => true];
         } elseif (str_starts_with($action, 'backup_')) {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
