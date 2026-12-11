@@ -18,7 +18,7 @@ expectValid($base + ['action' => 'backup_sql_export'], 'backup_sql_export');
 expectValid($base + ['action' => 'backup_create'], 'backup_create');
 expectValid($base + ['action' => 'backup_list'], 'backup_list');
 expectValid($base + ['action' => 'backup_reset'], 'backup_reset');
-expectValid($base + ['action' => 'backup_import', 'file_name' => 'customer-backup.ybk', 'file_base64' => str_repeat('A', 100)], 'backup_import');
+expectValid($base + ['action' => 'backup_import', 'file_name' => 'customer-backup.sql', 'file_base64' => str_repeat('A', 100)], 'backup_import');
 expectValid($base + ['action' => 'backup_restore', 'backup_id' => 'backup_12345678'], 'backup_restore');
 expectValid($base + ['action' => 'backup_delete', 'backup_id' => 'backup_12345678'], 'backup_delete');
 expectValid(['action' => 'provision', 'customer_telegram_id' => '123456789', 'bot_token' => '123456:abcdefghijklmnopqrstuvwxyz_ABC-123'], 'provision');
@@ -42,7 +42,7 @@ expectInvalid($base + ['action' => 'transfer', 'new_owner_telegram_id' => '12345
 expectInvalid($base + ['action' => 'backup_sql_export', 'backup_id' => 'unexpected_id'], 'unexpected backup_sql_export field');
 expectInvalid($base + ['action' => 'backup_create', 'backup_id' => 'unexpected_id'], 'unexpected backup_create field');
 expectInvalid($base + ['action' => 'backup_reset', 'backup_id' => 'unexpected_id'], 'unexpected backup_reset field');
-expectInvalid($base + ['action' => 'backup_import', 'file_name' => 'customer-backup.sql', 'file_base64' => str_repeat('A', 100)], 'backup import rejects SQL extension');
+expectInvalid($base + ['action' => 'backup_import', 'file_name' => 'customer-backup.ybk', 'file_base64' => str_repeat('A', 100)], 'backup import rejects YBK extension');
 expectInvalid($base + ['action' => 'backup_import', 'file_name' => 'customer-backup.ybk', 'file_base64' => 'not base64!'], 'backup import rejects malformed base64');
 expectInvalid($base + ['action' => 'backup_restore'], 'restore without backup id');
 expectInvalid($base + ['action' => 'backup_delete', 'backup_id' => '../escape'], 'unsafe backup id');
