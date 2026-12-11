@@ -335,6 +335,12 @@ function yazid_factory_backup_download(PDO $pdo, string $botId, string $adminId,
 
 function yazid_factory_backup_read_owner(PDO $childPdo, string $adminId): ?array
 {
+    // A partially imported/legacy customer database may not contain the admin
+    // table at all. Reset can safely recreate it from the centrally verified
+    // owner ID, so treat an absent table like an absent owner row.
+    $adminTable = $childPdo->query("SHOW TABLES LIKE 'admin'")->fetchColumn();
+    if ($adminTable === false) return null;
+
     $stmt = $childPdo->prepare('SELECT username, password, rule FROM admin WHERE id_admin = ? LIMIT 1');
     $stmt->execute([(int) $adminId]);
     $record = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -446,6 +452,7 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
         ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $id]);
         $restoredChildPdo = yazid_factory_open_child_pdo($stage . '/config.php');
         yazid_factory_backup_preserve_owner($restoredChildPdo, (string) $row['admin_id'], $currentOwnerRecord);
+        $resetStage = 'runtime_swap';
         if (!rename($target, $old)) throw new RuntimeException('ساخت نقطه بازگشت فایل‌های runtime ناموفق بود.');
         if (!rename($stage, $target)) {
             rename($old, $target);
@@ -623,6 +630,7 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
     $dbReset = false;
     $swapped = false;
     $preserveSnapshot = false;
+    $resetStage = 'backup_snapshot';
     try {
         ybf_db_helper(['action' => 'backup_dump', 'bot_id' => $botId, 'admin_id' => $adminId, 'backup_id' => $id]);
         if (is_link($snapshotDump) || !is_file($snapshotDump)
@@ -630,6 +638,7 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
             throw new RuntimeException('نقطه بازگشت دیتابیس ساخته نشد؛ ریست انجام نشد.');
         }
 
+        $resetStage = 'stage_runtime';
         ybf_copy_tree($root, $stage);
         ybf_write_config(
             $stage . '/config.php',
@@ -645,9 +654,11 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
         );
 
         // Mark rollback as required before the helper call: DROP may succeed even if CREATE fails.
+        $resetStage = 'database_reset';
         $dbReset = true;
         ybf_db_helper(['action' => 'backup_reset', 'bot_id' => $botId, 'admin_id' => $adminId]);
 
+        $resetStage = 'fresh_child_init';
         $command = [ybf_php_cli(), $stage . '/panel/factory_child_init.php'];
         $pipes = [];
         $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $stage);
@@ -663,6 +674,7 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
             throw new RuntimeException('ساخت دیتابیس خالی ربات کامل نشد.');
         }
 
+        $resetStage = 'owner_recovery';
         $freshPdo = yazid_factory_open_child_pdo($stage . '/config.php');
         $webCredentials = [];
         if ($adminRecord !== null) {
@@ -686,6 +698,7 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
         }
         $swapped = true;
 
+        $resetStage = 'registry_update';
         $update = $pdo->prepare("UPDATE yazidbot.yazid_bot_instances SET webhook_secret = ? WHERE bot_id = ? AND admin_id = ? AND status = 'paused' AND db_name = ? AND folder = ?");
         $update->execute([$newSecret, (int) $botId, (int) $adminId, $dbName, $folder]);
         if ($update->rowCount() !== 1) throw new RuntimeException('ثبت کلید وب‌هوک جدید در مالکیت همین ربات ناموفق بود.');
@@ -699,6 +712,7 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
         }
         return $result;
     } catch (Throwable $error) {
+        error_log('YAZID factory bot reset failed bot=' . $botId . ' stage=' . $resetStage . ': ' . $error->getMessage());
         if ($swapped && is_dir($old) && !is_link($old)) {
             yazid_factory_backup_remove_tree($target);
             @rename($old, $target);
