@@ -78,14 +78,21 @@ function yazid_factory_issue_web_credentials(PDO $childPdo, string $adminId): ar
     if (!preg_match('/^[1-9]\\d{4,19}$/', $adminId)) {
         throw new InvalidArgumentException('شناسه مدیر ربات معتبر نیست.');
     }
+    $lookup = $childPdo->prepare("SELECT username, rule FROM admin WHERE id_admin = ? LIMIT 1");
+    $lookup->execute([(int) $adminId]);
+    $account = $lookup->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($account) || (string) ($account['rule'] ?? '') !== 'administrator'
+        || trim((string) ($account['username'] ?? '')) === '') {
+        throw new RuntimeException('حساب مدیر پنل تحت وب در دیتابیس ربات پیدا نشد یا معتبر نیست؛ هیچ تغییری اعمال نشد.');
+    }
     $password = bin2hex(random_bytes(16));
     $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => 12]);
-    $update = $childPdo->prepare("UPDATE admin SET username = 'admin', password = ?, rule = 'administrator' WHERE id_admin = ?");
+    $update = $childPdo->prepare("UPDATE admin SET password = ? WHERE id_admin = ? AND rule = 'administrator'");
     $update->execute([$hash, (int) $adminId]);
     if ($update->rowCount() !== 1) {
-        throw new RuntimeException('حساب مدیر پنل تحت وب در دیتابیس ربات پیدا نشد؛ ورود ساخته نشد.');
+        throw new RuntimeException('تغییر رمز مدیر پنل تأیید نشد؛ اطلاعات قبلی دست‌نخورده باقی ماند.');
     }
-    return ['web_username' => 'admin', 'web_password' => $password];
+    return ['web_username' => (string) $account['username'], 'web_password' => $password];
 }
 
 /**
