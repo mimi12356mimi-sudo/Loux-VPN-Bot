@@ -117,6 +117,31 @@ try:
         print("YAZID_DB_BACKUP_DUMP_OK")
         sys.exit(0)
 
+    if action == "backup_reset":
+        if set(request) != {"action", "bot_id", "admin_id"}:
+            fail("Invalid reset fields")
+        admin_id = str(request.get("admin_id", ""))
+        if not re.fullmatch(r"[1-9][0-9]{4,19}", admin_id):
+            fail("Invalid reset owner")
+        row = run_sql(
+            "SELECT CONCAT(db_name, '|', status) FROM " + Q + parent_db + Q + ".yazid_bot_instances "
+            "WHERE bot_id=" + bot_id + " AND admin_id=" + admin_id + " LIMIT 1"
+        )
+        if row != db + "|paused":
+            fail("Reset requires the exact paused owner registry row")
+        exists = run_sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE schema_name='" + db + "'")
+        if exists != "1":
+            fail("Customer database is missing")
+        admins = run_sql("SELECT COUNT(*) FROM " + Q + db + Q + ".admin WHERE id_admin=" + admin_id + " AND rule='administrator'")
+        if admins != "1":
+            fail("Customer database ownership verification failed")
+        # Drop only this customer's schema. The per-bot MySQL account and its
+        # grants are deliberately retained, as are all other customer schemas.
+        run_sql("DROP DATABASE " + Q + db + Q)
+        run_sql("CREATE DATABASE " + Q + db + Q + " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+        print("YAZID_DB_RESET_OK")
+        sys.exit(0)
+
     if action in ("backup_dump", "backup_restore"):
         if set(request) != {"action", "bot_id", "admin_id", "backup_id"}:
             fail("Invalid backup fields")
