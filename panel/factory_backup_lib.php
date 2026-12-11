@@ -328,6 +328,9 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
             throw new RuntimeException('محتوای بکاپ ناقص است.');
         }
         // Reject backups created for another bot/customer before touching this runtime.
+        if (!is_file($target . '/config.php') || is_link($target . '/config.php')) {
+            throw new RuntimeException('فایل تنظیمات ربات مقصد امن نیست.');
+        }
         $currentConfig = ybf_read_child_config($target . '/config.php');
         $archiveConfig = ybf_read_child_config($work . '/runtime/config.php');
         foreach (['dbname', 'usernamedb', 'adminnumber', 'factory_parent_dbname', 'usernamebot'] as $ownerField) {
