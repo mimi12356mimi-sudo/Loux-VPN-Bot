@@ -89,6 +89,49 @@ function yazid_factory_issue_web_credentials(PDO $childPdo, string $adminId): ar
 }
 
 /**
+ * Reset only the standalone bot owner's web-panel password.
+ * The child database and administrator row are validated before any write.
+ */
+function yazid_factory_standalone_reset_web_credentials(PDO $parentPdo, string $botId, string $customerId): array
+{
+    global $domainhosts;
+    if (!preg_match('/^[1-9]\\d{4,14}$/', $botId)
+        || !preg_match('/^[1-9]\\d{4,19}$/', $customerId)) {
+        throw new InvalidArgumentException('شناسه ربات یا مالک معتبر نیست.');
+    }
+    $find = $parentPdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+    $find->execute([(int) $botId, (int) $customerId]);
+    $instance = $find->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($instance)) {
+        throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
+    }
+    [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+    if ($runtimeType !== 'standalone' || $validatedBotId !== $botId
+        || !in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)
+        || $folder !== 'bots/y' . $botId || $dbName !== 'yazid_bot_' . $botId) {
+        throw new RuntimeException('این ربات برای تغییر رمز پنل تحت وب در وضعیت مجاز نیست.');
+    }
+    $botsRoot = realpath(dirname(__DIR__) . '/bots');
+    $target = dirname(__DIR__) . '/' . $folder;
+    if ($botsRoot === false || is_link($target) || !is_dir($target)
+        || realpath($target) !== $botsRoot . '/y' . $botId
+        || is_link($target . '/config.php') || !is_file($target . '/config.php')) {
+        throw new RuntimeException('مسیر دیتابیس ربات برای تغییر رمز امن نیست.');
+    }
+    $childPdo = yazid_factory_open_child_pdo($target . '/config.php');
+    $owner = $childPdo->prepare("SELECT COUNT(*) FROM admin WHERE id_admin = ? AND rule = 'administrator'");
+    $owner->execute([(int) $customerId]);
+    if ((int) $owner->fetchColumn() !== 1) {
+        throw new RuntimeException('مالک مدیر در دیتابیس اختصاصی ربات تأیید نشد؛ هیچ تغییری اعمال نشد.');
+    }
+    $credentials = yazid_factory_issue_web_credentials($childPdo, $customerId);
+    return [
+        'bot_id' => $validatedBotId,
+        'web_panel_url' => 'https://' . (string) $domainhosts . '/' . $folder . '/panel/login.php',
+    ] + $credentials;
+}
+
+/**
  * Provision a customer-owned, standalone YAZID bot.
  *
  * This is deliberately separate from ybf_create(), which provisions reseller
