@@ -4,6 +4,13 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/panel/factory_backup_lib.php';
 require_once dirname(__DIR__) . '/panel/factory_bridge_contract.php';
 
+$backupSource = file_get_contents(dirname(__DIR__) . '/panel/factory_backup_lib.php');
+if (!is_string($backupSource)
+    || substr_count($backupSource, 'yazid_factory_backup_sync_webhook_secret($pdo, $row)') !== 2
+    || !str_contains($backupSource, "SET webhook_secret = ? WHERE bot_id = ? AND admin_id = ? AND status = 'paused'")) {
+    throw new RuntimeException('Backup restore must synchronize the restored child webhook secret with the paused Factory registry');
+}
+
 $downloadContract = yazid_bridge_validate_payload([
     'action' => 'backup_download',
     'bot_id' => '123456789',

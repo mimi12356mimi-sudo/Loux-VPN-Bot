@@ -143,6 +143,66 @@ function yazid_factory_backup_validate_instance(PDO $pdo, string $botId, string 
     return $row;
 }
 
+/**
+ * Keep the central lifecycle registry aligned with the webhook secret restored
+ * from the customer's child database. Resume/restart reads this central value.
+ * The instance is paused during restore, so do not enable its webhook here.
+ */
+function yazid_factory_backup_sync_webhook_secret(PDO $pdo, array $row): string
+{
+    [$botId, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
+    if ($type !== 'standalone' || (string) ($row['status'] ?? '') !== 'paused') {
+        throw new RuntimeException('همگام‌سازی وب‌هوک فقط برای ربات اختصاصی متوقف‌شده مجاز است.');
+    }
+
+    $configPath = dirname(__DIR__) . '/' . $folder . '/config.php';
+    $config = ybf_read_child_config($configPath);
+    $childPdo = new PDO(
+        'mysql:host=' . $config['dbhost'] . ';dbname=' . $config['dbname'] . ';charset=utf8mb4',
+        (string) $config['usernamedb'],
+        (string) $config['passworddb'],
+        [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+        ]
+    );
+
+    $read = $childPdo->prepare("SELECT value FROM config WHERE scope = 'setting' AND name = 'webhook_secret' LIMIT 1");
+    $read->execute();
+    $stored = $read->fetchColumn();
+    $secret = is_string($stored) ? $stored : '';
+    if (!preg_match('/^[a-f0-9]{32,128}$/i', $secret)) {
+        // Older SQL exports may predate the child setting. Preserve the
+        // already-registered secret instead of allowing the next request to
+        // generate a different one behind the lifecycle registry's back.
+        $secret = (string) ($row['webhook_secret'] ?? '');
+        if (!preg_match('/^[a-f0-9]{32,128}$/i', $secret)) {
+            $secret = bin2hex(random_bytes(32));
+        }
+        if ($stored === false) {
+            $saveChild = $childPdo->prepare("INSERT INTO config (scope, name, value) VALUES ('setting', 'webhook_secret', ?)");
+        } else {
+            $saveChild = $childPdo->prepare("UPDATE config SET value = ? WHERE scope = 'setting' AND name = 'webhook_secret'");
+        }
+        $saveChild->execute([$secret]);
+    }
+
+    $saveRegistry = $pdo->prepare("UPDATE yazidbot.yazid_bot_instances
+        SET webhook_secret = ? WHERE bot_id = ? AND admin_id = ? AND status = 'paused'");
+    $saveRegistry->execute([$secret, (int) $botId, (string) $row['admin_id']]);
+
+    $verify = $pdo->prepare("SELECT webhook_secret FROM yazidbot.yazid_bot_instances
+        WHERE bot_id = ? AND admin_id = ? AND status = 'paused' LIMIT 1");
+    $verify->execute([(int) $botId, (string) $row['admin_id']]);
+    $registered = $verify->fetchColumn();
+    if (!is_string($registered) || !hash_equals($secret, $registered)) {
+        throw new RuntimeException('همگام‌سازی کلید وب‌هوک در Factory ناموفق بود.');
+    }
+
+    return $secret;
+}
+
 function yazid_factory_backup_create(PDO $pdo, array $row, string $apiKey): array
 {
     yazid_factory_backup_table($pdo);
@@ -354,6 +414,7 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
             throw new RuntimeException('جایگزینی runtime بازیابی‌شده ناموفق بود.');
         }
         $swapped = true;
+        yazid_factory_backup_sync_webhook_secret($pdo, $row);
         yazid_factory_backup_remove_tree($old);
         @unlink($snapshotDump);
         return ['backup_id' => $backupId, 'restored' => true, 'bot_id' => $botId];
@@ -424,6 +485,7 @@ function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName
             throw new RuntimeException('تنظیم دسترسی امن فایل SQL ناموفق بود.');
         }
         ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $id]);
+        yazid_factory_backup_sync_webhook_secret($pdo, $row);
         return ['bot_id' => $botId, 'imported' => true, 'restored' => true, 'sha256' => hash('sha256', $sql)];
     } catch (Throwable $error) {
         if (is_file($incoming) && !is_link($incoming)) @unlink($incoming);
