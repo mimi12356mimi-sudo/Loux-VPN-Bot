@@ -197,11 +197,11 @@ function yazid_bridge_validate_payload(array $payload): ?string
             || !is_string($payload['bot_id'] ?? null)
             || !preg_match('/^[1-9]\\d{4,14}$/', $payload['bot_id'])
             || !is_string($payload['file_name'] ?? null)
-            || !preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,90}\\.ybk$/i', $payload['file_name'])
+            || !preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,90}\\.sql$/i', $payload['file_name'])
             || !is_string($payload['file_base64'] ?? null)
-            || strlen($payload['file_base64']) > 28 * 1024 * 1024
+            || strlen($payload['file_base64']) > 88 * 1024 * 1024
             || !preg_match('/^[A-Za-z0-9+\\/]+={0,2}$/', $payload['file_base64'])) {
-            return 'Secure backup import fields are invalid.';
+            return 'SQL backup import fields are invalid.';
         }
         return null;
     }
