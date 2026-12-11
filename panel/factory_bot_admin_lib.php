@@ -73,7 +73,7 @@ function yazid_factory_admin_delete(PDO $pdo, array $row, string $apiKey): void
         throw new RuntimeException('مسیر فایل‌های ربات امن نیست؛ حذف متوقف شد.');
     }
 
-    $pdo->prepare("UPDATE yazid_bot_instances SET status = 'deleting' WHERE id = ? AND admin_id = ?")
+    $pdo->prepare("UPDATE yazidbot.yazid_bot_instances SET status = 'deleting' WHERE id = ? AND admin_id = ?")
         ->execute([(int) $row['id'], (string) $row['admin_id']]);
     $hookDelete = ybf_telegram('deleteWebhook', ['drop_pending_updates' => true], $token);
     if (empty($hookDelete['ok']) && stripos((string) ($hookDelete['description'] ?? ''), 'webhook is not set') === false) {
@@ -106,7 +106,7 @@ function yazid_factory_admin_delete(PDO $pdo, array $row, string $apiKey): void
             $pdo->prepare('DELETE FROM botsaz WHERE bot_token = ? AND id_user = ?')
                 ->execute([$token, (string) $row['admin_id']]);
         }
-        $pdo->prepare('DELETE FROM yazid_bot_instances WHERE id = ? AND admin_id = ?')
+        $pdo->prepare('DELETE FROM yazidbot.yazid_bot_instances WHERE id = ? AND admin_id = ?')
             ->execute([(int) $row['id'], (string) $row['admin_id']]);
         $pdo->commit();
     } catch (Throwable $e) {
