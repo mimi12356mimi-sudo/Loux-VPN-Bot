@@ -196,9 +196,19 @@ try:
                 run_sql("CREATE DATABASE " + Q + db + Q + " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
             elif database_exists != "1":
                 fail("Customer database state is invalid")
+            restore_command = [MYSQL, "--defaults-file=" + AUTH, "--protocol=socket", db]
+            # MySQL 8.4 rejects legacy non-unique referenced keys by default.
+            # Suite's historical payment schema contains such a foreign key;
+            # allow it only for this isolated restore session, preserving the FK.
+            server_version = run_sql("SELECT VERSION()")
+            version_match = re.match(r"^(\\d+)\\.(\\d+)", server_version)
+            if (version_match and version_match.group(1) == "8"
+                    and int(version_match.group(2)) >= 4
+                    and "mariadb" not in server_version.lower()):
+                restore_command.insert(1, "--init-command=SET SESSION restrict_fk_on_non_standard_key=OFF")
             with open(source, "rb") as sql_input:
                 result = subprocess.run(
-                    [MYSQL, "--defaults-file=" + AUTH, "--protocol=socket", db],
+                    restore_command,
                     stdin=sql_input, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=900
                 )
             if result.returncode != 0:
