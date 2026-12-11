@@ -32,11 +32,12 @@ file_put_contents($target . '/index.php', "<?php\n");
 
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-$pdo->exec("CREATE TABLE yazid_bot_instances (
+$pdo->exec("ATTACH DATABASE ':memory:' AS yazidbot");
+$pdo->exec("CREATE TABLE yazidbot.yazid_bot_instances (
     id INTEGER PRIMARY KEY, bot_id INTEGER, bot_username TEXT, admin_id INTEGER,
     db_name TEXT, folder TEXT, token_cipher TEXT, webhook_secret TEXT, status TEXT
 )");
-$insert = $pdo->prepare("INSERT INTO yazid_bot_instances
+$insert = $pdo->prepare("INSERT INTO yazidbot.yazid_bot_instances
     (id, bot_id, bot_username, admin_id, db_name, folder, token_cipher, webhook_secret, status)
     VALUES (1, ?, ?, ?, ?, ?, ?, ?, 'active')");
 $insert->execute([

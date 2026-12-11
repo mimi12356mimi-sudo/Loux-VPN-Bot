@@ -368,6 +368,28 @@ try {
             $result = ['bot_id' => $validatedBotId, 'username' => $username, 'status' => $instanceStatus, 'recovered' => true, 'deletion_retry_required' => $instanceStatus === 'deleting'];
         } elseif ($action === 'provision') {
             $result = yazid_factory_standalone_create($pdo, (string) $decoded['bot_token'], $customerId);
+        } elseif ($action === 'web_credentials_reset') {
+            $result = yazid_factory_standalone_reset_web_credentials($pdo, (string) $decoded['bot_id'], $customerId);
+        } elseif ($action === 'primary_web_credentials_reset') {
+            $admin = $pdo->prepare("SELECT rule FROM admin WHERE id_admin = ? LIMIT 1");
+            $admin->execute([(int) $customerId]);
+            if ((string) $admin->fetchColumn() !== 'administrator') {
+                throw new RuntimeException('دسترسی مدیر اصلی به ربات مرکزی تأیید نشد.');
+            }
+            $identity = ybf_telegram('getMe', [], (string) $APIKEY);
+            if (empty($identity['ok']) || empty($identity['result']['id']) || empty($identity['result']['username'])) {
+                throw new RuntimeException('هویت ربات اصلی از تلگرام دریافت نشد.');
+            }
+            $username = preg_replace('/[^A-Za-z0-9_]/', '', (string) $identity['result']['username']);
+            if ($username === '' || (isset($usernamebot) && (string) $usernamebot !== '' && strcasecmp($username, (string) $usernamebot) !== 0)) {
+                throw new RuntimeException('هویت ربات تلگرام با تنظیمات ربات اصلی YAZID یکسان نیست.');
+            }
+            $credentials = yazid_factory_reset_existing_web_credentials($pdo, $customerId);
+            $result = [
+                'bot_id' => (string) $identity['result']['id'],
+                'username' => $username,
+                'web_panel_url' => 'https://' . (string) $domainhosts . '/panel/login.php',
+            ] + $credentials;
         } elseif (in_array($action, ['token_rotate', 'admin_change', 'transfer'], true)) {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');

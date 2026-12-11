@@ -37,7 +37,11 @@ expectValid($base + ['action' => 'settings_update', 'settings' => ['button_icons
 
 
 expectInvalid($base + ['action' => 'token_rotate', 'bot_token' => 'wrong'], 'invalid token rotation');
-expectInvalid($base + ['action' => 'web_credentials_reset'], 'removed web credential reset action');
+expectValid($base + ['action' => 'web_credentials_reset'], 'web_credentials_reset');
+expectValid(['action' => 'primary_web_credentials_reset', 'customer_telegram_id' => '123456789'], 'primary_web_credentials_reset');
+expectInvalid($base + ['action' => 'web_credentials_reset', 'extra' => 'field'], 'web credential reset rejects extra fields');
+expectInvalid(['action' => 'primary_web_credentials_reset', 'customer_telegram_id' => '123456789', 'bot_id' => '987654321'], 'primary web credential reset rejects bot id');
+expectInvalid(['action' => 'web_credentials_reset', 'customer_telegram_id' => '123456789', 'bot_id' => 'bad'], 'web credential reset rejects invalid bot id');
 expectInvalid($base + ['action' => 'transfer', 'new_owner_telegram_id' => '123456789'], 'transfer to same owner');
 expectInvalid($base + ['action' => 'backup_sql_export', 'backup_id' => 'unexpected_id'], 'unexpected backup_sql_export field');
 expectInvalid($base + ['action' => 'backup_create', 'backup_id' => 'unexpected_id'], 'unexpected backup_create field');
