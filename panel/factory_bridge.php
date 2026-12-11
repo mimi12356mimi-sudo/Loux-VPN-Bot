@@ -447,6 +447,44 @@ try {
                 }
                 $result = ['bot_id' => $validatedBotId, 'new_owner_telegram_id' => $newOwner, 'transferred' => true];
             }
+        } elseif ($action === 'backup_sql_export_orphan') {
+            $botId = (string) $decoded['bot_id'];
+            $adminId = $customerId;
+            $root = dirname(__DIR__);
+            $botsRoot = realpath($root . '/bots');
+            $target = $root . '/bots/y' . $botId;
+            if ($botsRoot === false || is_link($target) || !is_dir($target)
+                || realpath($target) !== $botsRoot . '/y' . $botId
+                || !is_file($target . '/config.php') || is_link($target . '/config.php')) {
+                throw new RuntimeException('مسیر ربات برای بکاپ امن نیست.');
+            }
+            $childPdo = yazid_factory_open_child_pdo($target . '/config.php');
+            $ownerCheck = $childPdo->prepare("SELECT COUNT(*) FROM admin WHERE id_admin = ? AND rule = 'administrator'");
+            $ownerCheck->execute([(int) $adminId]);
+            if ((int) $ownerCheck->fetchColumn() !== 1) {
+                throw new RuntimeException('مالکیت ربات در دیتابیس اختصاصی تأیید نشد.');
+            }
+            $backupId = bin2hex(random_bytes(16));
+            $dump = '/var/lib/yazid-factory/backups/dump-' . $botId . '-' . $backupId . '.sql';
+            try {
+                ybf_db_helper(['action' => 'backup_dump_orphan', 'bot_id' => $botId,
+                    'admin_id' => $adminId, 'backup_id' => $backupId]);
+                if (is_link($dump) || !is_file($dump)) {
+                    throw new RuntimeException('فایل SQL دیتابیس ساخته نشد.');
+                }
+                $size = filesize($dump);
+                if (!is_int($size) || $size < 20 || $size > 48 * 1024 * 1024) {
+                    throw new RuntimeException('حجم فایل SQL برای ارسال تلگرام معتبر نیست.');
+                }
+                $sql = file_get_contents($dump);
+                if (!is_string($sql) || strlen($sql) !== $size) {
+                    throw new RuntimeException('خواندن کامل فایل SQL ناموفق بود.');
+                }
+                $result = ['bot_id' => $botId, 'file_name' => 'YAZID-' . $botId . '-' . gmdate('Ymd-His') . '.sql',
+                    'file_size' => $size, 'sha256' => hash('sha256', $sql), 'file_base64' => base64_encode($sql)];
+            } finally {
+                if (is_file($dump) && !is_link($dump)) @unlink($dump);
+            }
         } elseif (str_starts_with($action, 'backup_')) {
             $botId = (string) $decoded['bot_id'];
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
