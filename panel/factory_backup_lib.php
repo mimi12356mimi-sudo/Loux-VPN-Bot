@@ -384,8 +384,7 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
 }
 
 /**
- * Import a customer-supplied encrypted .ybk archive into this bot's private
- * backup catalog, then restore it through the same rollback-protected path.
+ * Import a customer-supplied SQL dump into this bot's database with rollback protection.
  */
 function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName, string $fileBase64): array
 {
@@ -411,6 +410,7 @@ function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName
     $incoming = $storage . '/restore-' . $botId . '-' . $id . '.sql';
     $rollbackId = bin2hex(random_bytes(16));
     $rollback = $storage . '/restore-' . $botId . '-' . $rollbackId . '.sql';
+    $preserveRollback = false;
     try {
         ybf_db_helper(['action' => 'backup_dump', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $snapshotId]);
         if (!is_file($snapshot) || is_link($snapshot) || !copy($snapshot, $rollback)) {
@@ -430,13 +430,14 @@ function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName
                 ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $rollbackId]);
             } catch (Throwable $rollbackError) {
                 error_log('YAZID SQL import rollback failed for bot ' . $botId . ': ' . $rollbackError->getMessage());
+                $preserveRollback = true;
                 throw new RuntimeException('ایمپورت ناموفق بود و بازگردانی اضطراری هم خطا داد؛ فایل اضطراری روی سرور حفظ شده است.');
             }
         }
         throw $error;
     } finally {
         if (is_file($snapshot) && !is_link($snapshot)) @unlink($snapshot);
-        if (is_file($rollback) && !is_link($rollback)) @unlink($rollback);
+        if (!$preserveRollback && is_file($rollback) && !is_link($rollback)) @unlink($rollback);
         if (is_file($incoming) && !is_link($incoming)) @unlink($incoming);
     }
 }
