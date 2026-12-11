@@ -191,6 +191,11 @@ try:
                 fail("Restore SQL file is missing or unsafe")
             if os.path.getsize(source) > 64 * 1024 * 1024:
                 fail("Restore SQL file is too large")
+            database_exists = run_sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE schema_name='" + db + "'")
+            if database_exists == "0":
+                run_sql("CREATE DATABASE " + Q + db + Q + " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
+            elif database_exists != "1":
+                fail("Customer database state is invalid")
             with open(source, "rb") as sql_input:
                 result = subprocess.run(
                     [MYSQL, "--defaults-file=" + AUTH, "--protocol=socket", db],
