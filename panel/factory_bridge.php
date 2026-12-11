@@ -570,36 +570,45 @@ try {
             $find = $pdo->prepare('SELECT * FROM yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
-            if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
-            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
-            if ($runtimeType !== 'standalone') throw new RuntimeException('این عملیات فقط برای ربات اختصاصی مجاز است.');
-            $instanceStatus = (string) ($instance['status'] ?? '');
-            if (!in_array($instanceStatus, ['active', 'paused'], true)
-                && !($operation === 'delete' && $instanceStatus === 'deleting')) {
-                throw new RuntimeException('وضعیت فعلی ربات اجازه این عملیات را نمی‌دهد.');
-            }
-            $botToken = yazid_factory_admin_decrypt_token((string) $instance['token_cipher'], (string) $APIKEY);
-            $hookUrl = 'https://' . $domainhosts . '/' . $folder . '/index.php?secret=' . (string) $instance['webhook_secret'];
-
-            if ($operation === 'pause') {
-                $hook = ybf_telegram('deleteWebhook', ['drop_pending_updates' => false], $botToken);
-                if (empty($hook['ok']) && stripos((string) ($hook['description'] ?? ''), 'webhook is not set') === false) {
-                    throw new RuntimeException('توقف وب‌هوک ربات ناموفق بود.');
+            if (!is_array($instance)) {
+                // Deletion is idempotent: a previous attempt or a manual Suite-side
+                // deletion may already have removed the instance. Report success so
+                // Factory can finish purging its expired-trial record.
+                if ($operation !== 'delete') {
+                    throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
                 }
-                $pdo->prepare("UPDATE yazid_bot_instances SET status = 'paused' WHERE bot_id = ? AND admin_id = ?")
-                    ->execute([(int) $validatedBotId, $customerId]);
-            } elseif ($operation === 'resume' || $operation === 'restart') {
-                if ($operation === 'restart') {
-                    ybf_telegram('deleteWebhook', ['drop_pending_updates' => false], $botToken);
-                }
-                $hook = ybf_telegram('setWebhook', ['url' => $hookUrl], $botToken);
-                if (empty($hook['ok'])) throw new RuntimeException('فعال‌سازی وب‌هوک ربات ناموفق بود.');
-                $pdo->prepare("UPDATE yazid_bot_instances SET status = 'active' WHERE bot_id = ? AND admin_id = ?")
-                    ->execute([(int) $validatedBotId, $customerId]);
+                $result = ['bot_id' => $botId, 'operation' => 'delete', 'status' => 'already_deleted'];
             } else {
-                yazid_factory_admin_delete($pdo, $instance, (string) $APIKEY);
+                [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+                if ($runtimeType !== 'standalone') throw new RuntimeException('این عملیات فقط برای ربات اختصاصی مجاز است.');
+                $instanceStatus = (string) ($instance['status'] ?? '');
+                if (!in_array($instanceStatus, ['active', 'paused'], true)
+                    && !($operation === 'delete' && $instanceStatus === 'deleting')) {
+                    throw new RuntimeException('وضعیت فعلی ربات اجازه این عملیات را نمی‌دهد.');
+                }
+                $botToken = yazid_factory_admin_decrypt_token((string) $instance['token_cipher'], (string) $APIKEY);
+                $hookUrl = 'https://' . $domainhosts . '/' . $folder . '/index.php?secret=' . (string) $instance['webhook_secret'];
+
+                if ($operation === 'pause') {
+                    $hook = ybf_telegram('deleteWebhook', ['drop_pending_updates' => false], $botToken);
+                    if (empty($hook['ok']) && stripos((string) ($hook['description'] ?? ''), 'webhook is not set') === false) {
+                        throw new RuntimeException('توقف وب‌هوک ربات ناموفق بود.');
+                    }
+                    $pdo->prepare("UPDATE yazid_bot_instances SET status = 'paused' WHERE bot_id = ? AND admin_id = ?")
+                        ->execute([(int) $validatedBotId, $customerId]);
+                } elseif ($operation === 'resume' || $operation === 'restart') {
+                    if ($operation === 'restart') {
+                        ybf_telegram('deleteWebhook', ['drop_pending_updates' => false], $botToken);
+                    }
+                    $hook = ybf_telegram('setWebhook', ['url' => $hookUrl], $botToken);
+                    if (empty($hook['ok'])) throw new RuntimeException('فعال‌سازی وب‌هوک ربات ناموفق بود.');
+                    $pdo->prepare("UPDATE yazid_bot_instances SET status = 'active' WHERE bot_id = ? AND admin_id = ?")
+                        ->execute([(int) $validatedBotId, $customerId]);
+                } else {
+                    yazid_factory_admin_delete($pdo, $instance, (string) $APIKEY);
+                }
+                $result = ['bot_id' => $validatedBotId, 'operation' => $operation, 'status' => $operation === 'delete' ? 'deleted' : ($operation === 'pause' ? 'paused' : 'active')];
             }
-            $result = ['bot_id' => $validatedBotId, 'operation' => $operation, 'status' => $operation === 'delete' ? 'deleted' : ($operation === 'pause' ? 'paused' : 'active')];
         }
 
         $response = ['ok' => true, 'instance' => $result];
