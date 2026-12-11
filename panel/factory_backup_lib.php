@@ -386,3 +386,150 @@ function yazid_factory_backup_delete(PDO $pdo, string $botId, string $adminId, s
     $pdo->prepare('DELETE FROM yazid_factory_backups WHERE id = ? AND bot_id = ? AND admin_id = ?')
         ->execute([$backupId, (int) $botId, $adminId]);
 }
+
+
+/**
+ * Reset one paused standalone bot to a clean Suite runtime while preserving
+ * its Telegram identity, owner, database account, and Factory registry row.
+ * A private SQL snapshot and the old runtime directory are retained until
+ * the fresh runtime and registry webhook secret have both been verified.
+ */
+function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
+{
+    global $dbhost, $dbname, $domainhosts;
+    [$botId, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
+    $adminId = (string) ($row['admin_id'] ?? '');
+    if ($type !== 'standalone' || (string) ($row['status'] ?? '') !== 'paused') {
+        throw new RuntimeException('برای شروع دوباره امن، ابتدا همین ربات را متوقف کن.');
+    }
+    if ($folder !== 'bots/y' . $botId || $dbName !== 'yazid_bot_' . $botId
+        || !preg_match('/^[1-9][0-9]{4,19}$/', $adminId)) {
+        throw new RuntimeException('مشخصات اختصاصی ربات برای ریست امن معتبر نیست.');
+    }
+
+    $root = dirname(__DIR__);
+    $botsRoot = realpath($root . '/bots');
+    $target = $root . '/' . $folder;
+    if ($botsRoot === false || is_link($target) || !is_dir($target)
+        || realpath($target) !== $botsRoot . '/y' . $botId
+        || !is_file($target . '/config.php') || is_link($target . '/config.php')) {
+        throw new RuntimeException('مسیر فایل‌های همین ربات امن نیست؛ هیچ تغییری اعمال نشد.');
+    }
+
+    $config = ybf_read_child_config($target . '/config.php');
+    if ((string) $config['dbname'] !== $dbName
+        || (string) $config['usernamedb'] !== 'yzb_' . $botId
+        || (string) $config['adminnumber'] !== $adminId
+        || (string) $config['factory_parent_dbname'] !== (string) $dbname) {
+        throw new RuntimeException('تنظیمات دیتابیس یا مالکیت با رکورد مرکزی یکسان نیست.');
+    }
+
+    $childPdo = yazid_factory_open_child_pdo($target . '/config.php');
+    $adminStmt = $childPdo->prepare('SELECT username, password, rule FROM admin WHERE id_admin = ? LIMIT 1');
+    $adminStmt->execute([(int) $adminId]);
+    $adminRecord = $adminStmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($adminRecord) || (string) $adminRecord['rule'] !== 'administrator'
+        || (string) $adminRecord['password'] === '') {
+        throw new RuntimeException('مالک ربات در دیتابیس اختصاصی تأیید نشد؛ ریست متوقف شد.');
+    }
+
+    $token = yazid_factory_admin_decrypt_token((string) $row['token_cipher'], $apiKey);
+    $identity = ybf_telegram('getMe', [], $token);
+    if (empty($identity['ok']) || (string) ($identity['result']['id'] ?? '') !== $botId
+        || strcasecmp((string) ($identity['result']['username'] ?? ''), (string) $row['bot_username']) !== 0) {
+        throw new RuntimeException('توکن ذخیره‌شده با هویت همین ربات مطابقت ندارد.');
+    }
+
+    $id = bin2hex(random_bytes(16));
+    $snapshotDump = yazid_factory_backup_storage() . '/dump-' . $botId . '-' . $id . '.sql';
+    $restoreSql = yazid_factory_backup_storage() . '/restore-' . $botId . '-' . $id . '.sql';
+    $stage = $botsRoot . '/.yazid-reset-stage-' . $botId . '-' . $id;
+    $old = $botsRoot . '/.yazid-reset-old-' . $botId . '-' . $id;
+    $dbReset = false;
+    $swapped = false;
+    try {
+        ybf_db_helper(['action' => 'backup_dump', 'bot_id' => $botId, 'admin_id' => $adminId, 'backup_id' => $id]);
+        if (is_link($snapshotDump) || !is_file($snapshotDump)
+            || filesize($snapshotDump) < 20 || filesize($snapshotDump) > YAZID_FACTORY_BACKUP_MAX_BYTES) {
+            throw new RuntimeException('نقطه بازگشت دیتابیس ساخته نشد؛ ریست انجام نشد.');
+        }
+
+        ybf_copy_tree($root, $stage);
+        ybf_write_config(
+            $stage . '/config.php',
+            (string) $config['dbhost'],
+            $dbName,
+            (string) $config['usernamedb'],
+            (string) $config['passworddb'],
+            $token,
+            $adminId,
+            (string) $config['domainhosts'],
+            (string) $config['usernamebot'],
+            (string) $config['factory_parent_dbname']
+        );
+
+        ybf_db_helper(['action' => 'backup_reset', 'bot_id' => $botId, 'admin_id' => $adminId]);
+        $dbReset = true;
+
+        $command = [ybf_php_cli(), $stage . '/panel/factory_child_init.php'];
+        $pipes = [];
+        $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $stage);
+        if (!is_resource($process)) throw new RuntimeException('اجرای راه‌اندازی دیتابیس تازه ناموفق بود.');
+        fclose($pipes[0]);
+        $stdout = stream_get_contents($pipes[1]);
+        $stderr = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exitCode = proc_close($process);
+        if ($exitCode !== 0 || !str_contains((string) $stdout, 'YAZID_CHILD_INIT_OK')) {
+            error_log('YAZID factory bot reset init failed: ' . trim((string) $stderr));
+            throw new RuntimeException('ساخت دیتابیس خالی ربات کامل نشد.');
+        }
+
+        $freshPdo = yazid_factory_open_child_pdo($stage . '/config.php');
+        $preserveAdmin = $freshPdo->prepare("UPDATE admin SET username = ?, password = ?, rule = 'administrator' WHERE id_admin = ?");
+        $preserveAdmin->execute([(string) $adminRecord['username'], (string) $adminRecord['password'], (int) $adminId]);
+        if ($preserveAdmin->rowCount() !== 1) throw new RuntimeException('حفظ حساب مدیر ربات ناموفق بود.');
+        $secretStmt = $freshPdo->prepare("SELECT value FROM config WHERE scope = 'setting' AND name = 'webhook_secret' LIMIT 1");
+        $secretStmt->execute();
+        $newSecret = (string) $secretStmt->fetchColumn();
+        if (!preg_match('/^[a-f0-9]{64}$/', $newSecret)) throw new RuntimeException('کلید وب‌هوک ربات تازه معتبر نیست.');
+
+        if (!rename($target, $old)) throw new RuntimeException('ساخت نقطه بازگشت فایل‌های ربات ناموفق بود.');
+        if (!rename($stage, $target)) {
+            @rename($old, $target);
+            throw new RuntimeException('جایگزینی فایل‌های ربات تازه ناموفق بود.');
+        }
+        $swapped = true;
+
+        $update = $pdo->prepare("UPDATE yazidbot.yazid_bot_instances SET webhook_secret = ? WHERE bot_id = ? AND admin_id = ? AND status = 'paused' AND db_name = ? AND folder = ?");
+        $update->execute([$newSecret, (int) $botId, (int) $adminId, $dbName, $folder]);
+        if ($update->rowCount() !== 1) throw new RuntimeException('ثبت کلید وب‌هوک جدید در مالکیت همین ربات ناموفق بود.');
+
+        yazid_factory_backup_remove_tree($old);
+        @unlink($snapshotDump);
+        return ['bot_id' => $botId, 'reset' => true, 'status' => 'paused'];
+    } catch (Throwable $error) {
+        if ($swapped && is_dir($old) && !is_link($old)) {
+            yazid_factory_backup_remove_tree($target);
+            @rename($old, $target);
+        } elseif (is_dir($old) && !is_dir($target)) {
+            @rename($old, $target);
+        }
+        if ($dbReset && is_file($snapshotDump) && !is_link($snapshotDump)) {
+            try {
+                if (!copy($snapshotDump, $restoreSql)) throw new RuntimeException('کپی نقطه بازگشت دیتابیس ناموفق بود.');
+                chmod($restoreSql, 0600);
+                ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => $adminId, 'backup_id' => $id]);
+            } catch (Throwable $rollbackError) {
+                error_log('YAZID factory bot reset database rollback failed bot=' . $botId . ': ' . $rollbackError->getMessage());
+                throw new RuntimeException('ریست کامل نشد و بازیابی خودکار دیتابیس نیاز به بررسی مدیر سرور دارد. فایل نقطه‌بازگشت حفظ شده است.');
+            }
+        }
+        throw $error;
+    } finally {
+        if (is_file($restoreSql) && !is_link($restoreSql)) @unlink($restoreSql);
+        if (is_file($snapshotDump) && !is_link($snapshotDump)) @unlink($snapshotDump);
+        yazid_factory_backup_remove_tree($stage);
+    }
+}
