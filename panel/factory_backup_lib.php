@@ -387,36 +387,58 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
  * Import a customer-supplied encrypted .ybk archive into this bot's private
  * backup catalog, then restore it through the same rollback-protected path.
  */
-function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName, string $fileBase64, string $apiKey): array
+function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName, string $fileBase64): array
 {
-    yazid_factory_backup_table($pdo);
     [$botId, $folder, $dbName, $type] = yazid_factory_admin_validate_row($row);
     if ($type !== 'standalone' || (string) ($row['status'] ?? '') !== 'paused') {
         throw new RuntimeException('برای ایمپورت امن، همین ربات باید متوقف باشد.');
     }
-    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,90}\.ybk$/i', $fileName)
-        || strlen($fileBase64) > 28 * 1024 * 1024) {
-        throw new InvalidArgumentException('نام یا حجم فایل بکاپ معتبر نیست.');
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,90}\.sql$/i', $fileName)
+        || strlen($fileBase64) > 88 * 1024 * 1024) {
+        throw new InvalidArgumentException('فقط فایل SQL معتبر با حداکثر حجم ۶۴ مگابایت مجاز است.');
     }
-    $blob = base64_decode($fileBase64, true);
-    if (!is_string($blob) || strlen($blob) < 37 || strlen($blob) > 20 * 1024 * 1024
-        || substr($blob, 0, 9) !== 'YAZIDBKP1') {
-        throw new RuntimeException('فایل باید بکاپ امن YAZID با حجم حداکثر ۲۰ مگابایت باشد.');
+    $sql = base64_decode($fileBase64, true);
+    if (!is_string($sql) || strlen($sql) < 20 || strlen($sql) > 64 * 1024 * 1024
+        || str_contains($sql, "\0")
+        || preg_match('/(?:^|[;\s])(?:USE|CREATE\s+DATABASE|DROP\s+DATABASE|GRANT|REVOKE|CREATE\s+USER|DROP\s+USER)\b/i', $sql)
+        || preg_match('/DEFINER\s*=|SQL SECURITY DEFINER/i', $sql)) {
+        throw new RuntimeException('فایل SQL معتبر یا ایمن نیست؛ هیچ تغییری اعمال نشد.');
     }
-    yazid_factory_backup_decrypt($blob, $apiKey);
-    $count = $pdo->prepare('SELECT COUNT(*) FROM yazid_factory_backups WHERE bot_id = ? AND admin_id = ?');
-    $count->execute([(int) $botId, (int) $row['admin_id']]);
-    if ((int) $count->fetchColumn() >= 20) {
-        throw new RuntimeException('سقف ۲۰ نسخه بکاپ برای این ربات پر شده است؛ ابتدا یک نسخه قدیمی را حذف کن.');
+    $storage = yazid_factory_backup_storage();
+    $id = bin2hex(random_bytes(16));
+    $snapshotId = bin2hex(random_bytes(16));
+    $snapshot = $storage . '/dump-' . $botId . '-' . $snapshotId . '.sql';
+    $incoming = $storage . '/restore-' . $botId . '-' . $id . '.sql';
+    $rollbackId = bin2hex(random_bytes(16));
+    $rollback = $storage . '/restore-' . $botId . '-' . $rollbackId . '.sql';
+    try {
+        ybf_db_helper(['action' => 'backup_dump', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $snapshotId]);
+        if (!is_file($snapshot) || is_link($snapshot) || !copy($snapshot, $rollback)) {
+            throw new RuntimeException('ساخت بکاپ اضطراری قبل از ایمپورت ناموفق بود.');
+        }
+        if (file_put_contents($incoming, $sql, LOCK_EX) !== strlen($sql)) {
+            throw new RuntimeException('ذخیره فایل SQL برای بازیابی ناموفق بود.');
+        }
+        @chown($incoming, 33, 33);
+        @chmod($incoming, 0600);
+        ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $id]);
+        return ['bot_id' => $botId, 'imported' => true, 'restored' => true, 'sha256' => hash('sha256', $sql)];
+    } catch (Throwable $error) {
+        if (is_file($incoming) && !is_link($incoming)) @unlink($incoming);
+        if (is_file($rollback) && !is_link($rollback)) {
+            try {
+                ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $rollbackId]);
+            } catch (Throwable $rollbackError) {
+                error_log('YAZID SQL import rollback failed for bot ' . $botId . ': ' . $rollbackError->getMessage());
+                throw new RuntimeException('ایمپورت ناموفق بود و بازگردانی اضطراری هم خطا داد؛ فایل اضطراری روی سرور حفظ شده است.');
+            }
+        }
+        throw $error;
+    } finally {
+        if (is_file($snapshot) && !is_link($snapshot)) @unlink($snapshot);
+        if (is_file($rollback) && !is_link($rollback)) @unlink($rollback);
+        if (is_file($incoming) && !is_link($incoming)) @unlink($incoming);
     }
-    $backupId = bin2hex(random_bytes(16));
-    $storedName = 'backup-' . $botId . '-' . $backupId . '.ybk';
-    $insert = $pdo->prepare('INSERT INTO yazid_factory_backups (id, bot_id, admin_id, file_name, sha256, file_size, file_blob) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    $insert->execute([$backupId, (int) $botId, (int) $row['admin_id'], $storedName, hash('sha256', $blob), strlen($blob), $blob]);
-
-    // Restore verifies archive paths and bot ownership and creates an emergency rollback point.
-    yazid_factory_backup_restore($pdo, $row, $backupId, $apiKey);
-    return ['backup_id' => $backupId, 'bot_id' => $botId, 'imported' => true, 'restored' => true];
 }
 
 function yazid_factory_backup_delete(PDO $pdo, string $botId, string $adminId, string $backupId): void
