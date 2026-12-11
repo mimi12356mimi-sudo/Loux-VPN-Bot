@@ -333,6 +333,40 @@ function yazid_factory_backup_download(PDO $pdo, string $botId, string $adminId,
     return ['backup_id' => $backupId, 'file_name' => (string) $row['file_name'], 'file_size' => strlen($blob), 'file_base64' => base64_encode($blob)];
 }
 
+function yazid_factory_backup_read_owner(PDO $childPdo, string $adminId): ?array
+{
+    $stmt = $childPdo->prepare('SELECT username, password, rule FROM admin WHERE id_admin = ? LIMIT 1');
+    $stmt->execute([(int) $adminId]);
+    $record = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($record) || (string) ($record['rule'] ?? '') !== 'administrator'
+        || (string) ($record['password'] ?? '') === '') {
+        return null;
+    }
+    return ['username' => (string) $record['username'], 'password' => (string) $record['password']];
+}
+
+/**
+ * Restore only the registry owner account after a database import/restore.
+ * Other administrator accounts and their credentials are never modified.
+ */
+function yazid_factory_backup_preserve_owner(PDO $childPdo, string $adminId, ?array $ownerRecord): void
+{
+    if ($ownerRecord !== null
+        && (string) ($ownerRecord['username'] ?? '') !== ''
+        && (string) ($ownerRecord['password'] ?? '') !== '') {
+        $stmt = $childPdo->prepare(
+            "INSERT INTO admin (id_admin, username, password, rule) VALUES (?, ?, ?, 'administrator')
+             ON DUPLICATE KEY UPDATE username = VALUES(username), password = VALUES(password), rule = 'administrator'"
+        );
+        $stmt->execute([(int) $adminId, (string) $ownerRecord['username'], (string) $ownerRecord['password']]);
+        return;
+    }
+
+    if (yazid_factory_backup_read_owner($childPdo, $adminId) === null) {
+        throw new RuntimeException('بکاپ حساب مدیر مالک را ندارد؛ بازیابی برای جلوگیری از قفل‌شدن مالک متوقف شد.');
+    }
+}
+
 function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, string $apiKey): array
 {
     yazid_factory_backup_table($pdo);
@@ -398,6 +432,8 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
                 throw new RuntimeException('این فایل بکاپ متعلق به همین ربات و مالک نیست؛ هیچ تغییری اعمال نشد.');
             }
         }
+        $currentChildPdo = yazid_factory_open_child_pdo($target . '/config.php');
+        $currentOwnerRecord = yazid_factory_backup_read_owner($currentChildPdo, (string) $row['admin_id']);
         $sqlSize = filesize($sql);
         if (!is_int($sqlSize) || $sqlSize > YAZID_FACTORY_BACKUP_MAX_BYTES) {
             throw new RuntimeException('فایل دیتابیس بازیابی بیش از حد بزرگ است.');
@@ -408,6 +444,8 @@ function yazid_factory_backup_restore(PDO $pdo, array $row, string $backupId, st
         if (!copy($sql, $restoreSql)) throw new RuntimeException('آماده‌سازی فایل SQL بازیابی ناموفق بود.');
         chmod($restoreSql, 0600);
         ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $id]);
+        $restoredChildPdo = yazid_factory_open_child_pdo($stage . '/config.php');
+        yazid_factory_backup_preserve_owner($restoredChildPdo, (string) $row['admin_id'], $currentOwnerRecord);
         if (!rename($target, $old)) throw new RuntimeException('ساخت نقطه بازگشت فایل‌های runtime ناموفق بود.');
         if (!rename($stage, $target)) {
             rename($old, $target);
@@ -465,6 +503,12 @@ function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName
         throw new RuntimeException('فایل SQL معتبر یا ایمن نیست؛ هیچ تغییری اعمال نشد.');
     }
     $storage = yazid_factory_backup_storage();
+    $currentConfigPath = dirname(__DIR__) . '/' . $folder . '/config.php';
+    if (!is_file($currentConfigPath) || is_link($currentConfigPath)) {
+        throw new RuntimeException('فایل تنظیمات ربات برای حفظ حساب مالک امن نیست.');
+    }
+    $currentChildPdo = yazid_factory_open_child_pdo($currentConfigPath);
+    $currentOwnerRecord = yazid_factory_backup_read_owner($currentChildPdo, (string) $row['admin_id']);
     $id = bin2hex(random_bytes(16));
     $snapshotId = bin2hex(random_bytes(16));
     $snapshot = $storage . '/dump-' . $botId . '-' . $snapshotId . '.sql';
@@ -485,6 +529,8 @@ function yazid_factory_backup_import_file(PDO $pdo, array $row, string $fileName
             throw new RuntimeException('تنظیم دسترسی امن فایل SQL ناموفق بود.');
         }
         ybf_db_helper(['action' => 'backup_restore', 'bot_id' => $botId, 'admin_id' => (string) $row['admin_id'], 'backup_id' => $id]);
+        $restoredChildPdo = yazid_factory_open_child_pdo($currentConfigPath);
+        yazid_factory_backup_preserve_owner($restoredChildPdo, (string) $row['admin_id'], $currentOwnerRecord);
         yazid_factory_backup_sync_webhook_secret($pdo, $row);
         return ['bot_id' => $botId, 'imported' => true, 'restored' => true, 'sha256' => hash('sha256', $sql)];
     } catch (Throwable $error) {
@@ -560,13 +606,7 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
     }
 
     $childPdo = yazid_factory_open_child_pdo($target . '/config.php');
-    $adminStmt = $childPdo->prepare('SELECT username, password, rule FROM admin WHERE id_admin = ? LIMIT 1');
-    $adminStmt->execute([(int) $adminId]);
-    $adminRecord = $adminStmt->fetch(PDO::FETCH_ASSOC);
-    if (!is_array($adminRecord) || (string) $adminRecord['rule'] !== 'administrator'
-        || (string) $adminRecord['password'] === '') {
-        throw new RuntimeException('مالک ربات در دیتابیس اختصاصی تأیید نشد؛ ریست متوقف شد.');
-    }
+    $adminRecord = yazid_factory_backup_read_owner($childPdo, $adminId);
 
     $token = yazid_factory_admin_decrypt_token((string) $row['token_cipher'], $apiKey);
     $identity = ybf_telegram('getMe', [], $token);
@@ -624,9 +664,16 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
         }
 
         $freshPdo = yazid_factory_open_child_pdo($stage . '/config.php');
-        $preserveAdmin = $freshPdo->prepare("UPDATE admin SET username = ?, password = ?, rule = 'administrator' WHERE id_admin = ?");
-        $preserveAdmin->execute([(string) $adminRecord['username'], (string) $adminRecord['password'], (int) $adminId]);
-        if ($preserveAdmin->rowCount() !== 1) throw new RuntimeException('حفظ حساب مدیر ربات ناموفق بود.');
+        $webCredentials = [];
+        if ($adminRecord !== null) {
+            $preserveAdmin = $freshPdo->prepare("UPDATE admin SET username = ?, password = ?, rule = 'administrator' WHERE id_admin = ?");
+            $preserveAdmin->execute([(string) $adminRecord['username'], (string) $adminRecord['password'], (int) $adminId]);
+            if ($preserveAdmin->rowCount() !== 1) throw new RuntimeException('حفظ حساب مدیر ربات ناموفق بود.');
+        } else {
+            // The fresh child initializer seeds the exact owner ID from the
+            // centrally verified config; issue a one-time password for recovery.
+            $webCredentials = yazid_factory_issue_web_credentials($freshPdo, $adminId);
+        }
         $secretStmt = $freshPdo->prepare("SELECT value FROM config WHERE scope = 'setting' AND name = 'webhook_secret' LIMIT 1");
         $secretStmt->execute();
         $newSecret = (string) $secretStmt->fetchColumn();
@@ -645,7 +692,12 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
 
         yazid_factory_backup_remove_tree($old);
         @unlink($snapshotDump);
-        return ['bot_id' => $botId, 'reset' => true, 'status' => 'paused'];
+        $result = ['bot_id' => $botId, 'reset' => true, 'status' => 'paused'];
+        if ($webCredentials !== []) {
+            $result['web_panel_url'] = 'https://' . (string) $domainhosts . '/' . $folder . '/panel/login.php';
+            $result += $webCredentials;
+        }
+        return $result;
     } catch (Throwable $error) {
         if ($swapped && is_dir($old) && !is_link($old)) {
             yazid_factory_backup_remove_tree($target);
