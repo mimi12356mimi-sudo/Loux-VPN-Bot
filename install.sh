@@ -1774,7 +1774,7 @@ function import_bot() {
         sz=$(du -h "$f" 2>/dev/null | awk '{print $1}')
         printf " ${C_KEY}[%d]${CR}  ${C_TXT}%s${CR}  ${C_DIM}(%s)${CR}\n" "$i" "$(basename "$f")" "$sz"
         i=$((i + 1))
-    done < <(find /root -maxdepth 1 -name 'yazid_backup_*.sql' -type f 2>/dev/null | sort -r)
+    done < <(find /root -maxdepth 1 -type f \\( -name 'yazid_backup_*.sql' -o -name 'yazidbot_before_reset_*.sql' -o -name 'backup_bot_*.sql' \\) 2>/dev/null | sort -r)
 
     if [ "${#files[@]}" -eq 0 ]; then
         printf " ${C_WARN}!${CR} ${C_WARN}No backup files found in /root/${CR}\n"
