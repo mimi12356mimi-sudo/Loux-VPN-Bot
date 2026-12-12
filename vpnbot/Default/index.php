@@ -1447,23 +1447,20 @@ if (($text == $text_bot_var['btn_keyboard']['buy'] || $datain == 'buy') && $sett
     $Status = "unpaid";
     $stmt->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $datafactor['name_product'], $datafactor['price_product'], $datafactor['Volume_constraint'], $datafactor['Service_time'], $Status, $ApiToken, $userdate['note'], $notifctions]);
     if ($datafactor['price_product'] > $user['Balance'] && intval($datafactor['price_product']) != 0) {
-        $marzbandirectpay = config_get('shop', "statusdirectpabuy");
-        $Balance_prim = $datafactor['price_product'] - $user['Balance'];
-        if ($Balance_prim <= 1)
-            $Balance_prim = 0;
-        $minbalance = number_format(json_decode(config_get('pay', "minbalance"), true)[$userbot['agent']]);
-        $maxbalance = number_format(json_decode(config_get('pay', "maxbalance"), true)[$userbot['agent']]);
-        $bakinfos = json_encode([
+        $Balance_prim = max(0, (int) $datafactor['price_product'] - (int) $user['Balance']);
+        update("invoice", "payable_amount", $Balance_prim, "id_invoice", $randomString);
+        update("user", "Processing_value", $Balance_prim, "id", $from_id);
+        update("user", "Processing_value_one", $randomString, "id", $from_id);
+        $purchasePaymentChoice = json_encode([
             'inline_keyboard' => [
                 [
-                    ['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "account"],
-                ]
+                    ['text' => '💳 افزایش موجودی', 'callback_data' => 'AddBalance'],
+                    ['text' => '🧾 پرداخت همین سفارش', 'callback_data' => 'agent_purchase_pay_order'],
+                ],
             ]
-        ]);
-        Editmessagetext($from_id, $message_id, "❌ موجودی شما برای خرید سرویس کافی نمی باشد.
-💸  برای افزایش موجودی مبلغ را  به تومان وارد کنید:
-✅  حداقل مبلغ $minbalance حداکثر مبلغ $maxbalance تومان می باشد", $bakinfos, 'HTML');
-        step('get_price', $from_id);
+        ], JSON_UNESCAPED_UNICODE);
+        Editmessagetext($from_id, $message_id, "❌ موجودی کیف پول برای خرید این سفارش کافی نیست.\n\nمی‌تونی موجودی رو جداگانه افزایش بدی یا مبلغ باقی‌مانده همین فاکتور رو مستقیم پرداخت کنی.", $purchasePaymentChoice, 'HTML');
+        step('agent_purchase_payment_choice', $from_id);
         return;
     }
     Editmessagetext($from_id, $message_id, "♻️ در حال ساختن سرویس شما...", null);
@@ -1624,6 +1621,40 @@ $textonebuy
     }
     update("user", "Processing_value_four", "none", "id", $from_id);
     step('home', $from_id);
+} elseif ($user['step'] == "agent_purchase_payment_choice" && $datain == "agent_purchase_pay_order") {
+    $pendingOrder = select("invoice", "*", "id_invoice", $user['Processing_value_one'], "select");
+    if (!$pendingOrder || (string) ($pendingOrder['id_user'] ?? '') !== (string) $from_id
+        || (string) ($pendingOrder['bottype'] ?? '') !== (string) $ApiToken
+        || strtolower((string) ($pendingOrder['Status'] ?? '')) !== 'unpaid') {
+        sendmessage($from_id, '❌ فاکتور خرید پیدا نشد یا اعتبار ندارد. خرید را از ابتدا انجام بده.', $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    $orderAmount = (int) ($pendingOrder['payable_amount'] ?? 0);
+    if ($orderAmount < 1 || count(yazidAgentPaymentOptions()) === 0) {
+        sendmessage($from_id, '❌ مبلغ سفارش یا روش پرداخت معتبر نیست.', $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    update("user", "Processing_value", (string) $orderAmount, "id", $from_id);
+    sendmessage($from_id, '💳 روش پرداخت سفارش را انتخاب کن:', yazidAgentPaymentKeyboard(), 'HTML');
+    step('get_agent_order_payment', $from_id);
+} elseif ($user['step'] == "get_agent_order_payment" && preg_match('/^agentorderpay_(card|plisio|nowpayment|iranpay1|iranpay2|iranpay3|iranpay4|aqayepardakht|zarinpal|variza|digi|star)$/', (string) $datain, $agentOrderPaymentMatch)) {
+    $pendingOrder = select("invoice", "*", "id_invoice", $user['Processing_value_one'], "select");
+    if (!$pendingOrder || (string) ($pendingOrder['id_user'] ?? '') !== (string) $from_id
+        || (string) ($pendingOrder['bottype'] ?? '') !== (string) $ApiToken
+        || strtolower((string) ($pendingOrder['Status'] ?? '')) !== 'unpaid') {
+        sendmessage($from_id, '❌ فاکتور خرید پیدا نشد یا منقضی شده است.', $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    $orderAmount = (int) ($pendingOrder['payable_amount'] ?? 0);
+    if ($orderAmount < 1) {
+        sendmessage($from_id, '❌ مبلغ سفارش معتبر نیست.', $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    yazidAgentCreatePayment($agentOrderPaymentMatch[1], $orderAmount, (string) $pendingOrder['id_invoice']);
 } elseif ($datain == "AddBalance") {
     $bakinfos = json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "account"]]]]);
     $agentBalancePrompt = (string) ($setting['agent_bot_messages']['add_balance'] ?? ($text_bot_var['text_account']['add_balance'] ?? 'برای افزایش موجودی حساب خود، مبلغ موردنظر را به تومان ارسال کنید.'));
