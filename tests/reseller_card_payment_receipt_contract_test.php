@@ -7,8 +7,19 @@ $index = file_get_contents($root . '/vpnbot/Default/index.php');
 $mainIndex = file_get_contents($root . '/index.php');
 
 $checks = [
-    'random rial amount is unique among pending card invoices' => str_contains($func, 'yazidAgentUniqueCardRialAmount')
-        && str_contains($func, "payment_Status = 'Unpaid' AND dec_not_confirmed = ?"),
+    'random rial amount is unique across all active reseller card receipts' => str_contains($func, 'yazidAgentUniqueCardRialAmount')
+        && str_contains($func, "payment_Status IN ('Unpaid', 'waiting')")
+        && str_contains($func, 'dec_not_confirmed LIKE CONCAT')
+        && !str_contains($func, "WHERE bottype = ? AND Payment_Method = 'cart to cart'"),
+    'main suite creates a unique rial amount without changing invoice price' => str_contains($mainIndex, '$baseRialAmount = $invoiceAmount * 10')
+        && str_contains($mainIndex, '$baseRialAmount + random_int(100, 999)')
+        && str_contains($mainIndex, 'dec_not_confirmed) VALUES (?,?,?,?,?,?,?)')
+        && str_contains($mainIndex, '$price_copy = $uniqueRialAmount')
+        && str_contains($mainIndex, "payment_Status IN ('Unpaid', 'waiting')")
+        && str_contains($mainIndex, 'dec_not_confirmed LIKE CONCAT'),
+    'main receipt report preserves and displays the exact rial amount' => str_contains($mainIndex, '$exactRialAmount')
+        && str_contains($mainIndex, 'مبلغ دقیق قابل واریز')
+        && str_contains($mainIndex, '$receiptDetails'),
     'copy buttons use Telegram copy_text' => str_contains($func, 'copy_text')
         && str_contains($func, '$copyCardNumber') && str_contains($func, '$amountRial'),
     'receipt action is present and handled' => str_contains($func, "'callback_data' => 'agent_receipt_ready'")
@@ -41,7 +52,9 @@ $checks = [
     'main suite offers top-up or direct invoice payment when direct purchase is disabled' => str_contains($mainIndex, 'purchase_topup_balance')
         && str_contains($mainIndex, 'purchase_pay_order')
         && str_contains($mainIndex, 'step(\'get_step_payment_buy\', $from_id)'),
-    'main suite manual card transfer does not add a random suffix to invoice payments' => str_contains($mainIndex, 'if (($user[\'step\'] ?? \'\') === \'get_step_payment\')')
+    'main suite keeps invoice base amount separate from random card transfer amount' => str_contains($mainIndex, '$invoiceAmount = (int) $user[\'Processing_value\']')
+        && str_contains($mainIndex, '$uniqueRialAmount')
+        && str_contains($mainIndex, '$invoiceAmount, $payment_Status, $Payment_Method, (string) $uniqueRialAmount')
 ];
 
 foreach ($checks as $name => $passed) {
