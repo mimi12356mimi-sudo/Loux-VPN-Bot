@@ -88,6 +88,26 @@ if ($method == "POST" && is_array($keyboard)) {
 .btnback { background:#3d3d3d; color:#fff; }
         .btndefult { background:#fff; color:#111827; }
         @media (max-width: 640px) { .keyboard-editor-toolbar { gap: 7px; padding: 8px; } }
+        #root { width: 100%; }
+        #root > div {
+            width: 100%;
+            min-height: calc(100svh - 70px);
+            justify-content: flex-start;
+            align-items: center;
+            gap: 18px;
+            padding: 18px;
+        }
+        #root .grid.w-85.grid-cols-6 {
+            width: min(100%, 900px);
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            align-content: start;
+        }
+        #root .grid.w-85.grid-cols-6 > .col-span-6 { min-width: 0; }
+        #root .grid.w-85.grid-cols-6 button { min-width: 0; overflow-wrap: anywhere; }
+        @media (max-width: 640px) {
+            #root > div { padding: 12px; gap: 12px; }
+            #root .grid.w-85.grid-cols-6 { width: 100%; }
+        }
     </style>
 </head>
 
