@@ -147,6 +147,18 @@ $checks = [
         && strpos($language, "'manualMainBackup' =>") !== false
         && strpos($admin, "\$textbotlang['keyboard']['manualMainBackup']") !== false
         && strpos($admin, "yazid_secure_backup_send(") !== false,
+    '3x-ui management resolves selected panels by canonical name, code or id and persists canonical name' =>
+        strpos($admin, "\$selectedPanelName = trim((string) \$text);") !== false
+        && strpos($admin, 'OR code_panel = :panel_code OR CAST(id AS CHAR) = :panel_id') !== false
+        && strpos($admin, "update(\"user\", \"Processing_value\", \$text, \"id\", \$from_id)") !== false
+        && strpos($admin, "\$selectedPanelKey = trim((string) (\$user['Processing_value'] ?? ''));") !== false,
+    '3x-ui API token menu label is handled and manual username or inbound controls are blocked' =>
+        strpos($admin, "\$text === '🔑 ویرایش API Token'") !== false
+        && strpos($admin, 'این پنل از احراز هویت API استفاده می‌کند') !== false
+        && strpos($admin, 'غیرفعال‌سازی Inbound برای این نوع پنل پشتیبانی نمی‌شود') !== false,
+    '3x-ui single keyboard excludes username editing and inbound deactivation' =>
+        strpos($keyboard, "'x-ui_single' => [['manualCreateConfig'], ['panelName', 'deletePanel'], ['editPassword', 'subLinkDomain']") !== false
+        && strpos($keyboard, "'x-ui_single' => [['manualCreateConfig'], ['panelName', 'deletePanel'], ['editPassword', 'editUsername']") === false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
