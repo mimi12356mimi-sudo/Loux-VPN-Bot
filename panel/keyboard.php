@@ -99,6 +99,15 @@ if ($method == "POST" && is_array($keyboard)) {
             font-size: 13px;
             font-weight: bold;
         }
+    /* Keep the keyboard editor aligned and usable on narrow mobile screens. */
+        #root { width: 100%; min-height: 100svh; }
+        #root > div { width: 100%; min-height: 100svh; justify-content: flex-start; padding-top: 4.5rem; }
+        #root .grid.w-85.grid-cols-6 { width: min(100%, 560px); grid-auto-flow: row; align-items: stretch; }
+        @media (max-width: 640px) {
+            #root > div { padding: 4.5rem 12px 24px; gap: 1rem; }
+            #root .grid.w-85.grid-cols-6 { width: 100%; gap: .5rem; }
+            #root button { min-width: 0; overflow-wrap: anywhere; }
+        }
     </style>
 </head>
 
