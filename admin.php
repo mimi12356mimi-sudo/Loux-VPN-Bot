@@ -3106,6 +3106,9 @@ elseif ($datain == "systemsms") {
     }
     $text = (string) $marzban_list_get['name_panel'];
     update("user", "Processing_value", $text, "id", $from_id);
+    // The panel picker is complete. Reset the conversation step before
+    // showing management buttons, otherwise their labels are parsed as panel names.
+    step('home', $from_id);
     if ($marzban_list_get['type'] == "marzban") {
         $Check_token = token_panel($marzban_list_get['code_panel'], false);
         if (isset($Check_token['access_token'])) {
