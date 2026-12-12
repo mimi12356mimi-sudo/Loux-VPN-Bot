@@ -4384,27 +4384,14 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $Balance_prim = $priceproduct - $user['Balance'];
         if ($Balance_prim <= 1)
             $Balance_prim = 0;
-        if ($marzbandirectpay == "offdirectbuy") {
-            update("invoice", "payable_amount", $Balance_prim, "id_invoice", $randomString);
-            update("user", "Processing_value", $Balance_prim, "id", $from_id);
-            update("user", "Processing_value_one", $randomString, "id", $from_id);
-            $purchasePaymentChoice = json_encode([
-                'inline_keyboard' => [
-                    [
-                        ['text' => '💳 افزایش موجودی', 'callback_data' => 'purchase_topup_balance'],
-                        ['text' => '🧾 پرداخت همین سفارش', 'callback_data' => 'purchase_pay_order'],
-                    ],
-                ]
-            ], JSON_UNESCAPED_UNICODE);
-            Editmessagetext($from_id, $message_id, "❌ موجودی کیف پول برای خرید این سفارش کافی نیست.\n\nمی‌تونی موجودی رو جداگانه افزایش بدی یا مبلغ باقی‌مانده همین فاکتور رو مستقیم پرداخت کنی.", $purchasePaymentChoice, 'HTML');
-            step('purchase_payment_choice', $from_id);
-        } else {
-            update("invoice", "payable_amount", $Balance_prim, "id_invoice", $randomString);
-            update("user", "Processing_value", $Balance_prim, "id", $from_id);
-            update("user", "Processing_value_one", $randomString, "id", $from_id);
-            sendmessage($from_id, $textbotlang['users']['sell']['noCredit'], $step_payment, 'HTML');
-            step('get_step_payment_buy', $from_id);
-        }
+        // Service checkout must stay an order payment. Never route it through
+        // the wallet top-up flow; the selected gateway receives this exact
+        // invoice remainder and card transfers get their own unique rial amount.
+        update("invoice", "payable_amount", $Balance_prim, "id_invoice", $randomString);
+        update("user", "Processing_value", $Balance_prim, "id", $from_id);
+        update("user", "Processing_value_one", $randomString, "id", $from_id);
+        sendmessage($from_id, $textbotlang['users']['sell']['noCredit'], $step_payment, 'HTML');
+        step('get_step_payment_buy', $from_id);
         return;
     }
     if (!deductBalance($user, $priceproduct)) {
