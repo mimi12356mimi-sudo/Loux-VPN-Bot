@@ -2348,6 +2348,37 @@ restore_factory_bots() {
 }
 export -f restore_factory_bots
 
+# Keep the keyboard editor UI fixes in already-provisioned factory bots.
+# Customer-specific config/data are deliberately not touched.
+sync_factory_keyboard_editor_files() {
+    local bot_dir="$1" source="$1/panel" child file target tmp failed=0
+    [ -d "$bot_dir/bots" ] || return 0
+    local files=(keyboard.php js/sort_keyboard.js)
+    shopt -s nullglob
+    for child in "$bot_dir"/bots/*; do
+        [ -f "$child/config.php" ] || continue
+        for file in "${files[@]}"; do
+            [ -f "$source/$file" ] || { echo "Missing factory keyboard template: $file"; failed=1; continue; }
+            target="$child/panel/$file"
+            mkdir -p "$(dirname "$target")" || { failed=1; continue; }
+            if ! cmp -s "$source/$file" "$target"; then
+                tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
+                if cp -f "$source/$file" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then
+                    echo "Updated factory bot $(basename "$child")/panel/$file"
+                else
+                    rm -f "$tmp"
+                    echo "Failed to update factory bot $(basename "$child")/panel/$file"
+                    failed=1
+                fi
+            fi
+        done
+    done
+    shopt -u nullglob
+    return "$failed"
+}
+export -f sync_factory_keyboard_editor_files
+
+
 set_vpnbot_webhooks() {
     local config="$1"
     [ -f "$config" ] || return 0
@@ -3342,6 +3373,8 @@ function update_bot() {
         || { show_step_error; echo -e "\e[93mWarning: some existing reseller bot runtime files could not be updated.\033[0m"; }
     run_step "Restoring factory-created bots" "restore_factory_bots '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[91mError: Failed to restore factory bots. Backup: ${FACTORY_BOTS_BACKUP}\033[0m"; }
+    run_step "Updating keyboard editor in existing factory bots" "sync_factory_keyboard_editor_files '$BOT_DIR'" \
+        || { show_step_error; echo -e "\e[93mWarning: some factory bot keyboard editor files could not be updated.\033[0m"; }
     _factory_restored=$(factory_bot_instance_count "$BOT_DIR/bots")
     if [ "$_factory_bak" -gt 0 ] && [ "$_factory_restored" -lt "$_factory_bak" ]; then
         echo -e "\e[91mError: factory bot restore incomplete ($_factory_restored/$_factory_bak). Backup kept at ${FACTORY_BOTS_BACKUP}\033[0m"
