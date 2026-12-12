@@ -107,7 +107,7 @@ if ($method == "POST" && is_array($keyboard)) {
             font-weight: bold;
         }
 
-        .btndefult {
+        .editor-color-settings { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:6px 9px; background:#fff; border-radius:8px; box-shadow:0 2px 8px #0002; font-size:12px; }\n        .editor-color-settings label { display:flex; gap:5px; align-items:center; }\n        .editor-color-settings button { border:0; border-radius:6px; padding:6px 9px; background:#298acf; color:#fff; }\n        .btndefult {
             position: fixed;
             top: 10px;
             left: 150px;
@@ -133,15 +133,17 @@ if ($method == "POST" && is_array($keyboard)) {
       $backText = $hexLuminance($editorColors['back']) > 0.55 ? '#111827' : '#ffffff';
       $resetText = $hexLuminance($editorColors['reset']) > 0.55 ? '#111827' : '#ffffff';
     ?>
-    <a class="btnback" href="index.php" style="background-color:<?= htmlspecialchars($editorColors['back'], ENT_QUOTES, 'UTF-8') ?>;color:<?= $backText ?>;"><?= $textbotlang['panel']['keyboardSortHint'] ?></a>
-    <a class="btndefult" href="keyboard.php?action=reaset&_csrf=<?= urlencode(csrf_token()) ?>" style="background-color:<?= htmlspecialchars($editorColors['reset'], ENT_QUOTES, 'UTF-8') ?>;border-color:<?= htmlspecialchars($editorColors['reset'], ENT_QUOTES, 'UTF-8') ?>;color:<?= $resetText ?>;"><?= $textbotlang['panel']['keyboardSaveBtn'] ?></a>
-    <form method="GET" action="keyboard.php" class="editor-color-settings" style="position:fixed;top:58px;left:10px;z-index:20;display:flex;gap:8px;align-items:center;background:#fff;padding:6px 9px;border-radius:8px;box-shadow:0 2px 8px #0002;font:12px sans-serif">
-      <input type="hidden" name="action" value="save_editor_colors">
-      <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
-      <label style="display:flex;gap:5px;align-items:center">بازگشت <input type="color" name="back_color" value="<?= htmlspecialchars($editorColors['back'], ENT_QUOTES, 'UTF-8') ?>"></label>
-      <label style="display:flex;gap:5px;align-items:center">پیش‌فرض <input type="color" name="reset_color" value="<?= htmlspecialchars($editorColors['reset'], ENT_QUOTES, 'UTF-8') ?>"></label>
-      <button type="submit" style="border:0;border-radius:6px;padding:6px 9px;background:#298acf;color:#fff">ذخیره رنگ</button>
-    </form>
+    <div class="keyboard-editor-toolbar">
+      <a class="btnback" href="index.php" style="background-color:<?= htmlspecialchars($editorColors['back'], ENT_QUOTES, 'UTF-8') ?>;color:<?= $backText ?>;"><?= $textbotlang['panel']['keyboardSortHint'] ?></a>
+      <a class="btndefult" href="keyboard.php?action=reaset&_csrf=<?= urlencode(csrf_token()) ?>" style="background-color:<?= htmlspecialchars($editorColors['reset'], ENT_QUOTES, 'UTF-8') ?>;border-color:<?= htmlspecialchars($editorColors['reset'], ENT_QUOTES, 'UTF-8') ?>;color:<?= $resetText ?>;"><?= $textbotlang['panel']['keyboardSaveBtn'] ?></a>
+      <form method="GET" action="keyboard.php" class="editor-color-settings">
+        <input type="hidden" name="action" value="save_editor_colors">
+        <input type="hidden" name="_csrf" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>">
+        <label>رنگ بازگشت <input type="color" name="back_color" value="<?= htmlspecialchars($editorColors['back'], ENT_QUOTES, 'UTF-8') ?>"></label>
+        <label>رنگ پیش‌فرض <input type="color" name="reset_color" value="<?= htmlspecialchars($editorColors['reset'], ENT_QUOTES, 'UTF-8') ?>"></label>
+        <button type="submit">ذخیره رنگ‌ها</button>
+      </form>
+    </div>
     <div id="root"></div>
 </body>
 
