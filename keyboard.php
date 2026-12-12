@@ -804,9 +804,11 @@ $namepanel = [];
         'keyboard' => [],
         'resize_keyboard' => true,
     ];
-    foreach ($namepanel as $button) {
+    foreach ($allPanelRows as $panelRow) {
+        // Include the immutable database ID in the button text. Panel names can
+        // contain emoji/variation selectors that Telegram clients may normalize.
         $list_marzban_panel['keyboard'][] = [
-            ['text' => $button[0]]
+            ['text' => '[#' . (int) $panelRow['id'] . '] ' . (string) $panelRow['name_panel']]
         ];
     }
     $list_marzban_panel['keyboard'][] = [
