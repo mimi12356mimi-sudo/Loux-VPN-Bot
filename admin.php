@@ -3091,13 +3091,25 @@ elseif ($datain == "systemsms") {
         sendmessage($from_id, $textbotlang['Admin']['panelAdmin'], $keyboardadmin, 'HTML');
         return;
     }
-    // Resolve the reply-keyboard label against the canonical panel name.
-    // Bypass the generic SELECT cache so a recently renamed/deleted panel cannot
-    // leave the picker using stale panel rows.
-    $marzban_list_get = select("marzban_panel", "*", "name_panel", $selectedPanelName, "select", ['cache' => false]);
+    // New picker buttons carry the immutable DB ID, avoiding fragile matching
+    // of Persian/emoji panel labels after Telegram client normalization.
+    $selectedPanelId = null;
+    if (preg_match('/^\\[#([0-9]+)\\]\\s*/u', $selectedPanelName, $panelIdMatch)) {
+        $selectedPanelId = (int) $panelIdMatch[1];
+    }
+    $marzban_list_get = null;
+    if ($selectedPanelId !== null && $selectedPanelId > 0) {
+        $panelLookupStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE id = :panel_id LIMIT 1");
+        $panelLookupStmt->execute([':panel_id' => $selectedPanelId]);
+        $marzban_list_get = $panelLookupStmt->fetch(PDO::FETCH_ASSOC);
+    }
     if (!is_array($marzban_list_get) || empty($marzban_list_get['name_panel'])) {
-        // Compatibility fallback for installations whose keyboard still carries
-        // a panel code or numeric ID rather than the visible name.
+        // Backward compatibility for already displayed keyboards and older clients.
+        $panelLookupStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE name_panel = :panel_name LIMIT 1");
+        $panelLookupStmt->execute([':panel_name' => $selectedPanelName]);
+        $marzban_list_get = $panelLookupStmt->fetch(PDO::FETCH_ASSOC);
+    }
+    if (!is_array($marzban_list_get) || empty($marzban_list_get['name_panel'])) {
         $panelLookupStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE code_panel = :panel_code OR id = :panel_id LIMIT 1");
         $panelLookupStmt->execute([
             ':panel_code' => $selectedPanelName,
