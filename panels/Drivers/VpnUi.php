@@ -303,17 +303,13 @@ class VpnUiPanelDriver extends BasePanelDriver
             if (!$newClient || (string) ($newClient['password'] ?? '') !== $newPassword) {
                 return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI did not confirm the new OpenVPN credentials'];
             }
-            $oldClient = yazidVpnUiFindClient($verified['inbound'], $username);
-            if ($oldClient) {
-                $removed = yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/' . $this->inboundId($panel) . '/delClientByEmail/' . rawurlencode($oldEmail));
-                if (empty($removed['ok'])) {
-                    return ['status' => 'Unsuccessful', 'msg' => 'New credentials were created but the old OpenVPN identity could not be revoked'];
+            // The email field intentionally remains stable for VPN-UI traffic
+            // accounting, so check the old login ID directly rather than using
+            // the helper that also matches email.
+            foreach (($verified['inbound']['settings']['clients'] ?? []) as $remainingClient) {
+                if (is_array($remainingClient) && (string) ($remainingClient['id'] ?? '') === $username) {
+                    return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI did not revoke the previous OpenVPN username'];
                 }
-                $verified = $this->loadInbound($panel, $session);
-                if (empty($verified['ok']) || yazidVpnUiFindClient($verified['inbound'], $username)) {
-                    return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI could not verify revocation of the previous OpenVPN identity'];
-                }
-                $newClient = yazidVpnUiFindClient($verified['inbound'], $newUsername);
             }
 
             $profiles = $this->profiles($session, $verified['inbound']);
