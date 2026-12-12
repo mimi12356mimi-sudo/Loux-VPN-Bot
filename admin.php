@@ -3122,9 +3122,19 @@ elseif ($datain == "systemsms") {
         // Normalize presentation-only Unicode characters, but never use a
         // partial/prefix match; ambiguous normalized names must fail closed.
         $normalizePanelLabel = static function (string $value): string {
-            $value = preg_replace('/[\\x{FE0E}\\x{FE0F}\\x{200D}\\x{1F1E6}-\\x{1F1FF}]/u', '', $value);
-            $value = preg_replace('/[\\p{So}\\p{Sk}\\p{Cf}\\s]+/u', '', (string) $value);
-            return mb_strtolower(trim((string) $value), 'UTF-8');
+            // Persian/Arabic keyboards may send different Yeh/Kaf forms,
+            // Arabic-Indic digits, ZWNJ, or omit Telegram emoji/flags.
+            $value = strtr($value, [
+                'ي' => 'ی', 'ى' => 'ی', 'ك' => 'ک',
+                '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+                '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+                '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+                '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            ]);
+            // Keep only Unicode letters and numbers. This safely removes flags,
+            // emoji, spaces, punctuation and invisible formatting characters.
+            $value = preg_replace('/[^\\p{L}\\p{N}]+/u', '', $value);
+            return mb_strtolower((string) $value, 'UTF-8');
         };
         $wantedPanelLabel = $normalizePanelLabel($selectedPanelName);
         if ($wantedPanelLabel !== '') {

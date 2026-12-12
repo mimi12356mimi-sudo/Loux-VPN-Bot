@@ -158,9 +158,10 @@ $checks = [
         && strpos($keyboard, "'[#' . (int) \$panelRow['id'] . '] '") === false
         && strpos($admin, "SELECT Processing_value FROM user WHERE id = :user_id LIMIT 1") !== false
         && strpos($admin, "\$selectedPanelKey = trim((string) (\$selectedPanelStmt->fetchColumn() ?: ''));") !== false,
-    'panel picker normalizes emoji and flag suffixes without ambiguous matches' =>
+    'panel picker normalizes Persian Arabic and emoji variants without ambiguous matches' =>
         strpos($admin, '$normalizePanelLabel = static function (string $value): string') !== false
-        && strpos($admin, 'preg_replace(\'/[\\\\x{FE0E}\\\\x{FE0F}\\\\x{200D}\\\\x{1F1E6}-\\\\x{1F1FF}]/u\'') !== false
+        && strpos($admin, "'ي' => 'ی', 'ى' => 'ی', 'ك' => 'ک'") !== false
+        && strpos($admin, "preg_replace('/[^\\\\p{L}\\\\p{N}]+/u'") !== false
         && strpos($admin, 'count($normalizedMatches) === 1') !== false,
     '3x-ui API token menu label is handled and manual username or inbound controls are blocked' =>
         strpos($admin, "\$text === '🔑 ویرایش API Token'") !== false
