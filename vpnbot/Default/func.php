@@ -42,7 +42,45 @@ function DirectPaymentbot($order_id,$image = 'images.jpg'){
     }
     $linkedOrder = paymentOrder($order_id);
     if (!empty($linkedOrder['invoice']) || !empty($linkedOrder['service'])) {
-        DirectPayment($order_id, $image);
+        global $pdo, $ApiToken;
+        $customerId = (string) $Payment_report['id_user'];
+        $walletLock = 'mirza_user_' . $customerId;
+        $lockStmt = $pdo->prepare('SELECT GET_LOCK(?, 10)');
+        $lockStmt->execute([$walletLock]);
+        if ((int) $lockStmt->fetchColumn() !== 1) {
+            throw new RuntimeException('Could not lock reseller customer wallet for order settlement.');
+        }
+        try {
+            // Reseller customer balances are stored in their JSON wallet. Mirror
+            // that balance into the shared order engine while the customer lock
+            // prevents concurrent bot updates, then persist the resulting delta.
+            $walletBefore = yazid_manual_store_wallet_balance($pdo, (string) $ApiToken, $customerId, false);
+            $syncBalance = $pdo->prepare('UPDATE user SET Balance = ? WHERE id = ? AND bottype = ?');
+            $syncBalance->execute([$walletBefore, $customerId, $ApiToken]);
+            clearSelectCache('user');
+            $existsStmt = $pdo->prepare('SELECT 1 FROM user WHERE id = ? AND bottype = ? LIMIT 1');
+            $existsStmt->execute([$customerId, $ApiToken]);
+            if ($existsStmt->fetchColumn() === false) {
+                throw new RuntimeException('Reseller customer record not found for order settlement.');
+            }
+            try {
+                DirectPayment($order_id, $image);
+            } finally {
+                $afterStmt = $pdo->prepare('SELECT Balance FROM user WHERE id = ? AND bottype = ? LIMIT 1');
+                $afterStmt->execute([$customerId, $ApiToken]);
+                $walletAfter = $afterStmt->fetchColumn();
+                if ($walletAfter !== false) {
+                    $walletDelta = (int) $walletAfter - $walletBefore;
+                    if ($walletDelta !== 0) {
+                        yazid_manual_store_update_json_wallet($customerId, $walletDelta);
+                    }
+                }
+                clearSelectCache('user');
+            }
+        } finally {
+            $releaseStmt = $pdo->prepare('SELECT RELEASE_LOCK(?)');
+            $releaseStmt->execute([$walletLock]);
+        }
         return;
     }
     $format_price_cart = number_format($Payment_report['price']);
