@@ -3118,6 +3118,29 @@ elseif ($datain == "systemsms") {
         $marzban_list_get = $panelLookupStmt->fetch(PDO::FETCH_ASSOC);
     }
     if (!is_array($marzban_list_get) || empty($marzban_list_get['name_panel'])) {
+        // Match the visible panel name even if Telegram omits flags/emoji.
+        // Normalize presentation-only Unicode characters, but never use a
+        // partial/prefix match; ambiguous normalized names must fail closed.
+        $normalizePanelLabel = static function (string $value): string {
+            $value = preg_replace('/[\\x{FE0E}\\x{FE0F}\\x{200D}\\x{1F1E6}-\\x{1F1FF}]/u', '', $value);
+            $value = preg_replace('/[\\p{So}\\p{Sk}\\p{Cf}\\s]+/u', '', (string) $value);
+            return mb_strtolower(trim((string) $value), 'UTF-8');
+        };
+        $wantedPanelLabel = $normalizePanelLabel($selectedPanelName);
+        if ($wantedPanelLabel !== '') {
+            $allPanelsStmt = $pdo->query("SELECT * FROM marzban_panel ORDER BY id ASC");
+            $normalizedMatches = [];
+            foreach ($allPanelsStmt->fetchAll(PDO::FETCH_ASSOC) as $candidatePanel) {
+                if ($normalizePanelLabel((string) ($candidatePanel['name_panel'] ?? '')) === $wantedPanelLabel) {
+                    $normalizedMatches[] = $candidatePanel;
+                }
+            }
+            if (count($normalizedMatches) === 1) {
+                $marzban_list_get = $normalizedMatches[0];
+            }
+        }
+    }
+    if (!is_array($marzban_list_get) || empty($marzban_list_get['name_panel'])) {
         step('home', $from_id);
         sendmessage($from_id, $textbotlang['Admin']['managepanel']['notFound'], $keyboardadmin, 'HTML');
         return;
