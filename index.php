@@ -6143,7 +6143,10 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         sendmessage($from_id, $textbotlang['users']['Balance']['sendReceipt'], $keyboard, 'HTML');
     }
     update("payment_report", "payment_Status", "waiting", "id_order", $PaymentReport['id_order']);
-    update("payment_report", "dec_not_confirmed", "$text $caption", "id_order", $PaymentReport['id_order']);
+    $receiptDescription = trim("$text $caption");
+    $receiptDetails = $exactRialAmount > 0
+        ? (string) $exactRialAmount . "\n" . $receiptDescription : $receiptDescription;
+    update("payment_report", "dec_not_confirmed", $receiptDetails, "id_order", $PaymentReport['id_order']);
     $dateacc = date('Y/m/d H:i:s');
     update("payment_report", "at_updated", $dateacc, "id_order", $PaymentReport['id_order']);
 } elseif ($user['step'] == "cart_to_cart_user") {
@@ -6171,6 +6174,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         ]
     ]);
     $format_price_cart = number_format($PaymentReport['price'], 0);
+    $exactRialAmount = (string) ($PaymentReport['Payment_Method'] ?? '') === 'cart to cart'
+        ? (int) ($PaymentReport['dec_not_confirmed'] ?? 0) : 0;
     $payment_order = paymentOrder($PaymentReport['id_order']);
     $get_invoice = $payment_order['invoice'];
     $service_order = $payment_order['service'];
@@ -6235,6 +6240,9 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
 
         $textsendrasid = sprintf($textbotlang['Admin']['reportgroup']['newPaymentBalance2'], $first_name, $from_id, $from_id, $format_balance, $PaymentReport['id_order'], $username, $format_price_cart);
         sendmessage($from_id, $textbotlang['users']['Balance']['sendReceipt'], $keyboard, 'HTML');
+    }
+    if ($exactRialAmount > 0) {
+        $textsendrasid .= "\n💵 مبلغ دقیق قابل واریز: " . number_format($exactRialAmount) . " ریال";
     }
     foreach ($admin_ids as $id_admin) {
         $adminrulecheck = select("admin", "*", "id_admin", $id_admin, "select");
