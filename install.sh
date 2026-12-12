@@ -2379,27 +2379,6 @@ sync_factory_keyboard_editor_files() {
 }
 export -f sync_factory_keyboard_editor_files
 
-# Route only @yazidv2raybot's Telegram menu button to its own standalone Mini App.
-set_yazidv2raybot_miniapp_button() {
-    local bot_dir="$1" config="$1/bots/y8852283263/config.php"
-    local token domain me username url payload response ok
-    [ -f "$config" ] || { echo "Target standalone bot config not found; skipped."; return 0; }
-    token=$(awk -F"'" '/^\$APIKEY[[:space:]]*=/{print $2; exit}' "$config")
-    domain=$(awk -F"'" '/^\$domainhosts[[:space:]]*=/{print $2; exit}' "$config")
-    [ -n "$token" ] && [ -n "$domain" ] || { echo "Target bot token/domain missing."; return 1; }
-    domain="${domain#https://}"; domain="${domain#http://}"; domain="${domain%%/*}"
-    [[ "$domain" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "Target bot domain invalid."; return 1; }
-    me=$(curl -fsS --connect-timeout 8 --max-time 20 "https://api.telegram.org/bot${token}/getMe") || return 1
-    username=$(printf '%s' "$me" | php -r '$r=json_decode(stream_get_contents(STDIN),true); echo $r["result"]["username"] ?? "";')
-    [ "${username,,}" = "yazidv2raybot" ] || { echo "Target bot token identity mismatch; menu button unchanged."; return 1; }
-    url="https://${domain}/bots/y8852283263/app/"
-    payload=$(php -r '$u=$argv[1]; echo json_encode(["menu_button"=>["type"=>"web_app","text"=>"مینی‌اپ","web_app"=>["url"=>$u]]], JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);' "$url") || return 1
-    response=$(curl -fsS --connect-timeout 8 --max-time 20 -H 'Content-Type: application/json' --data "$payload" "https://api.telegram.org/bot${token}/setChatMenuButton") || return 1
-    ok=$(printf '%s' "$response" | php -r '$r=json_decode(stream_get_contents(STDIN),true); echo !empty($r["ok"]) ? "1" : "0";')
-    [ "$ok" = "1" ] || { echo "Telegram rejected target Mini App menu URL."; return 1; }
-    echo "Updated @yazidv2raybot Mini App URL: /bots/y8852283263/app/"
-}
-export -f set_yazidv2raybot_miniapp_button
 
 
 
@@ -3399,8 +3378,6 @@ function update_bot() {
         || { show_step_error; echo -e "\e[91mError: Failed to restore factory bots. Backup: ${FACTORY_BOTS_BACKUP}\033[0m"; }
     run_step "Updating keyboard editor in existing factory bots" "sync_factory_keyboard_editor_files '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[93mWarning: some factory bot keyboard editor files could not be updated.\033[0m"; }
-    run_step "Fixing @yazidv2raybot Mini App menu URL" "set_yazidv2raybot_miniapp_button '$BOT_DIR'" \
-        || { show_step_error; echo -e "\e[93mWarning: @yazidv2raybot Mini App menu URL was not changed.\033[0m"; }
     _factory_restored=$(factory_bot_instance_count "$BOT_DIR/bots")
     if [ "$_factory_bak" -gt 0 ] && [ "$_factory_restored" -lt "$_factory_bak" ]; then
         echo -e "\e[91mError: factory bot restore incomplete ($_factory_restored/$_factory_bak). Backup kept at ${FACTORY_BOTS_BACKUP}\033[0m"
