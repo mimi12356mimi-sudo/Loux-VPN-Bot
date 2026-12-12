@@ -334,93 +334,95 @@ function customEmojiBlocked($token = null, $block = false, $reset = false)
 }
 function yazidButtonIdentity(array $button, string $keyboardType): string
 {
+    $label = (string) ($button['text'] ?? '');
     if (isset($button['callback_data']) && is_scalar($button['callback_data'])) {
-        return 'callback:' . (string) $button['callback_data'];
+        return 'callback:' . (string) $button['callback_data'] . '|text:' . $label;
     }
     if (isset($button['url']) && is_string($button['url'])) {
-        return 'url:' . $button['url'];
+        return 'url:' . $button['url'] . '|text:' . $label;
     }
     if (isset($button['web_app']['url']) && is_string($button['web_app']['url'])) {
-        return 'webapp:' . $button['web_app']['url'];
+        return 'webapp:' . $button['web_app']['url'] . '|text:' . $label;
     }
     if (!empty($button['request_contact'])) {
-        return $keyboardType . ':request_contact:' . (string) ($button['text'] ?? '');
+        return $keyboardType . ':request_contact:' . $label;
     }
     if (!empty($button['request_location'])) {
-        return $keyboardType . ':request_location:' . (string) ($button['text'] ?? '');
+        return $keyboardType . ':request_location:' . $label;
     }
-    return $keyboardType . ':text:' . (string) ($button['text'] ?? '');
+    return $keyboardType . ':text:' . $label;
 }
 
 function applyDefaultButtonStyleToMarkup($replyMarkup)
 {
-    if (!is_string($replyMarkup) || trim($replyMarkup) === '') {
+    $wasArray = is_array($replyMarkup);
+    if ($wasArray) {
+        $markup = $replyMarkup;
+    } elseif (is_string($replyMarkup) && trim($replyMarkup) !== '') {
+        $markup = json_decode($replyMarkup, true);
+    } else {
         return $replyMarkup;
     }
-    $markup = json_decode($replyMarkup, true);
     if (!is_array($markup)) {
         return $replyMarkup;
     }
 
     $stylesRaw = function_exists('config_get') ? config_get('setting', 'button_styles', '{}') : '{}';
     $styles = is_array($stylesRaw) ? $stylesRaw : json_decode((string) $stylesRaw, true);
-    if (!is_array($styles)) {
-        $styles = [];
-    }
+    if (!is_array($styles)) $styles = [];
     $catalogRaw = function_exists('config_get') ? config_get('setting', 'button_catalog', '{}') : '{}';
     $catalog = is_array($catalogRaw) ? $catalogRaw : json_decode((string) $catalogRaw, true);
-    if (!is_array($catalog)) {
-        $catalog = [];
-    }
+    if (!is_array($catalog)) $catalog = [];
 
+    $mainMenuActions = [
+        'buy', 'account', 'Tariff_list', 'wheel_luck', 'affiliatesbtn',
+        'extendbtn', 'supportbtns', 'backorder', 'helpbtns', 'usertestbtn',
+        'agentpanel', 'requestagent'
+    ];
     $changed = false;
     $catalogChanged = false;
     foreach (['keyboard' => 'reply', 'inline_keyboard' => 'inline'] as $markupKey => $keyboardType) {
-        if (!isset($markup[$markupKey]) || !is_array($markup[$markupKey])) {
-            continue;
-        }
+        if (!isset($markup[$markupKey]) || !is_array($markup[$markupKey])) continue;
         foreach ($markup[$markupKey] as $rowKey => $row) {
-            if (!is_array($row)) {
-                continue;
-            }
+            if (!is_array($row)) continue;
             foreach ($row as $buttonKey => $button) {
                 $wasString = is_string($button);
-                if ($wasString) {
-                    $button = ['text' => $button];
-                }
-                if (!is_array($button) || !isset($button['text']) || !is_string($button['text'])) {
-                    continue;
-                }
+                if ($wasString) $button = ['text' => $button];
+                if (!is_array($button) || !isset($button['text']) || !is_string($button['text'])) continue;
+
                 $identity = yazidButtonIdentity($button, $keyboardType);
+                $legacyIdentity = '';
+                if (isset($button['callback_data']) && is_scalar($button['callback_data'])) {
+                    $legacyIdentity = 'callback:' . (string) $button['callback_data'];
+                } elseif (isset($button['url']) && is_string($button['url'])) {
+                    $legacyIdentity = 'url:' . $button['url'];
+                } elseif (isset($button['web_app']['url']) && is_string($button['web_app']['url'])) {
+                    $legacyIdentity = 'webapp:' . $button['web_app']['url'];
+                }
                 $label = function_exists('stripCustomEmojiTags') ? stripCustomEmojiTags($button['text']) : $button['text'];
                 $lastSeen = (int) ($catalog[$identity]['seen_at'] ?? 0);
                 if (!isset($catalog[$identity]) || ($catalog[$identity]['text'] ?? null) !== $label || ($catalog[$identity]['keyboard'] ?? null) !== $keyboardType || $lastSeen < time() - 86400) {
-                    $catalog[$identity] = [
-                        'text' => $label,
-                        'keyboard' => $keyboardType,
-                        'seen_at' => time(),
-                    ];
+                    $catalog[$identity] = ['text' => $label, 'keyboard' => $keyboardType, 'seen_at' => time()];
                     $catalogChanged = true;
                 }
 
-                // Main navigation buttons stay Telegram-default (white) unless
-                // explicitly customized. Every other button defaults to blue.
-                $mainWhiteActions = [
-                    'callback:buy', 'callback:account', 'callback:Tariff_list',
-                    'callback:wheel_luck', 'callback:affiliatesbtn', 'callback:extendbtn',
-                    'callback:supportbtns', 'callback:backorder', 'callback:helpbtns',
-                    'callback:usertestbtn', 'callback:agentpanel', 'callback:requestagent'
-                ];
-                $defaultStyle = in_array($identity, $mainWhiteActions, true) ? 'default' : 'primary';
-                $style = $button['style'] ?? ($styles[$identity] ?? $defaultStyle);
-                if (in_array($style, ['primary', 'success', 'danger'], true)) {
-                    if (($button['style'] ?? null) !== $style) {
-                        $button['style'] = $style;
-                    }
-                } else {
+                $callback = isset($button['callback_data']) && is_scalar($button['callback_data'])
+                    ? (string) $button['callback_data'] : '';
+                $isMainMenu = $keyboardType === 'inline' && in_array($callback, $mainMenuActions, true);
+                if ($isMainMenu) {
                     unset($button['style']);
+                } else {
+                    $style = $styles[$identity] ?? ($legacyIdentity !== '' ? ($styles[$legacyIdentity] ?? null) : null);
+                    if ($style === null) $style = 'primary';
+                    if (in_array($style, ['primary', 'success', 'danger'], true)) {
+                        $button['style'] = $style;
+                    } else {
+                        unset($button['style']);
+                    }
                 }
-                if ($button !== ($wasString ? ['text' => $markup[$markupKey][$rowKey][$buttonKey]] : $markup[$markupKey][$rowKey][$buttonKey])) {
+
+                $original = $wasString ? ['text' => $markup[$markupKey][$rowKey][$buttonKey]] : $markup[$markupKey][$rowKey][$buttonKey];
+                if ($button !== $original) {
                     $markup[$markupKey][$rowKey][$buttonKey] = $button;
                     $changed = true;
                 }
@@ -430,12 +432,11 @@ function applyDefaultButtonStyleToMarkup($replyMarkup)
 
     if ($catalogChanged && function_exists('config_set')) {
         uasort($catalog, static fn($a, $b) => (int) ($b['seen_at'] ?? 0) <=> (int) ($a['seen_at'] ?? 0));
-        $catalog = array_slice($catalog, 0, 5000, true);
+        $catalog = array_slice($catalog, 0, 10000, true);
         config_set('setting', 'button_catalog', json_encode($catalog, JSON_UNESCAPED_UNICODE));
     }
-    if (!$changed) {
-        return $replyMarkup;
-    }
+    if (!$changed) return $replyMarkup;
+    if ($wasArray) return $markup;
     $encoded = json_encode($markup, JSON_UNESCAPED_UNICODE);
     return $encoded === false ? $replyMarkup : $encoded;
 }
@@ -464,6 +465,9 @@ function telegram($method, $datas = [], $token = null, $allowEmojiFallback = tru
 
     if (isset($datas['reply_markup'])) {
         $datas['reply_markup'] = applyDefaultButtonStyleToMarkup($datas['reply_markup']);
+        if (is_array($datas['reply_markup'])) {
+            $datas['reply_markup'] = json_encode($datas['reply_markup'], JSON_UNESCAPED_UNICODE);
+        }
     }
 
     // Apply the owner-managed emoji map centrally to HTML bot messages and captions.
