@@ -5689,10 +5689,41 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     outtypepanel($typepanel['type'], $textbotlang['Admin']['algorithmExtend']['saveData']);
     step('home', $from_id);
 } elseif ($text == $textbotlang['keyboard']['activateWebPanel'] && $adminrulecheck['rule'] == "administrator") {
-    $randomString = bin2hex(random_bytes(6));
-    update("admin", "username", $from_id, "id_admin", $from_id);
-    update("admin", "password", password_hash($randomString, PASSWORD_BCRYPT, ['cost' => 12]), "id_admin", $from_id);
-    sendmessage($from_id, sprintf($textbotlang['Admin']['webpanel']['activated'], $domainhosts, $from_id, $randomString), null, 'HTML');
+    // Always issue a fresh password for this bot's own database and verify
+    // the stored hash before disclosing the credentials.
+    $randomString = bin2hex(random_bytes(16));
+    $webUsername = (string) $from_id;
+    $webPasswordHash = password_hash($randomString, PASSWORD_BCRYPT, ['cost' => 12]);
+    $webCredentialUpdate = $pdo->prepare(
+        "UPDATE admin SET username = ?, password = ? WHERE id_admin = ? AND rule = 'administrator'"
+    );
+    $webCredentialUpdate->execute([$webUsername, $webPasswordHash, (int) $from_id]);
+
+    $webCredentialCheck = $pdo->prepare(
+        "SELECT password FROM admin WHERE id_admin = ? AND rule = 'administrator' LIMIT 1"
+    );
+    $webCredentialCheck->execute([(int) $from_id]);
+    $storedWebPasswordHash = (string) ($webCredentialCheck->fetchColumn() ?: '');
+    if ($storedWebPasswordHash === '' || !password_verify($randomString, $storedWebPasswordHash)) {
+        error_log('YAZID web-panel credential activation failed verification for admin ' . (string) $from_id);
+        sendmessage($from_id, '❌ ساخت اطلاعات ورود پنل انجام نشد. هیچ رمز نامعتبری ارسال نشد؛ دوباره تلاش کن.', null, 'HTML');
+        return;
+    }
+
+    // admin.php lives inside each customer bot folder. Keep the web-panel
+    // URL scoped to that folder instead of accidentally linking to the main bot.
+    $botScriptDirectory = str_replace('\\\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/')));
+    $botScriptDirectory = rtrim($botScriptDirectory, '/');
+    if ($botScriptDirectory === '.' || $botScriptDirectory === '/') {
+        $botScriptDirectory = '';
+    }
+    $webPanelDomain = rtrim((string) $domainhosts, '/') . $botScriptDirectory;
+    sendmessage(
+        $from_id,
+        sprintf($textbotlang['Admin']['webpanel']['activated'], $webPanelDomain, $webUsername, $randomString),
+        null,
+        'HTML'
+    );
 } elseif (preg_match('/addordermanualـ(\w+)/', $datain, $dataget) && $adminrulecheck['rule'] == "administrator") {
     $iduser = $dataget[1];
     update("user", "Processing_value", $iduser, "id", $from_id);
