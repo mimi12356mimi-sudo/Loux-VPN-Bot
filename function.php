@@ -2899,19 +2899,28 @@ function sendServiceQrCodes($user_id, string $subscription, array $configItems, 
 {
     if (isTelegramChatIdEmpty($user_id)) return false;
 
-    // Prefer a directly importable client configuration. A subscription URL is
-    // the fallback when the panel does not expose a single connection URI.
+    // Prefer the subscription URL so scanning one QR imports the full
+    // subscription (all profiles/configs) instead of only the first node.
+    // Panels without a real subscription URL keep the existing config QR fallback.
     $payloads = [];
-    foreach (array_merge($configItems, $wireguardItems) as $item) {
-        if (!is_string($item)) continue;
-        $item = trim($item);
-        if ($item === '') continue;
-        if (preg_match('~^(?:vless|vmess|trojan|ss|ssr|socks|wireguard)://~i', $item)) {
-            $payloads[] = $item;
-        } elseif (strlen($item) <= 1800
-            && preg_match('/^\s*\[Interface\]/mi', $item)
-            && preg_match('/^\s*\[Peer\]/mi', $item)) {
-            $payloads[] = $item;
+    if ($subscription !== ''
+        && filter_var($subscription, FILTER_VALIDATE_URL)
+        && preg_match('~^https?://~i', $subscription)) {
+        $payloads[] = $subscription;
+    }
+
+    if (!$payloads) {
+        foreach (array_merge($configItems, $wireguardItems) as $item) {
+            if (!is_string($item)) continue;
+            $item = trim($item);
+            if ($item === '') continue;
+            if (preg_match('~^(?:vless|vmess|trojan|ss|ssr|socks|wireguard)://~i', $item)) {
+                $payloads[] = $item;
+            } elseif (strlen($item) <= 1800
+                && preg_match('/^\s*\[Interface\]/mi', $item)
+                && preg_match('/^\s*\[Peer\]/mi', $item)) {
+                $payloads[] = $item;
+            }
         }
     }
 
@@ -2919,12 +2928,6 @@ function sendServiceQrCodes($user_id, string $subscription, array $configItems, 
         && strlen($subscription) <= 1800
         && preg_match('/^\s*\[Interface\]/mi', $subscription)
         && preg_match('/^\s*\[Peer\]/mi', $subscription)) {
-        $payloads[] = $subscription;
-    }
-
-    if (!$payloads && $subscription !== ''
-        && filter_var($subscription, FILTER_VALIDATE_URL)
-        && preg_match('~^https?://~i', $subscription)) {
         $payloads[] = $subscription;
     }
 
