@@ -2418,13 +2418,13 @@ set_vpnbot_webhooks() {
     dbpass=$(grep '^\$passworddb' "$config" | cut -d"'" -f2)
     domain=$(grep '^\$domainhosts' "$config" | cut -d"'" -f2 | cut -d'/' -f1)
     [ -z "$dbhost" ] && dbhost="localhost"
-    [ -n "$dbname" ] && [ -n "$dbuser" ] && [ -n "$domain" ] || return 0
-    command -v mysql >/dev/null 2>&1 || return 0
+    [ -n "$dbname" ] && [ -n "$dbuser" ] && [ -n "$domain" ] || { echo "Webhook update skipped: database or domain settings are incomplete."; return 1; }
+    command -v mysql >/dev/null 2>&1 || { echo "Webhook update failed: mysql client is unavailable."; return 1; }
     rows=$(mysql -h "$dbhost" -u "$dbuser" -p"$dbpass" -N -B \
         -e "SELECT id_user, username, bot_token, IFNULL(NULLIF(webhook_secret, ''), '__YAZID_EMPTY_SECRET__'), IFNULL(setting, '{}') FROM botsaz;" "$dbname" 2>/dev/null) \
         || rows=$(mysql -h "$dbhost" -u "$dbuser" -p"$dbpass" -N -B \
             -e "SELECT id_user, username, bot_token, '__YAZID_EMPTY_SECRET__', IFNULL(setting, '{}') FROM botsaz;" "$dbname" 2>/dev/null) \
-        || return 0
+        || { echo "Webhook update failed: could not read botsaz table (database credentials, table, or columns)."; return 1; }
     [ -n "$rows" ] || return 0
     while IFS=$'\t' read -r id user token secret setting; do
         [ -n "$id" ] && [ -n "$user" ] && [ -n "$token" ] || continue
@@ -2448,7 +2448,7 @@ set_vpnbot_webhooks() {
             "https://api.telegram.org/bot${token}/setWebhook" 2>/dev/null)
         curl_status=$?
         if [ "$curl_status" -ne 0 ]; then
-            echo "Webhook request failed for $user (curl exit $curl_status)."
+            echo "Webhook request failed for $user (curl exit $curl_status; check outbound HTTPS/DNS/TLS)."
             fail=$((fail + 1))
             continue
         fi
