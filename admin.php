@@ -9483,7 +9483,11 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     $stmt->bindParam(':name', $text, PDO::PARAM_STR);
     $stmt->execute();
 } elseif ($text == $textbotlang['keyboard']['panelFeatureStatus'] && $adminrulecheck['rule'] == "administrator") {
-    $selectedPanelKey = trim((string) ($user['Processing_value'] ?? ''));
+    // Read the current selection directly: the $user snapshot may have been
+    // loaded before Processing_value was updated by the preceding panel picker.
+    $selectedPanelStmt = $pdo->prepare("SELECT Processing_value FROM user WHERE id = :user_id LIMIT 1");
+    $selectedPanelStmt->execute([':user_id' => $from_id]);
+    $selectedPanelKey = trim((string) ($selectedPanelStmt->fetchColumn() ?: ''));
     $panelLookupStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE name_panel = :panel_name OR code_panel = :panel_code OR CAST(id AS CHAR) = :panel_id ORDER BY CASE WHEN name_panel = :exact_name THEN 0 ELSE 1 END LIMIT 1");
     $panelLookupStmt->execute([
         ':panel_name' => $selectedPanelKey,
