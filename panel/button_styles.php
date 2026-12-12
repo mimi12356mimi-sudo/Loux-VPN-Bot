@@ -117,7 +117,13 @@ include __DIR__ . '/inc/layout_head.php';
                 'callback:supportbtns', 'callback:backorder', 'callback:helpbtns',
                 'callback:usertestbtn', 'callback:agentpanel', 'callback:requestagent'
             ];
-            $selected = $styles[$key] ?? 'default';
+            $mainWhiteActions = [
+                'callback:buy', 'callback:account', 'callback:Tariff_list',
+                'callback:wheel_luck', 'callback:affiliatesbtn', 'callback:extendbtn',
+                'callback:supportbtns', 'callback:backorder', 'callback:helpbtns',
+                'callback:usertestbtn', 'callback:agentpanel', 'callback:requestagent'
+            ];
+            $selected = $styles[$key] ?? (in_array((string) $key, $mainWhiteActions, true) ? 'default' : 'primary');
             $formKey = substr(hash('sha256', (string) $key), 0, 24);
           ?>
             <tr>
