@@ -81,8 +81,8 @@ if ($method == "POST" && is_array($keyboard)) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title><?= $textbotlang['panel']['keyboardManageTitle'] ?></title>
 
-    <script type="module" crossorigin src="js/sort_keyboard.js"></script>
-    <link rel="stylesheet" crossorigin href="css/sort_keyboard.css">
+    <script type="module" crossorigin src="js/sort_keyboard.js?v=<?= filemtime(__DIR__ . '/js/sort_keyboard.js') ?>"></script>
+    <link rel="stylesheet" crossorigin href="css/sort_keyboard.css?v=<?= filemtime(__DIR__ . '/css/sort_keyboard.css') ?>">
     <style>
         @import url(https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap);
 
@@ -119,15 +119,6 @@ if ($method == "POST" && is_array($keyboard)) {
             font-family: yekan;
             font-size: 13px;
             font-weight: bold;
-        }
-    /* Keep the keyboard editor aligned and usable on narrow mobile screens. */
-        #root { width: 100%; min-height: 100svh; }
-        #root > div { width: 100%; min-height: 100svh; justify-content: flex-start; padding-top: 4.5rem; }
-        #root .grid.w-85.grid-cols-6 { width: min(100%, 560px); grid-auto-flow: row; align-items: stretch; }
-        @media (max-width: 640px) {
-            #root > div { padding: 4.5rem 12px 24px; gap: 1rem; }
-            #root .grid.w-85.grid-cols-6 { width: 100%; gap: .5rem; }
-            #root button { min-width: 0; overflow-wrap: anywhere; }
         }
     </style>
 </head>
