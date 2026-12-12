@@ -73,9 +73,9 @@ if (!empty($keyboardRows)) {
             if (!is_array($kb_btn)) {
                 continue;
             }
-            if (isset($kb_btn['style']) && !in_array($kb_btn['style'], $allowed_btn_styles, true)) {
-                unset($keyboardRows[$kb_r][$kb_c]['style']);
-            }
+            // Keep customer menu buttons neutral by default; web-editor navigation
+            // controls have their own independently configurable colors.
+            unset($keyboardRows[$kb_r][$kb_c]['style']);
             $kb_text = isset($kb_btn['text']) ? $kb_btn['text'] : '';
             if ($kb_text === "text_about") {
                 unset($keyboardRows[$kb_r][$kb_c]);
