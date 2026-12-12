@@ -5178,7 +5178,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     if ($datain == "cart_to_offline") {
         $mainbalance = config_get('pay', "minbalancecart");
         $maxbalance = config_get('pay', "maxbalancecart");
-        if ($user['Processing_value'] < $mainbalance || $user['Processing_value'] > $maxbalance) {
+        if (!in_array(($user['step'] ?? ''), ['get_step_payment_buy', 'get_step_payment_service'], true)
+            && ($user['Processing_value'] < $mainbalance || $user['Processing_value'] > $maxbalance)) {
             $mainbalance = number_format($mainbalance);
             $maxbalance = number_format($maxbalance);
             sendmessage($from_id, strtr($textbotlang['users']['Balance']['depositRange'], ['{mainbalance}' => $mainbalance, '{maxbalance}' => $maxbalance]), null, 'HTML');
