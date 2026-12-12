@@ -1426,7 +1426,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         ]);
         @unlink($urlimage);
     }
-} elseif (preg_match('/removeauto-(\\w+)/', $datain, $dataget)) {
+} elseif (preg_match('/^removeauto-(\\w+)$/', (string) $datain, $dataget)) {
     $id_invoice = $dataget[1];
     $nameloc = select("invoice", "*", "id_invoice", $id_invoice, "select");
     if (!invoiceBelongsToUser($nameloc, $from_id)) return;
@@ -1435,7 +1435,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         [['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => 'product_' . $id_invoice]]
     ]], JSON_UNESCAPED_UNICODE);
     sendmessage($from_id, '⚠️ حذف سرویس دائمی است و قابل بازگشت نیست. برای ادامه تأیید کن.', $confirmMarkup, 'HTML');
-} elseif (preg_match('/confirmremoveauto-(\\w+)/', $datain, $dataget)) {
+} elseif (preg_match('/^confirmremoveauto-(\\w+)$/', (string) $datain, $dataget)) {
     if (!empty($callback_query_id)) {
         telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
     }
@@ -2305,9 +2305,18 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     }
     $marzban_list_get = select("marzban_panel", "*", "name_panel", $nameloc['Service_location'], "select");
     $DataUserOut = $ManagePanel->Revoke_sub($nameloc['Service_location'], $nameloc['username']);
-    if ($DataUserOut['status'] == "Unsuccessful") {
+    if (!is_array($DataUserOut) || ($DataUserOut['status'] ?? '') !== 'successful') {
+        error_log('[YAZID] Service credential rotation failed for invoice ' . (string) $id_invoice . ': ' . json_encode($DataUserOut, JSON_UNESCAPED_UNICODE));
         sendmessage($from_id, $textbotlang['users']['changeLink']['error'], null, 'HTML');
         return;
+    }
+    // VPN-UI rotates the actual OpenVPN username/password and subscription ID.
+    // Keep the invoice pointing at the new panel identity for all future actions.
+    if (($marzban_list_get['type'] ?? '') === 'vpn_ui'
+        && !empty($DataUserOut['username'])
+        && (string) $DataUserOut['username'] !== (string) $nameloc['username']) {
+        update('invoice', 'username', (string) $DataUserOut['username'], 'id_invoice', $id_invoice);
+        $nameloc['username'] = (string) $DataUserOut['username'];
     }
     $textconfig = $textbotlang['users']['changeLink']['updated'];
     if ($marzban_list_get['sublink'] == "onsublink") {
@@ -2322,9 +2331,19 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         ]
     ]);
     if ($marzban_list_get['config'] == "onconfig") {
-        Editmessagetext($from_id, $message_id, $textconfig, keyboard_config($DataUserOut['configs'], $nameloc['id_invoice'], true));
+        Editmessagetext($from_id, $message_id, $textconfig, keyboard_config($DataUserOut['configs'] ?? [], $nameloc['id_invoice'], true));
     } else {
         Editmessagetext($from_id, $message_id, $textconfig, $bakinfos);
+    }
+    if (is_array($DataUserOut['openvpn'] ?? null)) {
+        $openvpn = $DataUserOut['openvpn'];
+        if (!empty($openvpn['profiles']) && is_array($openvpn['profiles'])) {
+            foreach (['udp', 'tcp'] as $protocol) {
+                if (!empty($openvpn['profiles'][$protocol])) sendOpenVpnFile($from_id, $openvpn, $protocol);
+            }
+        } else {
+            sendOpenVpnFile($from_id, $openvpn);
+        }
     }
     sendWireguardFiles($from_id, $DataUserOut['wireguard'] ?? [], $nameloc['username']);
     $timejalali = jdate('Y/m/d H:i:s');

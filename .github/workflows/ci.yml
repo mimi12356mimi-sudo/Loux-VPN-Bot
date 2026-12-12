@@ -37,6 +37,7 @@ jobs:
           php -l tests/product_limits_contract_test.php
           php -l tests/panel_custom_emoji_name_contract_test.php
           php -l panels/Drivers/WGDashboard.php
+          php -l panels/Drivers/VpnUi.php
           php -l index.php
           php -l admin.php
           php -l vpnbot/Default/index.php
