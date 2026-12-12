@@ -2,6 +2,7 @@
 $root = dirname(__DIR__);
 $function = file_get_contents($root . '/function.php');
 $panels = file_get_contents($root . '/panels.php');
+$vpnUi = file_get_contents($root . '/panels/Drivers/VpnUi.php');
 $main = file_get_contents($root . '/index.php');
 $admin = file_get_contents($root . '/admin.php');
 $agent = file_get_contents($root . '/vpnbot/Default/index.php');
@@ -48,6 +49,19 @@ $checks = [
     'service is marked removed only after explicit driver success' =>
         strpos($mainKeyboard, 'if (!is_array($removeResult)') !== false
         && strpos($mainKeyboard, "update('invoice', 'status', 'removebyuser'") > strpos($mainKeyboard, 'if (!is_array($removeResult)'),
+    'delete confirmation callback cannot be consumed by the initial delete matcher' =>
+        strpos($mainKeyboard, "preg_match('/^removeauto-(\\\\w+)$/', (string) \$datain") !== false
+        && strpos($mainKeyboard, "preg_match('/^confirmremoveauto-(\\\\w+)$/', (string) \$datain") !== false,
+    'VPN-UI link rotation changes username, password and subscription token in-place' =>
+        strpos($vpnUi, 'public function revokeSub(array $vars)') !== false
+        && strpos($vpnUi, "\$client['id'] = \$newUsername;") !== false
+        && strpos($vpnUi, "\$client['password'] = \$newPassword;") !== false
+        && strpos($vpnUi, "\$client['subId'] = \$newSubId;") !== false
+        && strpos($vpnUi, "'/panel/api/inbounds/updateClient/' . rawurlencode(\$oldPassword)") !== false
+        && strpos($vpnUi, "did not revoke the previous OpenVPN username") !== false,
+    'VPN-UI rotated identity is persisted on invoice and new OpenVPN credentials are sent' =>
+        strpos($mainKeyboard, "update('invoice', 'username', (string) \$DataUserOut['username']") !== false
+        && strpos($mainKeyboard, "sendOpenVpnFile(\$from_id, \$openvpn, \$protocol)") !== false,
     'WGDashboard payload is validated and sent as a .conf file' =>
         strpos($function, 'if ($isWireguardDashboard)') !== false
         && strpos($function, 'sendWireguardConfigFile($user_id, $subscription') !== false
