@@ -139,8 +139,27 @@ try {
     }
 
     try {
-        if ($action === 'primary_status') {
-            // Read-only discovery of the already-installed central YAZID bot.
+        if ($action === 'factory_status') {
+            // Verify the native Suite standalone factory without depending on
+            // the central Telegram bot identity or its webhook.
+            $checks = ybf_factory_selfcheck();
+            $failed = [];
+            foreach ($checks as $name => $check) {
+                if (empty($check['ok'])) $failed[] = (string) $name;
+            }
+            if ($failed) {
+                throw new RuntimeException('بررسی مستقیم Factory در Suite ناموفق بود: ' . implode(', ', $failed));
+            }
+            $result = [
+                'status' => 'ready',
+                'runtime' => 'suite_native_standalone',
+                'checks' => array_map(
+                    static fn(array $check): bool => !empty($check['ok']),
+                    $checks
+                ),
+            ];
+        } elseif ($action === 'primary_status') {
+            // Legacy read-only discovery of the central YAZID bot.
             // Never creates a bot row, database, folder, token copy, or webhook.
             $admin = $pdo->prepare("SELECT rule FROM admin WHERE id_admin = ? LIMIT 1");
             $admin->execute([(int) $customerId]);
