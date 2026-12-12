@@ -2351,15 +2351,15 @@ export -f restore_factory_bots
 # Keep the keyboard editor UI fixes in already-provisioned factory bots.
 # Customer-specific config/data are deliberately not touched.
 sync_factory_keyboard_editor_files() {
-    local bot_dir="$1" source="$1/panel" child file target tmp failed=0
+    local bot_dir="$1" source="$1" child file target tmp failed=0
     [ -d "$bot_dir/bots" ] || return 0
-    local files=(keyboard.php js/sort_keyboard.js)
+    local files=(index.php panel/keyboard.php panel/js/sort_keyboard.js)
     shopt -s nullglob
     for child in "$bot_dir"/bots/*; do
         [ -f "$child/config.php" ] || continue
         for file in "${files[@]}"; do
-            [ -f "$source/$file" ] || { echo "Missing factory keyboard template: $file"; failed=1; continue; }
-            target="$child/panel/$file"
+            [ -f "$source/$file" ] || { echo "Missing factory runtime template: $file"; failed=1; continue; }
+            target="$child/$file"
             mkdir -p "$(dirname "$target")" || { failed=1; continue; }
             if ! cmp -s "$source/$file" "$target"; then
                 tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
