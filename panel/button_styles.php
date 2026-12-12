@@ -17,20 +17,21 @@ if (!is_array($styles)) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check_post();
+    $mainMenuActions = [
+        'callback:buy', 'callback:account', 'callback:Tariff_list',
+        'callback:wheel_luck', 'callback:affiliatesbtn', 'callback:extendbtn',
+        'callback:supportbtns', 'callback:backorder', 'callback:helpbtns',
+        'callback:usertestbtn', 'callback:agentpanel', 'callback:requestagent'
+    ];
     foreach ((array) ($_POST['styles'] ?? []) as $formKey => $style) {
         $key = $_POST['button_keys'][$formKey] ?? '';
-        if (!is_string($key) || !isset($catalog[$key]) || !in_array(($catalog[$key]['keyboard'] ?? ''), ['inline', 'reply'], true)) {
-            continue;
-        }
-        $style = is_string($style) ? $style : 'default';
-        if ($style === 'default') {
-            $styles[$key] = 'default';
-        } elseif (in_array($style, ['primary', 'success', 'danger'], true)) {
-            $styles[$key] = $style;
-        }
+        if (!is_string($key) || !isset($catalog[$key]) || !in_array(($catalog[$key]['keyboard'] ?? ''), ['inline', 'reply'], true)) continue;
+        if (in_array($key, $mainMenuActions, true) || preg_match('/^callback:([^|]+)\\|text:/', $key, $match) && in_array('callback:' . $match[1], $mainMenuActions, true)) continue;
+        $style = is_string($style) ? $style : 'primary';
+        if (in_array($style, ['default', 'primary', 'success', 'danger'], true)) $styles[$key] = $style;
     }
     config_set('setting', 'button_styles', json_encode($styles, JSON_UNESCAPED_UNICODE));
-    flash('success', $isFa ? 'رنگ اختصاصی دکمه‌ها ذخیره شد.' : 'Per-button styles saved.');
+    flash('success', $isFa ? 'رنگ دکمه‌ها ذخیره شد.' : 'Button styles saved.');
     header('Location: button_styles.php' . (!empty($_GET['q']) ? '?q=' . rawurlencode((string) $_GET['q']) : ''));
     exit;
 }
@@ -111,34 +112,33 @@ include __DIR__ . '/inc/layout_head.php';
           <?php foreach ($visible as $key => $button):
             $label = (string) ($button['text'] ?? '');
             $kind = (string) ($button['keyboard'] ?? 'inline');
-            $mainBlueActions = [
+            $mainMenuActions = [
                 'callback:buy', 'callback:account', 'callback:Tariff_list',
                 'callback:wheel_luck', 'callback:affiliatesbtn', 'callback:extendbtn',
                 'callback:supportbtns', 'callback:backorder', 'callback:helpbtns',
                 'callback:usertestbtn', 'callback:agentpanel', 'callback:requestagent'
             ];
-            $mainWhiteActions = [
-                'callback:buy', 'callback:account', 'callback:Tariff_list',
-                'callback:wheel_luck', 'callback:affiliatesbtn', 'callback:extendbtn',
-                'callback:supportbtns', 'callback:backorder', 'callback:helpbtns',
-                'callback:usertestbtn', 'callback:agentpanel', 'callback:requestagent'
-            ];
-            $selected = $styles[$key] ?? (in_array((string) $key, $mainWhiteActions, true) ? 'default' : 'primary');
+            $isMainMenu = in_array((string) $key, $mainMenuActions, true)
+                || (preg_match('/^callback:([^|]+)\\|text:/', (string) $key, $match) && in_array('callback:' . $match[1], $mainMenuActions, true));
+            $selected = $isMainMenu ? 'default' : ($styles[$key] ?? 'primary');
             $formKey = substr(hash('sha256', (string) $key), 0, 24);
-          ?>
             <tr>
               <td style="min-width:180px;white-space:normal"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></td>
               <td><span class="tag <?= $kind === 'reply' ? 'tag-info' : 'tag-success' ?>"><?= $kind === 'reply' ? ($isFa ? 'کیبورد معمولی' : 'Reply') : 'Inline' ?></span></td>
               <td style="max-width:320px;white-space:normal"><code style="font-size:.72rem;overflow-wrap:anywhere"><?= htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8') ?></code></td>
                       <td style="min-width:190px">
                 <?php if (in_array($kind, ['inline', 'reply'], true)): ?>
-                  <input type="hidden" name="button_keys[<?= $formKey ?>]" value="<?= htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8') ?>">
-                  <select class="select" name="styles[<?= $formKey ?>]">
-                    <option value="default" <?= $selected === 'default' ? 'selected' : '' ?>><?= $isFa ? 'پیش‌فرض تلگرام' : 'Telegram default' ?></option>
-                    <option value="primary" <?= $selected === 'primary' ? 'selected' : '' ?>><?= $isFa ? 'آبی' : 'Blue' ?></option>
-                    <option value="success" <?= $selected === 'success' ? 'selected' : '' ?>><?= $isFa ? 'سبز' : 'Green' ?></option>
-                    <option value="danger" <?= $selected === 'danger' ? 'selected' : '' ?>><?= $isFa ? 'قرمز' : 'Red' ?></option>
-                  </select>
+                  <?php if ($isMainMenu): ?>
+                    <span class="tag tag-info"><?= $isFa ? 'منوی اصلی؛ بدون رنگ' : 'Main menu; no color' ?></span>
+                  <?php else: ?>
+                    <input type="hidden" name="button_keys[<?= $formKey ?>]" value="<?= htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8') ?>">
+                    <select class="select" name="styles[<?= $formKey ?>]">
+                      <option value="default" <?= $selected === 'default' ? 'selected' : '' ?>><?= $isFa ? 'پیش‌فرض تلگرام' : 'Telegram default' ?></option>
+                      <option value="primary" <?= $selected === 'primary' ? 'selected' : '' ?>><?= $isFa ? 'آبی' : 'Blue' ?></option>
+                      <option value="success" <?= $selected === 'success' ? 'selected' : '' ?>><?= $isFa ? 'سبز' : 'Green' ?></option>
+                      <option value="danger" <?= $selected === 'danger' ? 'selected' : '' ?>><?= $isFa ? 'قرمز' : 'Red' ?></option>
+                    </select>
+                  <?php endif; ?>
                 <?php else: ?>
                   <span class="field-hint"><?= $isFa ? 'نوع دکمه پشتیبانی نمی‌شود.' : 'Unsupported button type.' ?></span>
                 <?php endif; ?>
