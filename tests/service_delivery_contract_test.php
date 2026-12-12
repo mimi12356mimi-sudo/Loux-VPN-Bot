@@ -149,7 +149,8 @@ $checks = [
         && strpos($admin, "yazid_secure_backup_send(") !== false,
     '3x-ui management resolves selected panels by canonical name, code or id and persists canonical name' =>
         strpos($admin, "\$selectedPanelName = trim((string) \$text);") !== false
-        && strpos($admin, 'OR code_panel = :panel_code OR CAST(id AS CHAR) = :panel_id') !== false
+        && strpos($admin, 'select("marzban_panel", "*", "name_panel", $selectedPanelName, "select", [\'cache\' => false])') !== false
+        && strpos($admin, 'SELECT * FROM marzban_panel WHERE code_panel = :panel_code OR id = :panel_id') !== false
         && strpos($admin, "update(\"user\", \"Processing_value\", \$text, \"id\", \$from_id)") !== false
         && strpos($admin, "step('home', \$from_id);") !== false
         && strpos($admin, "SELECT Processing_value FROM user WHERE id = :user_id LIMIT 1") !== false

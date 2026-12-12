@@ -3091,14 +3091,20 @@ elseif ($datain == "systemsms") {
         sendmessage($from_id, $textbotlang['Admin']['panelAdmin'], $keyboardadmin, 'HTML');
         return;
     }
-    $panelLookupStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE name_panel = :panel_name OR code_panel = :panel_code OR CAST(id AS CHAR) = :panel_id ORDER BY CASE WHEN name_panel = :exact_name THEN 0 ELSE 1 END LIMIT 1");
-    $panelLookupStmt->execute([
-        ':panel_name' => $selectedPanelName,
-        ':panel_code' => $selectedPanelName,
-        ':panel_id' => $selectedPanelName,
-        ':exact_name' => $selectedPanelName,
-    ]);
-    $marzban_list_get = $panelLookupStmt->fetch(PDO::FETCH_ASSOC);
+    // Resolve the reply-keyboard label against the canonical panel name.
+    // Bypass the generic SELECT cache so a recently renamed/deleted panel cannot
+    // leave the picker using stale panel rows.
+    $marzban_list_get = select("marzban_panel", "*", "name_panel", $selectedPanelName, "select", ['cache' => false]);
+    if (!is_array($marzban_list_get) || empty($marzban_list_get['name_panel'])) {
+        // Compatibility fallback for installations whose keyboard still carries
+        // a panel code or numeric ID rather than the visible name.
+        $panelLookupStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE code_panel = :panel_code OR id = :panel_id LIMIT 1");
+        $panelLookupStmt->execute([
+            ':panel_code' => $selectedPanelName,
+            ':panel_id' => ctype_digit($selectedPanelName) ? (int) $selectedPanelName : -1,
+        ]);
+        $marzban_list_get = $panelLookupStmt->fetch(PDO::FETCH_ASSOC);
+    }
     if (!is_array($marzban_list_get) || empty($marzban_list_get['name_panel'])) {
         step('home', $from_id);
         sendmessage($from_id, $textbotlang['Admin']['managepanel']['notFound'], $keyboardadmin, 'HTML');
