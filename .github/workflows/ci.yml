@@ -45,8 +45,11 @@ jobs:
           php -l vpnbot/Default/admin.php
           php -l tests/reseller_card_payment_receipt_contract_test.php
           php -l tests/service_delivery_contract_test.php
+          php -l tests/xui_single_v3_contract_test.php
       - name: Service delivery contract
         run: php tests/service_delivery_contract_test.php
+      - name: 3x-ui v3 WireGuard and management contract
+        run: php tests/xui_single_v3_contract_test.php
       - name: Reseller card payment and invoice checkout contract
         run: php tests/reseller_card_payment_receipt_contract_test.php
       - name: Product limits and premium panel-name contracts
