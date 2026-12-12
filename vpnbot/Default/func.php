@@ -186,8 +186,8 @@ function yazidAgentUniqueCardRialAmount(int $amount): int
         $candidate = $baseRial + random_int(100, 999);
         // Reserve the amount across all Suite and reseller bots, including
         // receipts already submitted and waiting for admin review.
-        $stmt = $pdo->prepare("SELECT COUNT(*) FROM payment_report WHERE Payment_Method = 'cart to cart' AND payment_Status IN ('Unpaid', 'waiting') AND dec_not_confirmed = ?");
-        $stmt->execute([(string) $candidate]);
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM payment_report WHERE Payment_Method = 'cart to cart' AND payment_Status IN ('Unpaid', 'waiting') AND (dec_not_confirmed = ? OR dec_not_confirmed LIKE CONCAT(?, '\\n%'))");
+        $stmt->execute([(string) $candidate, (string) $candidate]);
         if ((int) $stmt->fetchColumn() === 0) return $candidate;
     }
     throw new RuntimeException('ساخت مبلغ ریالی یکتا ممکن نشد؛ دوباره تلاش کن.');
