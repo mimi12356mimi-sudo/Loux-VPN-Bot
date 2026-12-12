@@ -408,7 +408,7 @@ function applyDefaultButtonStyleToMarkup($replyMarkup)
                 // The keyboard layout editor stores each button's selected
                 // style directly in keyboardmain. Prefer an explicit per-button
                 // style override, otherwise preserve the style saved by the editor.
-                $style = $styles[$identity] ?? ($button['style'] ?? 'default');
+                $style = $button['style'] ?? ($styles[$identity] ?? 'default');
                 if (in_array($style, ['primary', 'success', 'danger'], true)) {
                     if (($button['style'] ?? null) !== $style) {
                         $button['style'] = $style;
