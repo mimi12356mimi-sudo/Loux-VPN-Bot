@@ -2086,17 +2086,17 @@ $output
     if (!empty($callback_query_id)) telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
     $deletePanel = select("marzban_panel", "*", "name_panel", $deleteInvoice['Service_location'], "select");
     if (!$deletePanel || ($deletePanel['type'] ?? '') === 'Manualsale') {
-        Editmessagetext($from_id, $message_id, '❌ حذف این سرویس از این مسیر امکان‌پذیر نیست.', json_encode(['inline_keyboard' => [['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']]], JSON_UNESCAPED_UNICODE));
+        Editmessagetext($from_id, $message_id, '❌ حذف این سرویس از این مسیر امکان‌پذیر نیست.', json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']]]], JSON_UNESCAPED_UNICODE));
         return;
     }
     $deleteResult = $ManagePanel->RemoveUser($deleteInvoice['Service_location'], $deleteInvoice['username']);
     if (!is_array($deleteResult) || ($deleteResult['status'] ?? '') !== 'successful') {
         error_log('YAZID customer bot service deletion failed for invoice ' . $id_invoice . ': ' . json_encode($deleteResult, JSON_UNESCAPED_UNICODE));
-        Editmessagetext($from_id, $message_id, '❌ حذف سرویس از پنل انجام نشد. کمی بعد دوباره تلاش کن.', json_encode(['inline_keyboard' => [['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']]], JSON_UNESCAPED_UNICODE));
+        Editmessagetext($from_id, $message_id, '❌ حذف سرویس از پنل انجام نشد. کمی بعد دوباره تلاش کن.', json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']]]], JSON_UNESCAPED_UNICODE));
         return;
     }
     update('invoice', 'status', 'removebyuser', 'id_invoice', $id_invoice);
-    Editmessagetext($from_id, $message_id, '✅ سرویس با موفقیت حذف شد.', json_encode(['inline_keyboard' => [['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']]], JSON_UNESCAPED_UNICODE));
+    Editmessagetext($from_id, $message_id, '✅ سرویس با موفقیت حذف شد.', json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']]]], JSON_UNESCAPED_UNICODE));
     return;
 
 } elseif (preg_match('/extend_(\w+)/', $datain, $dataget)) {
