@@ -4385,17 +4385,19 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         if ($Balance_prim <= 1)
             $Balance_prim = 0;
         if ($marzbandirectpay == "offdirectbuy") {
-            $minbalance = number_format(json_decode(config_get('pay', "minbalance"), true)[$user['agent']]);
-            $maxbalance = number_format(json_decode(config_get('pay', "maxbalance"), true)[$user['agent']]);
-            $bakinfos = json_encode([
+            update("invoice", "payable_amount", $Balance_prim, "id_invoice", $randomString);
+            update("user", "Processing_value", $Balance_prim, "id", $from_id);
+            update("user", "Processing_value_one", $randomString, "id", $from_id);
+            $purchasePaymentChoice = json_encode([
                 'inline_keyboard' => [
                     [
-                        ['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "account"],
-                    ]
+                        ['text' => '💳 افزایش موجودی', 'callback_data' => 'purchase_topup_balance'],
+                        ['text' => '🧾 پرداخت همین سفارش', 'callback_data' => 'purchase_pay_order'],
+                    ],
                 ]
-            ]);
-            Editmessagetext($from_id, $message_id, sprintf($textbotlang['users']['Balance']['insufficientbalance'], $minbalance, $maxbalance), $bakinfos, 'HTML');
-            step('getprice', $from_id);
+            ], JSON_UNESCAPED_UNICODE);
+            Editmessagetext($from_id, $message_id, "❌ موجودی کیف پول برای خرید این سفارش کافی نیست.\n\nمی‌تونی موجودی رو جداگانه افزایش بدی یا مبلغ باقی‌مانده همین فاکتور رو مستقیم پرداخت کنی.", $purchasePaymentChoice, 'HTML');
+            step('purchase_payment_choice', $from_id);
         } else {
             update("invoice", "payable_amount", $Balance_prim, "id_invoice", $randomString);
             update("user", "Processing_value", $Balance_prim, "id", $from_id);
@@ -5117,6 +5119,21 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     Editmessagetext($from_id, $message_id, sprintf($textbotlang['users']['Balance']['enterAmount'], $minbalance, $maxbalance), $bakinfos, 'HTML');
     step('getprice', $from_id);
     update("user", 'Processing_value', $message_id, "id", $from_id);
+} elseif ($user['step'] == "purchase_payment_choice" && $datain == "purchase_topup_balance") {
+    $minbalance = number_format(json_decode(config_get('pay', "minbalance"), true)[$user['agent']]);
+    $maxbalance = number_format(json_decode(config_get('pay', "maxbalance"), true)[$user['agent']]);
+    sendmessage($from_id, "💳 مبلغ افزایش موجودی کیف پول را به تومان وارد کن.\nحداقل: $minbalance تومان\nحداکثر: $maxbalance تومان", null, 'HTML');
+    step('getprice', $from_id);
+} elseif ($user['step'] == "purchase_payment_choice" && $datain == "purchase_pay_order") {
+    $pendingOrder = select("invoice", "*", "id_invoice", $user['Processing_value_one'], "select");
+    if (!$pendingOrder || (string) $pendingOrder['id_user'] !== (string) $from_id || strtolower((string) $pendingOrder['Status']) !== 'unpaid') {
+        sendmessage($from_id, $textbotlang['users']['sell']['restartFromStart'], $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    update("user", "Processing_value", (int) $pendingOrder['payable_amount'], "id", $from_id);
+    sendmessage($from_id, $textbotlang['users']['sell']['noCredit'], $step_payment, 'HTML');
+    step('get_step_payment_buy', $from_id);
 } elseif ($user['step'] == "getprice") {
     deletemessage($from_id, $user['Processing_value']);
     if (!ctype_digit((string) $text))
@@ -5188,7 +5205,10 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         /* freed */
         $cardQuery = null;
         // Add a small unique toman suffix for matching wallet top-ups and service purchases.
-        $invoiceAmount = intval($user['Processing_value']) + random_int(100, 999);
+        $invoiceAmount = intval($user['Processing_value']);
+        if (($user['step'] ?? '') === 'get_step_payment') {
+            $invoiceAmount += random_int(100, 999);
+        }
         $valueprice = number_format($invoiceAmount);
         $replacements = [
             '{price}' => $valueprice,
