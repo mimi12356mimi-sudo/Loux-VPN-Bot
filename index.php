@@ -5205,10 +5205,23 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $PaySettingname = $card_info['namecard'];
         /* freed */
         $cardQuery = null;
-        // Add a small unique toman suffix for matching wallet top-ups and service purchases.
-        $invoiceAmount = intval($user['Processing_value']);
-        if (($user['step'] ?? '') === 'get_step_payment') {
-            $invoiceAmount += random_int(100, 999);
+        // Keep the invoice/wallet amount unchanged; add a unique rial suffix only
+        // to the amount transferred so receipt matching never changes the order value.
+        $invoiceAmount = (int) $user['Processing_value'];
+        $baseRialAmount = $invoiceAmount * 10;
+        $uniqueRialAmount = 0;
+        for ($attempt = 0; $attempt < 50; $attempt++) {
+            $candidateRialAmount = $baseRialAmount + random_int(100, 999);
+            $uniqueAmountStmt = $pdo->prepare("SELECT COUNT(*) FROM payment_report WHERE Payment_Method = 'cart to cart' AND payment_Status IN ('Unpaid', 'waiting') AND dec_not_confirmed = ?");
+            $uniqueAmountStmt->execute([(string) $candidateRialAmount]);
+            if ((int) $uniqueAmountStmt->fetchColumn() === 0) {
+                $uniqueRialAmount = $candidateRialAmount;
+                break;
+            }
+        }
+        if ($uniqueRialAmount < 1) {
+            sendmessage($from_id, '❌ ساخت مبلغ یکتای پرداخت ممکن نشد؛ چند لحظه بعد دوباره تلاش کن.', $keyboard, 'HTML');
+            return;
         }
         $valueprice = number_format($invoiceAmount);
         $replacements = [
@@ -5216,15 +5229,16 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             '{card_number}' => $card_number,
             '{name_card}' => $PaySettingname,
         ];
-        $price_copy = $invoiceAmount;
+        $price_copy = $uniqueRialAmount;
         $textcart = strtr($textbotlang['textbot']['cart'], $replacements);
+        $textcart .= "\n\n💵 مبلغ دقیق قابل واریز: <b>" . number_format($uniqueRialAmount) . " ریال</b>";
         $dateacc = date('Y/m/d H:i:s');
         $randomString = generatePaymentOrderId();
         $textcart .= "\n\n🧾 کد فاکتور: <code>{$randomString}</code>";
-        $stmt = $pdo->prepare("INSERT INTO payment_report (id_user,id_order,time,price,payment_Status,Payment_Method) VALUES (?,?,?,?,?,?)");
+        $stmt = $pdo->prepare("INSERT INTO payment_report (id_user,id_order,time,price,payment_Status,Payment_Method,dec_not_confirmed) VALUES (?,?,?,?,?,?,?)");
         $payment_Status = "Unpaid";
         $Payment_Method = "cart to cart";
-        $stmt->execute([$from_id, $randomString, $dateacc, $invoiceAmount, $payment_Status, $Payment_Method]);
+        $stmt->execute([$from_id, $randomString, $dateacc, $invoiceAmount, $payment_Status, $Payment_Method, (string) $uniqueRialAmount]);
         linkPaymentToOrder($randomString, $user);
         deletemessage($from_id, $message_id);
         $sendresidcart = json_encode([
