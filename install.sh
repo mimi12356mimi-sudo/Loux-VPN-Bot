@@ -2351,7 +2351,8 @@ export -f restore_factory_bots
 # Keep the keyboard editor UI fixes in already-provisioned factory bots.
 # Customer-specific config/data are deliberately not touched.
 sync_factory_keyboard_editor_files() {
-    local bot_dir="$1" source="$1" child file target tmp failed=0
+    local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child file target tmp failed=0
+    [ -n "$source" ] && [ -d "$source" ] || { echo "Factory runtime source repository is unavailable"; return 1; }
     [ -d "$bot_dir/bots" ] || return 0
     local files=(index.php panel/keyboard.php panel/js/sort_keyboard.js)
     shopt -s nullglob
