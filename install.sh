@@ -3512,7 +3512,7 @@ EOF
                 || echo -e "\e[91mSetup script execution failed! Check logs.\033[0m"
         fi
         run_step "Setting vpnbot webhooks" "set_vpnbot_webhooks '$CONFIG_PATH'" \
-            || echo -e "\e[93mWarning: vpnbot webhook update failed.\033[0m"
+            || { show_step_error; echo -e "\e[93mWarning: vpnbot webhook update failed.\033[0m"; }
     fi
     # Restart PHP-FPM as well as Apache so stale OPcache bytecode cannot
     # keep old admin keyboards/callback handlers alive after a successful update.
