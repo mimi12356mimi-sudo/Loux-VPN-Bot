@@ -2381,19 +2381,19 @@ export -f sync_factory_keyboard_editor_files
 
 # Update Telegram Mini App signature validation only for the verified @yazidv2raybot instance.
 sync_yazidv2raybot_verify_api() {
-    local bot_dir="$1" source="\${YAZID_SOURCE_REPO:-}" child config token me username target tmp
+    local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child config token me username target tmp
     child="$bot_dir/bots/y8852283263"
     config="$child/config.php"
     [ -n "$source" ] && [ -f "$source/api/verify.php" ] || { echo "Suite API verification source missing"; return 1; }
     [ -f "$config" ] || { echo "Target @yazidv2raybot instance config missing"; return 1; }
     token=$(awk -F"'" '/^\$APIKEY[[:space:]]*=/{print $2; exit}' "$config")
     [ -n "$token" ] || { echo "Target bot token missing; verify API unchanged"; return 1; }
-    me=$(curl -fsS --connect-timeout 8 --max-time 20 "https://api.telegram.org/bot\${token}/getMe") || return 1
+    me=$(curl -fsS --connect-timeout 8 --max-time 20 "https://api.telegram.org/bot${token}/getMe") || return 1
     username=$(printf '%s' "$me" | php -r '$r=json_decode(stream_get_contents(STDIN),true); echo $r["result"]["username"] ?? "";')
-    [ "\${username,,}" = "yazidv2raybot" ] || { echo "Token identity mismatch; verify API unchanged"; return 1; }
+    [ "${username,,}" = "yazidv2raybot" ] || { echo "Token identity mismatch; verify API unchanged"; return 1; }
     target="$child/api/verify.php"
     [ -d "$child/api" ] || { echo "Target bot API directory missing"; return 1; }
-    tmp="$target.yazid.tmp.\${BASHPID}.\${RANDOM}"
+    tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
     if cp -f "$source/api/verify.php" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then
         echo "Updated Mini App Telegram signature verification for @yazidv2raybot only"
     else
