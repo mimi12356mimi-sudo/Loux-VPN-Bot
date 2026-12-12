@@ -122,6 +122,7 @@ include __DIR__ . '/inc/layout_head.php';
                 || (preg_match('/^callback:([^|]+)\\|text:/', (string) $key, $match) && in_array('callback:' . $match[1], $mainMenuActions, true));
             $selected = $isMainMenu ? 'default' : ($styles[$key] ?? 'primary');
             $formKey = substr(hash('sha256', (string) $key), 0, 24);
+          ?>
             <tr>
               <td style="min-width:180px;white-space:normal"><?= htmlspecialchars($label, ENT_QUOTES, 'UTF-8') ?></td>
               <td><span class="tag <?= $kind === 'reply' ? 'tag-info' : 'tag-success' ?>"><?= $kind === 'reply' ? ($isFa ? 'کیبورد معمولی' : 'Reply') : 'Inline' ?></span></td>
