@@ -5212,8 +5212,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $uniqueRialAmount = 0;
         for ($attempt = 0; $attempt < 50; $attempt++) {
             $candidateRialAmount = $baseRialAmount + random_int(100, 999);
-            $uniqueAmountStmt = $pdo->prepare("SELECT COUNT(*) FROM payment_report WHERE Payment_Method = 'cart to cart' AND payment_Status IN ('Unpaid', 'waiting') AND dec_not_confirmed = ?");
-            $uniqueAmountStmt->execute([(string) $candidateRialAmount]);
+            $uniqueAmountStmt = $pdo->prepare("SELECT COUNT(*) FROM payment_report WHERE Payment_Method = 'cart to cart' AND payment_Status IN ('Unpaid', 'waiting') AND (dec_not_confirmed = ? OR dec_not_confirmed LIKE CONCAT(?, '\\n%'))");
+            $uniqueAmountStmt->execute([(string) $candidateRialAmount, (string) $candidateRialAmount]);
             if ((int) $uniqueAmountStmt->fetchColumn() === 0) {
                 $uniqueRialAmount = $candidateRialAmount;
                 break;
