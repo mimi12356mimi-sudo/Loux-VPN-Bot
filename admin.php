@@ -3082,7 +3082,30 @@ elseif ($datain == "systemsms") {
     sendmessage($from_id, $textbotlang['Admin']['managepanel']['getLoc'], $json_list_marzban_panel, 'HTML');
     step('GetLocationEdit', $from_id);
 } elseif ($user['step'] == "GetLocationEdit") {
-    $marzban_list_get = select("marzban_panel", "*", "name_panel", $text, "select");
+    $selectedPanelName = trim((string) $text);
+    if (in_array($selectedPanelName, [
+        (string) ($textbotlang['Admin']['backAdminBtn'] ?? ''),
+        (string) ($textbotlang['Admin']['backMenuBtn'] ?? ''),
+    ], true)) {
+        step('home', $from_id);
+        sendmessage($from_id, $textbotlang['Admin']['panelAdmin'], $keyboardadmin, 'HTML');
+        return;
+    }
+    $panelLookupStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE name_panel = :panel_name OR code_panel = :panel_code OR CAST(id AS CHAR) = :panel_id ORDER BY CASE WHEN name_panel = :exact_name THEN 0 ELSE 1 END LIMIT 1");
+    $panelLookupStmt->execute([
+        ':panel_name' => $selectedPanelName,
+        ':panel_code' => $selectedPanelName,
+        ':panel_id' => $selectedPanelName,
+        ':exact_name' => $selectedPanelName,
+    ]);
+    $marzban_list_get = $panelLookupStmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($marzban_list_get) || empty($marzban_list_get['name_panel'])) {
+        step('home', $from_id);
+        sendmessage($from_id, $textbotlang['Admin']['managepanel']['notFound'], $keyboardadmin, 'HTML');
+        return;
+    }
+    $text = (string) $marzban_list_get['name_panel'];
+    update("user", "Processing_value", $text, "id", $from_id);
     if ($marzban_list_get['type'] == "marzban") {
         $Check_token = token_panel($marzban_list_get['code_panel'], false);
         if (isset($Check_token['access_token'])) {
@@ -3541,6 +3564,11 @@ elseif ($datain == "systemsms") {
     outtypepanel($selectedPanel['type'] ?? '', $textbotlang['Admin']['managepanel']['inboundIdSaved']);
     step('home', $from_id);
 } elseif ($text == $textbotlang['keyboard']['editUsername'] && $adminrulecheck['rule'] == "administrator") {
+    $selectedPanel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select", ['cache' => false]);
+    if (in_array(($selectedPanel['type'] ?? ''), ['x-ui_single', 'x-ui_legacy'], true)) {
+        sendmessage($from_id, '❌ این پنل از احراز هویت API استفاده می‌کند و ویرایش نام کاربری برای آن پشتیبانی نمی‌شود.', $panelOptions[$selectedPanel['type']], 'HTML');
+        return;
+    }
     sendmessage($from_id, $textbotlang['Admin']['managepanel']['getUsernameNew'], $backadmin, 'HTML');
     step('GetusernameNew', $from_id);
 } elseif ($user['step'] == "GetusernameNew") {
@@ -3549,7 +3577,7 @@ elseif ($datain == "systemsms") {
     update("marzban_panel", "username_panel", $text, "name_panel", $user['Processing_value']);
     update("marzban_panel", "datelogin", null, "name_panel", $user['Processing_value']);
     step('home', $from_id);
-} elseif ($text == $textbotlang['keyboard']['editPassword'] && $adminrulecheck['rule'] == "administrator") {
+} elseif (($text == $textbotlang['keyboard']['editPassword'] || $text === '🔑 ویرایش API Token') && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['Admin']['managepanel']['getPasswordNew'], $backadmin, 'HTML');
     step('GetpaawordNew', $from_id);
 } elseif ($user['step'] == "GetpaawordNew") {
@@ -6029,6 +6057,11 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
     config_set('pay', "apiternado", $text);
     step('home', $from_id);
 } elseif ($text == $textbotlang['keyboard']['inboundDeactivate'] && $adminrulecheck['rule'] == "administrator") {
+    $selectedPanel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select", ['cache' => false]);
+    if (in_array(($selectedPanel['type'] ?? ''), ['x-ui_single', 'x-ui_legacy'], true)) {
+        sendmessage($from_id, '❌ غیرفعال‌سازی Inbound برای این نوع پنل پشتیبانی نمی‌شود.', $panelOptions[$selectedPanel['type']], 'HTML');
+        return;
+    }
     sendmessage($from_id, $textbotlang['Admin']['managepanel']['Inbound']['getProtocol'], $keyboardprotocol, 'HTML');
     step('getprotocoldisable', $from_id);
 } elseif ($user['step'] == "getprotocoldisable") {
@@ -9450,11 +9483,21 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     $stmt->bindParam(':name', $text, PDO::PARAM_STR);
     $stmt->execute();
 } elseif ($text == $textbotlang['keyboard']['panelFeatureStatus'] && $adminrulecheck['rule'] == "administrator") {
-    $panel = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
-    if (!$panel) {
-        sendmessage($from_id, $textbotlang['Admin']['managepanel']['notFound'], null, 'HTML');
+    $selectedPanelKey = trim((string) ($user['Processing_value'] ?? ''));
+    $panelLookupStmt = $pdo->prepare("SELECT * FROM marzban_panel WHERE name_panel = :panel_name OR code_panel = :panel_code OR CAST(id AS CHAR) = :panel_id ORDER BY CASE WHEN name_panel = :exact_name THEN 0 ELSE 1 END LIMIT 1");
+    $panelLookupStmt->execute([
+        ':panel_name' => $selectedPanelKey,
+        ':panel_code' => $selectedPanelKey,
+        ':panel_id' => $selectedPanelKey,
+        ':exact_name' => $selectedPanelKey,
+    ]);
+    $panel = $panelLookupStmt->fetch(PDO::FETCH_ASSOC);
+    if (!is_array($panel) || empty($panel['name_panel'])) {
+        sendmessage($from_id, $textbotlang['Admin']['managepanel']['notFound'], $keyboardadmin, 'HTML');
+        step('home', $from_id);
         return;
     }
+    update("user", "Processing_value", (string) $panel['name_panel'], "id", $from_id);
     // Migrate the invalid legacy VPN-UI value "offsub" to the supported state.
     if (($panel['type'] ?? '') === 'vpn_ui' && ($panel['sublink'] ?? '') === 'offsub') {
         update("marzban_panel", "sublink", "offsublink", "code_panel", $panel['code_panel']);
