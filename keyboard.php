@@ -805,10 +805,11 @@ $namepanel = [];
         'resize_keyboard' => true,
     ];
     foreach ($allPanelRows as $panelRow) {
-        // Keep the admin-facing label clean; lookup also supports names with
-        // Telegram-normalized emoji/flags, so the database ID need not be shown.
+        // Internal panel ID is part of the admin-only picker label so selection
+        // is deterministic even when Telegram strips or rewrites emoji/flags.
+        // This keyboard is sent only to the administrator, never to customers.
         $list_marzban_panel['keyboard'][] = [
-            ['text' => (string) $panelRow['name_panel']]
+            ['text' => '[#' . (int) $panelRow['id'] . '] ' . (string) $panelRow['name_panel']]
         ];
     }
     $list_marzban_panel['keyboard'][] = [
