@@ -791,8 +791,12 @@ if ($text == "📞 تنظیم نام کاربری پشتیبانی") {
         $manualCashbackPercent = max(0, (int) config_get('pay', $manualCashbackKey, 0));
         $manualCashbackAmount = (int) floor(((int) $Payment_report['price']) * $manualCashbackPercent / 100);
         if ($manualCashbackAmount > 0) {
-            addBalance($Balance_id['id'], $manualCashbackAmount);
-            sendmessage($Balance_id['id'], '🎁 کش‌بک پرداخت: ' . number_format($manualCashbackAmount) . ' تومان', null, 'HTML');
+            try {
+                yazid_manual_store_update_json_wallet((string) $Balance_id['id'], $manualCashbackAmount);
+                sendmessage($Balance_id['id'], '🎁 کش‌بک پرداخت: ' . number_format($manualCashbackAmount) . ' تومان', null, 'HTML');
+            } catch (Throwable $cashbackError) {
+                error_log('YAZID reseller card cashback wallet update failed: ' . $cashbackError->getMessage());
+            }
         }
     }
     $Payment_report['price'] = number_format($Payment_report['price']);

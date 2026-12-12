@@ -40,9 +40,14 @@ jobs:
           php -l index.php
           php -l admin.php
           php -l vpnbot/Default/index.php
+          php -l vpnbot/Default/func.php
+          php -l vpnbot/Default/admin.php
+          php -l tests/reseller_card_payment_receipt_contract_test.php
           php -l tests/service_delivery_contract_test.php
       - name: Service delivery contract
         run: php tests/service_delivery_contract_test.php
+      - name: Reseller card payment and invoice checkout contract
+        run: php tests/reseller_card_payment_receipt_contract_test.php
       - name: Product limits and premium panel-name contracts
         run: |
           php tests/product_limits_contract_test.php
