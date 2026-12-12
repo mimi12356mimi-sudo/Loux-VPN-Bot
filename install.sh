@@ -2411,7 +2411,7 @@ export -f sync_yazidv2raybot_verify_api
 
 set_vpnbot_webhooks() {
     local config="$1"
-    [ -f "$config" ] || return 0
+    [ -f "$config" ] || { echo "Webhook update failed: config file not found at $config."; return 1; }
     local dbhost dbname dbuser dbpass domain rows id user token secret hook_url response curl_status fail=0
     dbhost=$(grep '^\$dbhost' "$config" | cut -d"'" -f2)
     dbname=$(grep '^\$dbname' "$config" | cut -d"'" -f2)
@@ -6118,7 +6118,7 @@ export -f sync_yazidv2raybot_verify_api
 
 set_vpnbot_webhooks() {
     local config="$1"
-    [ -f "$config" ] || return 0
+    [ -f "$config" ] || { echo "Webhook update failed: config file not found at $config."; return 1; }
     local dbhost dbname dbuser dbpass domain rows id user token secret hook_url response curl_status fail=0
     dbhost=$(grep '^\$dbhost' "$config" | cut -d"'" -f2)
     dbname=$(grep '^\$dbname' "$config" | cut -d"'" -f2)
