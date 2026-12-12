@@ -1969,6 +1969,9 @@ $textonebuy
             $keyboardsetting['inline_keyboard'][] = $tempArrayservices;
         }
     }
+    if (($marzban['type'] ?? '') !== 'Manualsale') {
+        $keyboardsetting['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['deleteService'], 'callback_data' => 'removeauto-' . $nameloc['id_invoice']]];
+    }
     $keyboardsetting['inline_keyboard'][] = [['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']];
     if ($marzban['type'] == "Manualsale") {
         $userinfo = select("manualsell", "*", "username", $nameloc['username'], "select");
@@ -2060,6 +2063,42 @@ $output
         }
     }
     Editmessagetext($from_id, $message_id, $textinfo, $keyboardsetting);
+
+} elseif (preg_match('/^(?:removeauto|confirmremoveauto)-([0-9A-Za-z_]+)$/', $datain, $deleteMatch)) {
+    $id_invoice = $deleteMatch[1];
+    $isConfirmDelete = strpos($datain, 'confirmremoveauto-') === 0;
+    $deleteStmt = $pdo->prepare("SELECT * FROM invoice WHERE id_invoice = ? AND id_user = ? AND bottype = ? LIMIT 1");
+    $deleteStmt->execute([$id_invoice, $from_id, $ApiToken]);
+    $deleteInvoice = $deleteStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$deleteInvoice || !in_array(($deleteInvoice['status'] ?? $deleteInvoice['Status'] ?? ''), ['active', 'end_of_time', 'end_of_volume', 'sendedwarn', 'send_on_hold'], true)) {
+        if (!empty($callback_query_id)) telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'سرویس معتبر نیست یا قبلاً حذف شده است.']);
+        return;
+    }
+    if (!$isConfirmDelete) {
+        $confirmMarkup = json_encode(['inline_keyboard' => [
+            [['text' => '🗑️ تأیید حذف سرویس', 'callback_data' => 'confirmremoveauto-' . $id_invoice]],
+            [['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => 'product_' . $id_invoice]]
+        ]], JSON_UNESCAPED_UNICODE);
+        if (!empty($callback_query_id)) telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+        sendmessage($from_id, '⚠️ حذف سرویس دائمی است و قابل بازگشت نیست. برای ادامه تأیید کن.', $confirmMarkup, 'HTML');
+        return;
+    }
+    if (!empty($callback_query_id)) telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    $deletePanel = select("marzban_panel", "*", "name_panel", $deleteInvoice['Service_location'], "select");
+    if (!$deletePanel || ($deletePanel['type'] ?? '') === 'Manualsale') {
+        Editmessagetext($from_id, $message_id, '❌ حذف این سرویس از این مسیر امکان‌پذیر نیست.', json_encode(['inline_keyboard' => [['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']]], JSON_UNESCAPED_UNICODE));
+        return;
+    }
+    $deleteResult = $ManagePanel->RemoveUser($deleteInvoice['Service_location'], $deleteInvoice['username']);
+    if (!is_array($deleteResult) || ($deleteResult['status'] ?? '') !== 'successful') {
+        error_log('YAZID customer bot service deletion failed for invoice ' . $id_invoice . ': ' . json_encode($deleteResult, JSON_UNESCAPED_UNICODE));
+        Editmessagetext($from_id, $message_id, '❌ حذف سرویس از پنل انجام نشد. کمی بعد دوباره تلاش کن.', json_encode(['inline_keyboard' => [['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']]], JSON_UNESCAPED_UNICODE));
+        return;
+    }
+    update('invoice', 'status', 'removebyuser', 'id_invoice', $id_invoice);
+    Editmessagetext($from_id, $message_id, '✅ سرویس با موفقیت حذف شد.', json_encode(['inline_keyboard' => [['text' => $textbotlang['users']['status']['backlist'], 'callback_data' => 'backorder']]], JSON_UNESCAPED_UNICODE));
+    return;
+
 } elseif (preg_match('/extend_(\w+)/', $datain, $dataget)) {
     $id_invoice = $dataget[1];
     savedata("clear", "id_invoice", $id_invoice);
