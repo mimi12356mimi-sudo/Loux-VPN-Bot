@@ -1157,11 +1157,18 @@ $panelOptions = [];
 foreach ($panelOptionRows as $panelType => $panelRows) {
     $panelKeyboardRows = [[['text' => $textbotlang['keyboard']['panelFeatureStatus']]]];
     foreach ($panelRows as $panelRow) {
-        if ($panelType === 'x-ui_legacy') {
-            $panelRow = array_values(array_filter($panelRow, static fn($key) => $key !== 'inboundDeactivate' && $key !== 'inbound_deactivate'));
+        if (in_array($panelType, ['x-ui_legacy', 'x-ui_single'], true)) {
+            // Neither 3x-ui generation supports the generic inbound-disable
+            // menu. The v3 panel uses a Bearer API token, not panel username/password.
+            $panelRow = array_values(array_filter($panelRow, static fn($key) => !in_array($key, ['inboundDeactivate', 'inbound_deactivate', 'editUsername'], true)));
             if (!$panelRow) continue;
         }
-        $panelKeyboardRows[] = array_map(fn($key) => ['text' => $textbotlang['keyboard'][$key] ?? $key], $panelRow);
+        $panelKeyboardRows[] = array_map(static function ($key) use ($textbotlang, $panelType) {
+            if ($panelType === 'x-ui_single' && $key === 'editPassword') {
+                return ['text' => '🔑 ویرایش API Token'];
+            }
+            return ['text' => $textbotlang['keyboard'][$key] ?? $key];
+        }, $panelRow);
     }
     $panelKeyboardRows[] = [['text' => $textbotlang['keyboard']['hidePanelForUser']]];
     $panelKeyboardRows[] = [['text' => $textbotlang['keyboard']['removeFromHiddenList']]];
