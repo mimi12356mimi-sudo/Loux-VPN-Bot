@@ -218,9 +218,10 @@ class XuiSinglePanelDriver extends BasePanelDriver
         $Get_Data_Panel = $vars['Get_Data_Panel'];
         $Output = $vars['Output'];
         $subId = bin2hex(random_bytes(8));
+        // 3x-ui v3 updates clients by their immutable client UUID.
+        // Rotate only the subscription ID; changing the client UUID breaks
+        // the update endpoint and can detach the WireGuard client.
         $config = array(
-            "email" => $username,
-            "id" => generateUUID(),
             "enable" => true,
             "subId" => $subId,
         );
@@ -306,7 +307,15 @@ class XuiSinglePanelDriver extends BasePanelDriver
         if (!empty($config['subId']))
             $data['subId'] = $config['subId'];
 
-        $modify = updateClient($Get_Data_Panel, $username, $data);
+        $clientUuid = trim((string) ($client['id'] ?? ''));
+        if ($clientUuid === '') {
+            return [
+                'status' => false,
+                'msg' => '3x-ui client UUID is missing; refusing to update by username'
+            ];
+        }
+        // The v3 API route is /clients/update/{client UUID}, not /{email}.
+        $modify = updateClient($Get_Data_Panel, $clientUuid, $data);
         attach_service($Get_Data_Panel, $username, json_encode(['inboundIds' => json_decode($Get_Data_Panel['inbounds'], true)]));
         if (!empty($modify['error'])) {
             return array(
