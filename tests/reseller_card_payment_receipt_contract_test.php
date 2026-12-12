@@ -26,6 +26,12 @@ $checks = [
             && str_contains($delivery, "telegram('sendphoto'")
             && str_contains($delivery, "telegram('sendmessage'");
     })(),
+    'insufficient-balance purchase offers top-up or exact invoice payment' => str_contains($index, "'agent_purchase_pay_order'")
+        && str_contains($index, "'agent_purchase_payment_choice'")
+        && str_contains($index, "'get_agent_order_payment'"),
+    'invoice payment is linked to the purchase and settled as a service order' => str_contains($func, 'string $linkedInvoiceId =')
+        && str_contains($func, 'linkPaymentToOrder($orderId')
+        && str_contains($func, "DirectPayment($order_id, $image)"),
 ];
 
 foreach ($checks as $name => $passed) {
