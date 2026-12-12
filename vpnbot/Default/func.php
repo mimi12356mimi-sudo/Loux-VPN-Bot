@@ -275,7 +275,7 @@ function yazidAgentSendPaymentHelp(string $gateway): void
     sendmessage($from_id, (string) $raw, null, 'HTML');
 }
 
-function yazidAgentPaymentSendLink(string $orderId, string $method, int $amount, string $url, string $label = 'رفتن به صفحه پرداخت'): void
+function yazidAgentPaymentSendLink(string $orderId, string $method, int $amount, string $url, string $label = 'رفتن به صفحه پرداخت', bool $isOrder = false): void
 {
     global $from_id, $textbotlang, $keyboard;
     if (!filter_var($url, FILTER_VALIDATE_URL) || !in_array(parse_url($url, PHP_URL_SCHEME), ['https', 'http'], true)) {
@@ -284,12 +284,13 @@ function yazidAgentPaymentSendLink(string $orderId, string $method, int $amount,
         return;
     }
     $markup = json_encode(['inline_keyboard' => [[['text' => $label, 'url' => $url]]]], JSON_UNESCAPED_UNICODE);
-    $response = sendmessage($from_id, "🧾 فاکتور افزایش موجودی\n\nکد پیگیری: <code>{$orderId}</code>\nمبلغ: " . number_format($amount) . " تومان\n\nبرای تکمیل پرداخت روی دکمه زیر بزن.", $markup, 'HTML');
+    $invoiceTitle = $isOrder ? "🧾 فاکتور پرداخت سفارش" : "🧾 فاکتور افزایش موجودی";
+    $response = sendmessage($from_id, $invoiceTitle . "\n\nکد پیگیری: <code>{$orderId}</code>\nمبلغ: " . number_format($amount) . " تومان\n\nبرای تکمیل پرداخت روی دکمه زیر بزن.", $markup, 'HTML');
     updatePaymentMessageId($response, $orderId);
     step('home', $from_id);
 }
 
-function yazidAgentCreatePayment(string $gateway, int $amount): bool
+function yazidAgentCreatePayment(string $gateway, int $amount, string $linkedInvoiceId = ''): bool
 {
     global $from_id, $user, $username, $ApiToken, $setting, $textbotlang, $keyboard, $pdo;
     setPaymentBotContext($ApiToken);
@@ -317,7 +318,7 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
     [$minKey, $maxKey] = $rangeKeys[$gateway] ?? ['', ''];
     $min = $minKey !== '' ? (int) config_get('pay', $minKey, 0) : 0;
     $max = $maxKey !== '' ? (int) config_get('pay', $maxKey, 0) : 0;
-    if (($min > 0 && $amount < $min) || ($max > 0 && $amount > $max)) {
+    if ($linkedInvoiceId === '' && (($min > 0 && $amount < $min) || ($max > 0 && $amount > $max))) {
         sendmessage($from_id, '❌ مبلغ واردشده خارج از محدوده مجاز این درگاه است. حداقل: ' . number_format($min) . ' و حداکثر: ' . number_format($max) . ' تومان.', $keyboard, 'HTML');
         step('home', $from_id);
         return false;
@@ -340,6 +341,15 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
     $method = '';
     $url = '';
     $dec = '';
+    $linkOrder = static function () use ($linkedInvoiceId, $orderId, $from_id): void {
+        if ($linkedInvoiceId !== '') {
+            linkPaymentToOrder($orderId, [
+                'step' => 'get_step_payment_buy',
+                'id' => $from_id,
+                'Processing_value_one' => $linkedInvoiceId,
+            ]);
+        }
+    };
 
     if ($gateway === 'card') {
         $cardNumber = trim((string) ($setting['card_number'] ?? ''));
@@ -365,6 +375,7 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
         }
         $amountRial = yazidAgentUniqueCardRialAmount($amount);
         yazidAgentPaymentInsert($orderId, 'cart to cart', (int) $from_id, $amount, (string) $amountRial);
+        $linkOrder();
         savedata('clear', 'id_order', $orderId);
         step('getresidcart', $from_id);
         $cardRows = [];
@@ -375,7 +386,8 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
         $cardRows[] = [['text' => '✅ پرداخت کردم، ارسال رسید', 'callback_data' => 'agent_receipt_ready']];
         $cardRows[] = [['text' => '↩️ بازگشت', 'callback_data' => 'account']];
         $cardPaymentKeyboard = json_encode(['inline_keyboard' => $cardRows], JSON_UNESCAPED_UNICODE);
-        sendmessage($from_id, $cardInfo . "\n\n💰 مبلغ شارژ کیف پول: <b>" . number_format($amount) . " تومان</b>\n💵 مبلغ دقیق قابل واریز: <b>" . number_format($amountRial) . " ریال</b>\n🧾 کد پیگیری: <code>{$orderId}</code>\n\nپس از واریز، دکمه «پرداخت کردم، ارسال رسید» را بزن و تصویر رسید را همین‌جا بفرست.", $cardPaymentKeyboard, 'HTML');
+        $amountLabel = $linkedInvoiceId !== '' ? 'مبلغ سفارش' : 'مبلغ شارژ کیف پول';
+        sendmessage($from_id, $cardInfo . "\n\n💰 " . $amountLabel . ": <b>" . number_format($amount) . " تومان</b>\n💵 مبلغ دقیق قابل واریز: <b>" . number_format($amountRial) . " ریال</b>\n🧾 کد پیگیری: <code>{$orderId}</code>\n\nپس از واریز، دکمه «پرداخت کردم، ارسال رسید» را بزن و تصویر رسید را همین‌جا بفرست.", $cardPaymentKeyboard, 'HTML');
         yazidAgentSendPaymentHelp('card');
         return true;
     }
@@ -430,6 +442,7 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
         if (empty($pay['success']) || empty($pay['data']['id'])) return yazidAgentPaymentFailed();
         $method = 'Currency Rial 3'; $dec = (string) $pay['data']['id'];
         yazidAgentPaymentInsert($orderId, $method, (int) $from_id, $amount, $dec);
+        $linkOrder();
         savedata('clear', 'id_order', $orderId);
         step('getresidcart', $from_id);
         $voucherKeyboard = json_encode(['inline_keyboard' => [[['text' => 'باز کردن درگاه پرداخت', 'url' => 'https://t.me/AvidTrx_Bot?start=' . rawurlencode($dec)]]]], JSON_UNESCAPED_UNICODE);
@@ -444,6 +457,7 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
         if ($trx <= 1) return yazidAgentPaymentFailed();
         $method = 'arze digital offline';
         yazidAgentPaymentInsert($orderId, $method, (int) $from_id, $amount);
+        $linkOrder();
         savedata('clear', 'id_order', $orderId);
         step('getresidcart', $from_id);
         sendmessage($from_id, "₿ <b>پرداخت رمزارزی</b>\n\nآدرس کیف پول: <code>" . htmlspecialchars($wallet, ENT_QUOTES, 'UTF-8') . "</code>\nمقدار تقریبی: <b>{$trx} TRX</b>\nمبلغ فاکتور: " . number_format($amount) . " تومان\nکد پیگیری: <code>{$orderId}</code>\n\nپس از پرداخت، رسید را ارسال کن.", $keyboard, 'HTML');
@@ -455,8 +469,8 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
         $starAmount = (int) round($amount / ((float) $rates['USD'] * 0.016));
         if ($starAmount < 1) return yazidAgentPaymentFailed();
         $invoice = telegram('createInvoiceLink', [
-            'title' => 'YAZID reseller wallet top-up',
-            'description' => 'Wallet top-up ' . $orderId,
+            'title' => $linkedInvoiceId !== '' ? 'YAZID reseller order payment' : 'YAZID reseller wallet top-up',
+            'description' => ($linkedInvoiceId !== '' ? 'Order payment ' : 'Wallet top-up ') . $orderId,
             'payload' => $orderId,
             'currency' => 'XTR',
             'prices' => json_encode([['label' => 'Top up', 'amount' => $starAmount]]),
@@ -467,7 +481,8 @@ function yazidAgentCreatePayment(string $gateway, int $amount): bool
 
     if ($method === '' || $url === '') return yazidAgentPaymentFailed();
     yazidAgentPaymentInsert($orderId, $method, (int) $from_id, $amount, $dec);
-    yazidAgentPaymentSendLink($orderId, $method, $amount, $url, $gateway === 'star' ? 'پرداخت با Telegram Stars' : 'پرداخت آنلاین');
+    $linkOrder();
+    yazidAgentPaymentSendLink($orderId, $method, $amount, $url, $gateway === 'star' ? 'پرداخت با Telegram Stars' : 'پرداخت آنلاین', $linkedInvoiceId !== '');
     yazidAgentSendPaymentHelp($gateway);
     return true;
 }
