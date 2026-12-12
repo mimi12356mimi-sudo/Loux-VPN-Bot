@@ -85,40 +85,50 @@ if ($method == "POST" && is_array($keyboard)) {
     <link rel="stylesheet" crossorigin href="css/sort_keyboard.css?v=<?= filemtime(__DIR__ . '/css/sort_keyboard.css') ?>">
     <style>
         @import url(https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap);
-
-        * {
-            font-family: 'Vazirmatn' !important;
+        * { font-family: 'Vazirmatn' !important; }
+        button { font-family: yekan; }
+        .keyboard-editor-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+            position: relative;
+            z-index: 20;
+            background: #e2e8f0;
         }
-
-        button {
-            font-family: yekan;
-        }
-
-        .btnback {
-            position: fixed;
-            top: 10px;
-            left: 10px;
+        .btnback, .btndefult {
+            display: inline-block;
+            position: static;
             padding: 7px;
-            background-color: #3d3d3d;
+            border-radius: 6px;
+            font-family: yekan;
+            font-size: 13px;
+            font-weight: bold;
+        }
+        .editor-color-settings {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 9px;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px #0002;
+            font-size: 12px;
+        }
+        .editor-color-settings label { display: flex; gap: 5px; align-items: center; }
+        .editor-color-settings button {
+            border: 0;
+            border-radius: 6px;
+            padding: 6px 9px;
+            background: #298acf;
             color: #fff;
-            border-radius: 6px;
-            font-family: yekan;
-            font-size: 13px;
-            font-weight: bold;
         }
-
-        .editor-color-settings { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:6px 9px; background:#fff; border-radius:8px; box-shadow:0 2px 8px #0002; font-size:12px; }\n        .editor-color-settings label { display:flex; gap:5px; align-items:center; }\n        .editor-color-settings button { border:0; border-radius:6px; padding:6px 9px; background:#298acf; color:#fff; }\n        .btndefult {
-            position: fixed;
-            top: 10px;
-            left: 150px;
-            padding: 7px;
-            background-color: #fff;
-            border: 2px solid #3d3d3d;
-            color: #3d3d3d;
-            border-radius: 6px;
-            font-family: yekan;
-            font-size: 13px;
-            font-weight: bold;
+        #root { min-height: calc(100svh - 90px); }
+        @media (max-width: 640px) {
+            .keyboard-editor-toolbar { gap: 7px; padding: 8px; }
+            .editor-color-settings { width: 100%; }
         }
     </style>
 </head>
