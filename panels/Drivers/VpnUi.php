@@ -278,7 +278,6 @@ class VpnUiPanelDriver extends BasePanelDriver
             $newUsername = substr($username, 0, 48) . '_' . bin2hex(random_bytes(3));
             $newPassword = bin2hex(random_bytes(16));
             $newSubId = bin2hex(random_bytes(16));
-            $oldEmail = (string) ($client['email'] ?? $username);
             $oldPassword = (string) $client['password'];
             $client['id'] = $newUsername;
             // Keep the email stable so VPN-UI traffic statistics remain attached
