@@ -403,12 +403,16 @@ function applyDefaultButtonStyleToMarkup($replyMarkup)
                     $catalogChanged = true;
                 }
 
-                // No custom Telegram button color is applied unless the owner
-                // explicitly chooses one in the web button-style settings.
-                // The keyboard layout editor stores each button's selected
-                // style directly in keyboardmain. Prefer an explicit per-button
-                // style override, otherwise preserve the style saved by the editor.
-                $style = $button['style'] ?? ($styles[$identity] ?? 'default');
+                // Main navigation buttons stay Telegram-default (white) unless
+                // explicitly customized. Every other button defaults to blue.
+                $mainWhiteActions = [
+                    'callback:buy', 'callback:account', 'callback:Tariff_list',
+                    'callback:wheel_luck', 'callback:affiliatesbtn', 'callback:extendbtn',
+                    'callback:supportbtns', 'callback:backorder', 'callback:helpbtns',
+                    'callback:usertestbtn', 'callback:agentpanel', 'callback:requestagent'
+                ];
+                $defaultStyle = in_array($identity, $mainWhiteActions, true) ? 'default' : 'primary';
+                $style = $button['style'] ?? ($styles[$identity] ?? $defaultStyle);
                 if (in_array($style, ['primary', 'success', 'danger'], true)) {
                     if (($button['style'] ?? null) !== $style) {
                         $button['style'] = $style;
