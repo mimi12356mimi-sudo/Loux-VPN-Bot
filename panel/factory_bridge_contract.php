@@ -16,11 +16,11 @@ function yazid_bridge_validate_payload(array $payload): ?string
     $keys = array_keys($payload);
     sort($keys);
 
-    if ($action === 'primary_status') {
+    if ($action === 'factory_status' || $action === 'primary_status') {
         $expected = ['action', 'customer_telegram_id'];
         sort($expected);
         if ($keys !== $expected) {
-            return 'Primary status request fields are invalid.';
+            return 'Factory status request fields are invalid.';
         }
         return null;
     }
