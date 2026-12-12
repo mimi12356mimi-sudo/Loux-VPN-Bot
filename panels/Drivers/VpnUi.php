@@ -279,6 +279,7 @@ class VpnUiPanelDriver extends BasePanelDriver
             $newPassword = bin2hex(random_bytes(16));
             $newSubId = bin2hex(random_bytes(16));
             $oldEmail = (string) ($client['email'] ?? $username);
+            $oldPassword = (string) $client['password'];
             $client['id'] = $newUsername;
             // Keep the email stable so VPN-UI traffic statistics remain attached
             // to this client while its login username and password are rotated.
@@ -286,7 +287,7 @@ class VpnUiPanelDriver extends BasePanelDriver
             $client['subId'] = $newSubId;
             $client['enable'] = true;
 
-            $updated = yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/updateClient/' . rawurlencode((string) $vars['Get_Data_Panel']['password_panel'] === '' ? '' : (string) ($loaded['inbound']['settings']['clients'][0]['password'] ?? '')), [
+            $updated = yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/updateClient/' . rawurlencode($oldPassword), [
                 'id' => $this->inboundId($panel),
                 'settings' => json_encode(['clients' => [$client]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
