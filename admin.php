@@ -3559,15 +3559,41 @@ elseif ($datain == "systemsms") {
     update("marzban_panel", "datelogin", null, "name_panel", $user['Processing_value']);
     step('home', $from_id);
 } elseif ($text == $textbotlang['keyboard']['deletePanel'] && $adminrulecheck['rule'] == "administrator") {
+    $panelNameToDelete = trim((string) ($user['Processing_value'] ?? ''));
+    $panelToDelete = select("marzban_panel", "*", "name_panel", $panelNameToDelete, "select");
+    if ($panelNameToDelete === '' || !is_array($panelToDelete) || empty($panelToDelete['id'])) {
+        step('home', $from_id);
+        sendmessage($from_id, '❌ پنل انتخاب‌شده پیدا نشد. دوباره از فهرست پنل‌ها انتخاب کن.', $keyboardadmin, 'HTML');
+        return;
+    }
     sendmessage($from_id, $textbotlang['Admin']['confirmByWord'], $backadmin, 'HTML');
     step('confirmremovepanel', $from_id);
 } elseif ($user['step'] == "confirmremovepanel") {
     if ($text == $textbotlang['keyboard']['confirm']) {
-        sendmessage($from_id, $textbotlang['Admin']['managepanel']['removedPanel'], $keyboardadmin, 'HTML');
-        $marzban = select("marzban_panel", "*", "name_panel", $user['Processing_value'], "select");
-        $stmt = $pdo->prepare("DELETE FROM marzban_panel WHERE name_panel = :name_panel");
-        $stmt->bindParam(':name_panel', $user['Processing_value'], PDO::PARAM_STR);
-        $stmt->execute();
+        $panelNameToDelete = trim((string) ($user['Processing_value'] ?? ''));
+        $panelToDelete = select("marzban_panel", "*", "name_panel", $panelNameToDelete, "select");
+        if ($panelNameToDelete === '' || !is_array($panelToDelete) || empty($panelToDelete['id'])) {
+            step('home', $from_id);
+            sendmessage($from_id, '❌ پنل برای حذف پیدا نشد؛ هیچ تغییری انجام نشد.', $keyboardadmin, 'HTML');
+            return;
+        }
+        $deletePanelStmt = $pdo->prepare("DELETE FROM marzban_panel WHERE id = :panel_id AND name_panel = :panel_name");
+        $deletePanelStmt->execute([
+            ':panel_id' => (int) $panelToDelete['id'],
+            ':panel_name' => $panelNameToDelete,
+        ]);
+        $verifyPanelStmt = $pdo->prepare("SELECT id FROM marzban_panel WHERE id = :panel_id LIMIT 1");
+        $verifyPanelStmt->execute([':panel_id' => (int) $panelToDelete['id']]);
+        $panelStillExists = (bool) $verifyPanelStmt->fetchColumn();
+        step('home', $from_id);
+        if ($deletePanelStmt->rowCount() === 1 && !$panelStillExists) {
+            clearSelectCache('marzban_panel');
+            sendmessage($from_id, $textbotlang['Admin']['managepanel']['removedPanel'], $keyboardadmin, 'HTML');
+        } else {
+            error_log('[YAZID] Panel deletion was not verified for panel id ' . (int) $panelToDelete['id'] . ' name ' . $panelNameToDelete);
+            sendmessage($from_id, '❌ حذف پنل در دیتابیس تأیید نشد؛ پنل حذف‌شده اعلام نشد. گزارش خطا در سرور ثبت شد.', $keyboardadmin, 'HTML');
+        }
+        return;
     }
     step('home', $from_id);
 } elseif ($text == $textbotlang['Admin']['btnKeyboard']['manageUser'] || $datain == "backlistuser") {
