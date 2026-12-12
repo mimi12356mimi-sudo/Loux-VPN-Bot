@@ -8,13 +8,13 @@ $mainIndex = file_get_contents($root . '/index.php');
 
 $checks = [
     'random rial amount is unique across all active reseller card receipts' => str_contains($func, 'yazidAgentUniqueCardRialAmount')
-        && str_contains($func, "payment_Status IN ('Unpaid', 'waiting') AND dec_not_confirmed = ?")
+        && str_contains($func, "payment_Status IN ('Unpaid', 'waiting') AND (dec_not_confirmed = ? OR dec_not_confirmed LIKE CONCAT(?, '\\n%'))")
         && !str_contains($func, "WHERE bottype = ? AND Payment_Method = 'cart to cart'"),
     'main suite creates a unique rial amount without changing invoice price' => str_contains($mainIndex, '$baseRialAmount = $invoiceAmount * 10')
         && str_contains($mainIndex, '$baseRialAmount + random_int(100, 999)')
         && str_contains($mainIndex, 'dec_not_confirmed) VALUES (?,?,?,?,?,?,?)')
         && str_contains($mainIndex, '$price_copy = $uniqueRialAmount')
-        && str_contains($mainIndex, "payment_Status IN ('Unpaid', 'waiting')"),
+        && str_contains($mainIndex, "payment_Status IN ('Unpaid', 'waiting') AND (dec_not_confirmed = ? OR dec_not_confirmed LIKE CONCAT(?, '\\n%'))"),
     'main receipt report preserves and displays the exact rial amount' => str_contains($mainIndex, '$exactRialAmount')
         && str_contains($mainIndex, 'مبلغ دقیق قابل واریز')
         && str_contains($mainIndex, '$receiptDetails'),
