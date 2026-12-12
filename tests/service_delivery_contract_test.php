@@ -151,7 +151,8 @@ $checks = [
         strpos($admin, "\$selectedPanelName = trim((string) \$text);") !== false
         && strpos($admin, 'OR code_panel = :panel_code OR CAST(id AS CHAR) = :panel_id') !== false
         && strpos($admin, "update(\"user\", \"Processing_value\", \$text, \"id\", \$from_id)") !== false
-        && strpos($admin, "\$selectedPanelKey = trim((string) (\$user['Processing_value'] ?? ''));") !== false,
+        && strpos($admin, "SELECT Processing_value FROM user WHERE id = :user_id LIMIT 1") !== false
+        && strpos($admin, "\$selectedPanelKey = trim((string) (\$selectedPanelStmt->fetchColumn() ?: ''));" ) !== false,
     '3x-ui API token menu label is handled and manual username or inbound controls are blocked' =>
         strpos($admin, "\$text === '🔑 ویرایش API Token'") !== false
         && strpos($admin, 'این پنل از احراز هویت API استفاده می‌کند') !== false
