@@ -137,6 +137,12 @@ $checks = [
         && strpos($language, "'key' => 'textbot.manual'") !== false
         && strpos($language, "'key' => 'textbot.wgDashboard'") !== false
         && strpos($language, "'key' => 'textbot.afterTextIbsng'") !== false,
+    'panel deletion reports success only after deleting and verifying the exact selected panel row' =>
+        strpos($admin, '$panelNameToDelete = trim((string) ($user[\'Processing_value\'] ?? \'\'));') !== false
+        && strpos($admin, 'DELETE FROM marzban_panel WHERE id = :panel_id AND name_panel = :panel_name') !== false
+        && strpos($admin, 'SELECT id FROM marzban_panel WHERE id = :panel_id LIMIT 1') !== false
+        && strpos($admin, '$deletePanelStmt->rowCount() === 1 && !$panelStillExists') !== false
+        && strpos($admin, "sendmessage($from_id, $textbotlang['Admin']['managepanel']['removedPanel']") > strpos($admin, '$deletePanelStmt->execute'),
     'main admin tools expose a manual database backup and use the shared backup sender' =>
         strpos($keyboard, "['text' => \$textbotlang['keyboard']['manualMainBackup']]") !== false
         && strpos($language, "'manualMainBackup' =>") !== false
