@@ -1703,9 +1703,11 @@ $textonebuy
         ]
     ], JSON_UNESCAPED_UNICODE);
     $format_price_cart = number_format($PaymentReport['price']);
+    $linkedPaymentOrder = paymentOrder((string) $PaymentReport['id_order']);
+    $paymentPurpose = !empty($linkedPaymentOrder['invoice']) ? 'مبلغ سفارش' : 'اعتبار درخواستی';
     $rialAmount = (int) ($PaymentReport['dec_not_confirmed'] ?? 0);
     $rialLine = $rialAmount > 0 ? "\n💵 مبلغ دقیق واریزی: " . number_format($rialAmount) . " ریال" : '';
-    $textsendrasid = "\n⭕️ رسید پرداخت جدید\n👤 شناسه کاربر: <a href=\"tg://user?id=$from_id\">$from_id</a>\n🧾 کد پیگیری: {$PaymentReport['id_order']}\n💸 اعتبار درخواستی: $format_price_cart تومان" . $rialLine . "\nروش: " . htmlspecialchars((string) $PaymentReport['Payment_Method'], ENT_QUOTES, 'UTF-8') . "\nتوضیحات: " . htmlspecialchars("$caption $text", ENT_QUOTES, 'UTF-8');
+    $textsendrasid = "\n⭕️ رسید پرداخت جدید\n👤 شناسه کاربر: <a href=\"tg://user?id=$from_id\">$from_id</a>\n🧾 کد پیگیری: {$PaymentReport['id_order']}\n💸 {$paymentPurpose}: $format_price_cart تومان" . $rialLine . "\nروش: " . htmlspecialchars((string) $PaymentReport['Payment_Method'], ENT_QUOTES, 'UTF-8') . "\nتوضیحات: " . htmlspecialchars("$caption $text", ENT_QUOTES, 'UTF-8');
     $adminDeliveryOk = true;
     foreach (array_unique(array_map('strval', $admin_ids)) as $id_admin) {
         if (isTelegramChatIdEmpty($id_admin)) continue;
