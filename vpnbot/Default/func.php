@@ -37,6 +37,14 @@ function yazidSendAgentReport(string $topic, string $message): bool
 function DirectPaymentbot($order_id,$image = 'images.jpg'){
     global $Confirm_pay,$from_id,$message_id,$datatextbot;
     $Payment_report = select("payment_report", "*", "id_order", $order_id,"select");
+    if (!is_array($Payment_report)) {
+        throw new RuntimeException('Reseller payment order not found: ' . (string) $order_id);
+    }
+    $linkedOrder = paymentOrder($order_id);
+    if (!empty($linkedOrder['invoice']) || !empty($linkedOrder['service'])) {
+        DirectPayment($order_id, $image);
+        return;
+    }
     $format_price_cart = number_format($Payment_report['price']);
     $Balance_id = select("user", "*", "id", $Payment_report['id_user'],"select");
     update("user","Processing_value","0", "id",$Balance_id['id']);
