@@ -154,8 +154,8 @@ $checks = [
         && strpos($admin, 'SELECT * FROM marzban_panel WHERE name_panel = :panel_name LIMIT 1') !== false
         && strpos($admin, "update(\"user\", \"Processing_value\", \$text, \"id\", \$from_id)") !== false
         && strpos($admin, "step('home', \$from_id);") !== false
-        && strpos($keyboard, "['text' => (string) \$panelRow['name_panel']]") !== false
-        && strpos($keyboard, "'[#' . (int) \$panelRow['id'] . '] '") === false
+        && strpos($keyboard, "'[#' . (int) \$panelRow['id'] . '] '") !== false
+        && strpos($admin, "preg_match('/^\\\\[#([0-9]+)\\\\]\\\\s*/u', \$selectedPanelName, \$panelIdMatch)") !== false
         && strpos($admin, "SELECT Processing_value FROM user WHERE id = :user_id LIMIT 1") !== false
         && strpos($admin, "\$selectedPanelKey = trim((string) (\$selectedPanelStmt->fetchColumn() ?: ''));") !== false,
     'panel picker normalizes Persian Arabic and emoji variants without ambiguous matches' =>
