@@ -1631,15 +1631,19 @@ $textonebuy
         return;
     }
     $orderAmount = (int) ($pendingOrder['payable_amount'] ?? 0);
-    if ($orderAmount < 1 || count(yazidAgentPaymentOptions()) === 0) {
-        sendmessage($from_id, '❌ مبلغ سفارش یا روش پرداخت معتبر نیست.', $keyboard, 'HTML');
+    if ($orderAmount < 1 || !isset(yazidAgentPaymentOptions()['card'])) {
+        sendmessage($from_id, '❌ پرداخت کارت‌به‌کارت برای این ربات فعال نیست یا مبلغ سفارش معتبر نیست.', $keyboard, 'HTML');
         step('home', $from_id);
         return;
     }
     update("user", "Processing_value", (string) $orderAmount, "id", $from_id);
-    sendmessage($from_id, '💳 روش پرداخت سفارش را انتخاب کن:', yazidAgentPaymentKeyboard(), 'HTML');
+    $orderCardKeyboard = json_encode(['inline_keyboard' => [
+        [['text' => '💳 کارت‌به‌کارت', 'callback_data' => 'agentpay_card']],
+        [['text' => '↩️ بازگشت', 'callback_data' => 'account']],
+    ]], JSON_UNESCAPED_UNICODE);
+    sendmessage($from_id, '💳 روش پرداخت سفارش را انتخاب کن:', $orderCardKeyboard, 'HTML');
     step('get_agent_order_payment', $from_id);
-} elseif ($user['step'] == "get_agent_order_payment" && preg_match('/^agentpay_(card|plisio|nowpayment|iranpay1|iranpay2|iranpay3|iranpay4|aqayepardakht|zarinpal|variza|digi|star)$/', (string) $datain, $agentOrderPaymentMatch)) {
+} elseif ($user['step'] == "get_agent_order_payment" && $datain === 'agentpay_card') {
     $pendingOrder = select("invoice", "*", "id_invoice", $user['Processing_value_one'], "select");
     if (!$pendingOrder || (string) ($pendingOrder['id_user'] ?? '') !== (string) $from_id
         || (string) ($pendingOrder['bottype'] ?? '') !== (string) $ApiToken
@@ -1654,7 +1658,7 @@ $textonebuy
         step('home', $from_id);
         return;
     }
-    yazidAgentCreatePayment($agentOrderPaymentMatch[1], $orderAmount, (string) $pendingOrder['id_invoice']);
+    yazidAgentCreatePayment('card', $orderAmount, (string) $pendingOrder['id_invoice']);
 } elseif ($datain == "AddBalance") {
     $bakinfos = json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "account"]]]]);
     $agentBalancePrompt = (string) ($setting['agent_bot_messages']['add_balance'] ?? ($text_bot_var['text_account']['add_balance'] ?? 'برای افزایش موجودی حساب خود، مبلغ موردنظر را به تومان ارسال کنید.'));
