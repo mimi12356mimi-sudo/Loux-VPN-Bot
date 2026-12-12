@@ -2387,14 +2387,14 @@ set_yazidv2raybot_miniapp_button() {
     token=$(awk -F"'" '/^\$APIKEY[[:space:]]*=/{print $2; exit}' "$config")
     domain=$(awk -F"'" '/^\$domainhosts[[:space:]]*=/{print $2; exit}' "$config")
     [ -n "$token" ] && [ -n "$domain" ] || { echo "Target bot token/domain missing."; return 1; }
-    domain="\${domain#https://}"; domain="\${domain#http://}"; domain="\${domain%%/*}"
+    domain="${domain#https://}"; domain="${domain#http://}"; domain="${domain%%/*}"
     [[ "$domain" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "Target bot domain invalid."; return 1; }
-    me=$(curl -fsS --connect-timeout 8 --max-time 20 "https://api.telegram.org/bot\${token}/getMe") || return 1
+    me=$(curl -fsS --connect-timeout 8 --max-time 20 "https://api.telegram.org/bot${token}/getMe") || return 1
     username=$(printf '%s' "$me" | php -r '$r=json_decode(stream_get_contents(STDIN),true); echo $r["result"]["username"] ?? "";')
-    [ "\${username,,}" = "yazidv2raybot" ] || { echo "Target bot token identity mismatch; menu button unchanged."; return 1; }
-    url="https://\${domain}/bots/y8852283263/app/"
+    [ "${username,,}" = "yazidv2raybot" ] || { echo "Target bot token identity mismatch; menu button unchanged."; return 1; }
+    url="https://${domain}/bots/y8852283263/app/"
     payload=$(php -r '$u=$argv[1]; echo json_encode(["menu_button"=>["type"=>"web_app","text"=>"مینی‌اپ","web_app"=>["url"=>$u]]], JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);' "$url") || return 1
-    response=$(curl -fsS --connect-timeout 8 --max-time 20 -H 'Content-Type: application/json' --data "$payload" "https://api.telegram.org/bot\${token}/setChatMenuButton") || return 1
+    response=$(curl -fsS --connect-timeout 8 --max-time 20 -H 'Content-Type: application/json' --data "$payload" "https://api.telegram.org/bot${token}/setChatMenuButton") || return 1
     ok=$(printf '%s' "$response" | php -r '$r=json_decode(stream_get_contents(STDIN),true); echo !empty($r["ok"]) ? "1" : "0";')
     [ "$ok" = "1" ] || { echo "Telegram rejected target Mini App menu URL."; return 1; }
     echo "Updated @yazidv2raybot Mini App URL: /bots/y8852283263/app/"
