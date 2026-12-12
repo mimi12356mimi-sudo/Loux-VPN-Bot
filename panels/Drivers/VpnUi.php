@@ -252,6 +252,94 @@ class VpnUiPanelDriver extends BasePanelDriver
         }
     }
 
+    /**
+     * Rotate the actual OpenVPN identity and subscription token.
+     * The old username/password and old subscription URL are invalidated by
+     * updating the existing client in-place, preserving its quota and expiry.
+     */
+    public function revokeSub(array $vars)
+    {
+        $panel = $vars['Get_Data_Panel'];
+        $username = (string) $vars['username'];
+        $session = $this->session($panel);
+        if (empty($session['ok'])) {
+            return ['status' => 'Unsuccessful', 'msg' => $session['msg'] ?? 'VPN-UI login failed'];
+        }
+        try {
+            $loaded = $this->loadInbound($panel, $session);
+            if (empty($loaded['ok'])) {
+                return ['status' => 'Unsuccessful', 'msg' => $loaded['msg']];
+            }
+            $client = yazidVpnUiFindClient($loaded['inbound'], $username);
+            if (!$client || empty($client['password'])) {
+                return ['status' => 'Unsuccessful', 'msg' => 'OpenVPN account not found or has no password identity'];
+            }
+
+            $newUsername = substr($username, 0, 48) . '_' . bin2hex(random_bytes(3));
+            $newPassword = bin2hex(random_bytes(16));
+            $newSubId = bin2hex(random_bytes(16));
+            $oldEmail = (string) ($client['email'] ?? $username);
+            $client['id'] = $newUsername;
+            // Keep the email stable so VPN-UI traffic statistics remain attached
+            // to this client while its login username and password are rotated.
+            $client['password'] = $newPassword;
+            $client['subId'] = $newSubId;
+            $client['enable'] = true;
+
+            $updated = yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/updateClient/' . rawurlencode((string) $vars['Get_Data_Panel']['password_panel'] === '' ? '' : (string) ($loaded['inbound']['settings']['clients'][0]['password'] ?? '')), [
+                'id' => $this->inboundId($panel),
+                'settings' => json_encode(['clients' => [$client]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            ]);
+            if (empty($updated['ok'])) {
+                return ['status' => 'Unsuccessful', 'msg' => $updated['msg'] ?? 'Could not rotate OpenVPN credentials'];
+            }
+
+            $verified = $this->loadInbound($panel, $session);
+            if (empty($verified['ok'])) {
+                return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI credential rotation was submitted but could not be verified'];
+            }
+            $newClient = yazidVpnUiFindClient($verified['inbound'], $newUsername);
+            if (!$newClient || (string) ($newClient['password'] ?? '') !== $newPassword) {
+                return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI did not confirm the new OpenVPN credentials'];
+            }
+            $oldClient = yazidVpnUiFindClient($verified['inbound'], $username);
+            if ($oldClient) {
+                $removed = yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/' . $this->inboundId($panel) . '/delClientByEmail/' . rawurlencode($oldEmail));
+                if (empty($removed['ok'])) {
+                    return ['status' => 'Unsuccessful', 'msg' => 'New credentials were created but the old OpenVPN identity could not be revoked'];
+                }
+                $verified = $this->loadInbound($panel, $session);
+                if (empty($verified['ok']) || yazidVpnUiFindClient($verified['inbound'], $username)) {
+                    return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI could not verify revocation of the previous OpenVPN identity'];
+                }
+                $newClient = yazidVpnUiFindClient($verified['inbound'], $newUsername);
+            }
+
+            $profiles = $this->profiles($session, $verified['inbound']);
+            if (empty($profiles)) {
+                return ['status' => 'Unsuccessful', 'msg' => 'New OpenVPN credentials are active, but no UDP/TCP profile could be downloaded'];
+            }
+            $defaultProtocol = isset($profiles['udp']) ? 'udp' : 'tcp';
+            return [
+                'status' => 'successful',
+                'username' => $newUsername,
+                'subscription_url' => $this->subscriptionUrl($panel, $newSubId),
+                'configs' => ['OpenVPN'],
+                'links' => [],
+                'wireguard' => [],
+                'openvpn' => [
+                    'content' => $profiles[$defaultProtocol],
+                    'protocol' => $defaultProtocol,
+                    'profiles' => $profiles,
+                    'username' => $newUsername,
+                    'password' => $newPassword,
+                ],
+            ];
+        } finally {
+            yazidVpnUiLogout($session);
+        }
+    }
+
     public function modify(array $vars)
     {
         $panel = $vars['Get_Data_Panel'];
