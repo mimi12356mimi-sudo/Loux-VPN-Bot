@@ -1639,7 +1639,7 @@ $textonebuy
     update("user", "Processing_value", (string) $orderAmount, "id", $from_id);
     sendmessage($from_id, '💳 روش پرداخت سفارش را انتخاب کن:', yazidAgentPaymentKeyboard(), 'HTML');
     step('get_agent_order_payment', $from_id);
-} elseif ($user['step'] == "get_agent_order_payment" && preg_match('/^agentorderpay_(card|plisio|nowpayment|iranpay1|iranpay2|iranpay3|iranpay4|aqayepardakht|zarinpal|variza|digi|star)$/', (string) $datain, $agentOrderPaymentMatch)) {
+} elseif ($user['step'] == "get_agent_order_payment" && preg_match('/^agentpay_(card|plisio|nowpayment|iranpay1|iranpay2|iranpay3|iranpay4|aqayepardakht|zarinpal|variza|digi|star)$/', (string) $datain, $agentOrderPaymentMatch)) {
     $pendingOrder = select("invoice", "*", "id_invoice", $user['Processing_value_one'], "select");
     if (!$pendingOrder || (string) ($pendingOrder['id_user'] ?? '') !== (string) $from_id
         || (string) ($pendingOrder['bottype'] ?? '') !== (string) $ApiToken
