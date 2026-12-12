@@ -4,6 +4,7 @@ declare(strict_types=1);
 $root = dirname(__DIR__);
 $func = file_get_contents($root . '/vpnbot/Default/func.php');
 $index = file_get_contents($root . '/vpnbot/Default/index.php');
+$mainIndex = file_get_contents($root . '/index.php');
 
 $checks = [
     'random rial amount is unique among pending card invoices' => str_contains($func, 'yazidAgentUniqueCardRialAmount')
@@ -31,7 +32,16 @@ $checks = [
         && str_contains($index, "'get_agent_order_payment'"),
     'invoice payment is linked to the purchase and settled as a service order' => str_contains($func, 'string $linkedInvoiceId =')
         && str_contains($func, 'linkPaymentToOrder($orderId')
-        && str_contains($func, "DirectPayment($order_id, $image)"),
+        && str_contains($func, "DirectPayment($order_id, $image)")
+        && str_contains($func, 'yazid_manual_store_wallet_balance')
+        && str_contains($func, 'yazid_manual_store_update_json_wallet')
+        && str_contains($func, 'GET_LOCK'),
+    'reseller order payment is card-only and uses the exact invoice amount' => str_contains($index, "'agentpay_card'")
+        && str_contains($index, "yazidAgentCreatePayment('card', $orderAmount"),
+    'main suite offers top-up or direct invoice payment when direct purchase is disabled' => str_contains($mainIndex, 'purchase_topup_balance')
+        && str_contains($mainIndex, 'purchase_pay_order')
+        && str_contains($mainIndex, "step('get_step_payment_buy', $from_id)"),
+    'main suite manual card transfer does not add a random suffix to invoice payments' => str_contains($mainIndex, "if (($user['step'] ?? '') === 'get_step_payment')")
 ];
 
 foreach ($checks as $name => $passed) {
