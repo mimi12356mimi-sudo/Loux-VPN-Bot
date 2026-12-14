@@ -17,8 +17,13 @@ $flatTexts = function (array $texts): array {
         $fullPath = implode('.', $path);
         // The web panel's own labels are not customer-bot messages.
         // Keep the Telegram bottext controls (Factory/Premium) because they are active bot features.
+        $retiredBotText = [
+            'bottext.factory_button', 'bottext.factory_message', 'bottext.factory_open_button',
+            'bottext.premium_icons_button', 'bottext.premium_icons_page_title',
+        ];
         if ($fullPath === 'panel' || str_starts_with($fullPath, 'panel.')
-            || $fullPath === 'bottext.items' || str_starts_with($fullPath, 'bottext.items.')) {
+            || $fullPath === 'bottext.items' || str_starts_with($fullPath, 'bottext.items.')
+            || in_array($fullPath, $retiredBotText, true)) {
             continue;
         }
         if (is_string($value)) {
