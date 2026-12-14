@@ -11148,13 +11148,16 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     if (!is_array($state)) {
         $state = [];
     }
+    $bt_catalog = yazid_bottext_catalog($bt_lang);
+    $bt_current_text = (string) ($bt_catalog[$bt_key] ?? '');
     savedata('clear', 'bt_lang', $bt_lang);
     savedata('save', 'bt_key', $bt_key);
     savedata('save', 'bt_group', (string) ($state['bt_group'] ?? ''));
     savedata('save', 'bt_page', max(1, (int) ($state['bt_page'] ?? 1)));
     savedata('save', 'bt_query', (string) ($state['bt_query'] ?? ''));
     savedata('save', 'bt_changed', !empty($state['bt_changed']) ? 1 : 0);
-    sendmessage($from_id, $textbotlang['Admin']['askNewText'] . "\n\n" . $textbotlang['bottext']['reset_hint'], $backadmin, 'HTML');
+    sendmessage($from_id, "📝 <b>متن فعلی:</b>\n\n" . ($bt_current_text !== '' ? $bt_current_text : '—'), null, 'HTML');
+    sendmessage($from_id, "✏️ <b>متن جدیدت رو ارسال کن.</b>\n\n" . $textbotlang['bottext']['reset_hint'], $backadmin, 'HTML');
     step('get_new_text', $from_id);
 } elseif ($user['step'] == 'get_new_text') {
     $userdata = json_decode((string) ($user['Processing_value'] ?? ''), true);

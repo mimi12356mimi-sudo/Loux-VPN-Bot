@@ -15,7 +15,10 @@ $flatTexts = function (array $texts): array {
             $path[] = (string) $iterator->getSubIterator($depth)->key();
         }
         $fullPath = implode('.', $path);
-        if ($fullPath === 'bottext.items' || str_starts_with($fullPath, 'bottext.items.')) {
+        // The web panel's own labels are not customer-bot messages.
+        // Keep the Telegram bottext controls (Factory/Premium) because they are active bot features.
+        if ($fullPath === 'panel' || str_starts_with($fullPath, 'panel.')
+            || $fullPath === 'bottext.items' || str_starts_with($fullPath, 'bottext.items.')) {
             continue;
         }
         if (is_string($value)) {
