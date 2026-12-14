@@ -546,6 +546,17 @@ if ($datain == "paygwback") {
     step('home', $from_id);
     sendmessage($from_id, $textbotlang['keyboard']['adminMenuUsersGuide'], $adminMenuUsersKeyboard, 'HTML');
     return;
+} elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuAgents']) {
+    step('home', $from_id);
+    $agentTypeKeyboard = ['inline_keyboard' => [
+        [
+            ['text' => 'n', 'callback_data' => 'agenttypshowlist_n'],
+            ['text' => 'n2', 'callback_data' => 'agenttypshowlist_n2'],
+        ],
+        [['text' => $textbotlang['keyboard']['allAgents'], 'callback_data' => 'agenttypshowlist_all']],
+    ]];
+    sendmessage($from_id, $textbotlang['Admin']['agent']['selectGroup'], json_encode($agentTypeKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
+    return;
 } elseif ($adminrulecheck['rule'] == "administrator" && $text == $textbotlang['keyboard']['adminMenuFinance']) {
     step('home', $from_id);
     sendmessage($from_id, $textbotlang['keyboard']['adminMenuFinanceGuide'], $adminMenuFinanceKeyboard, 'HTML');
