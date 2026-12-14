@@ -210,7 +210,7 @@ if ($adminrulecheck['rule'] == "administrator") {
     ]);
     $adminMenuUsersKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['Admin']['btnKeyboard']['manageUser']]],
-        [['text' => $textbotlang['keyboard']['adminSection']]],
+        [['text' => $textbotlang['keyboard']['adminMenuAgents']]],
     ]);
     $adminMenuFinanceKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['keyboard']['financial']]],
@@ -218,6 +218,7 @@ if ($adminrulecheck['rule'] == "administrator") {
     ]);
     $adminMenuSettingsKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['keyboard']['generalSettings']]],
+        [['text' => $textbotlang['keyboard']['adminSection']]],
     ]);
     $adminMenuToolsKeyboard = $buildAdminCategoryKeyboard([
         [['text' => $textbotlang['keyboard']['manualMainBackup']]],
