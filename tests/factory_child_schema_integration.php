@@ -355,8 +355,13 @@ try {
         throw new RuntimeException('Bot text catalog is unexpectedly small; full language catalogue was not loaded');
     }
     if (!isset($catalog['users.text_start']) || !isset($catalog['keyboard.buySubscription'])
-        || !isset($catalog['bottext.factory_button']) || !isset($catalog['bottext.premium_icons_home_text'])) {
-        throw new RuntimeException('Customer/admin Telegram text keys are missing from the bot editor catalogue');
+        || !isset($catalog['bottext.premium_icons_home_text']) || !isset($catalog['bottext.factory_back_button'])) {
+        throw new RuntimeException('Active customer/admin Telegram text keys are missing from the bot editor catalogue');
+    }
+    foreach (['bottext.factory_button', 'bottext.factory_message', 'bottext.factory_open_button', 'bottext.premium_icons_button', 'bottext.premium_icons_page_title'] as $retiredKey) {
+        if (isset($catalog[$retiredKey])) {
+            throw new RuntimeException('Retired bot text key leaked into the editor catalogue: ' . $retiredKey);
+        }
     }
     foreach (array_keys($catalog) as $catalogKey) {
         if (str_starts_with($catalogKey, 'panel.') || str_starts_with($catalogKey, 'bottext.items.')) {
