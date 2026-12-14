@@ -2662,7 +2662,19 @@ function yazid_bottext_catalog(string $lang): array
         return [];
     }
     bottext_apply_overrides($texts, $lang);
-    return yazid_bottext_flatten($texts);
+    $catalog = yazid_bottext_flatten($texts);
+    // Retired editor entries: keep their language defaults for compatibility, but hide them from editors.
+    $retired = [
+        'bottext.factory_button',
+        'bottext.factory_message',
+        'bottext.factory_open_button',
+        'bottext.premium_icons_button',
+        'bottext.premium_icons_page_title',
+    ];
+    foreach ($retired as $path) {
+        unset($catalog[$path]);
+    }
+    return $catalog;
 }
 
 function yazid_bottext_key_from_hash(string $lang, string $hash): ?string
