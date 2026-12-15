@@ -140,11 +140,37 @@ async function showService(username){
   });
  }catch(e){$('#modalBody').innerHTML='<h3>خطا در دریافت سرویس</h3><p>'+esc(e.message)+'</p>'}
 }
+async function chargeView(){
+ setView('<div class="section-head"><div><span class="eyebrow">WALLET TOP-UP</span><h2>شارژ کیف پول</h2><p>مبلغ شارژ را وارد کن تا اطلاعات واریز نمایش داده شود.</p></div></div><div class="balance-card"><label class="field-label">مبلغ شارژ به تومان<input id="chargeAmount" type="number" min="1" step="1000" inputmode="numeric" placeholder="مثلاً 100000"></label><button class="primary-btn full" id="createCharge">دریافت اطلاعات پرداخت</button><button class="outline-wide" id="backAccount">بازگشت به حساب</button></div><div id="chargeDetails"></div>');
+ $('#backAccount')?.addEventListener('click',accountView);
+ $('#createCharge')?.addEventListener('click',async()=>{
+  const amount=Number($('#chargeAmount')?.value||0),btn=$('#createCharge');
+  if(!Number.isSafeInteger(amount)||amount<=0){toast('مبلغ معتبر وارد کن');return}
+  btn.disabled=true;btn.textContent='در حال ساخت درخواست…';
+  try{
+   const r=await post('charge_start',{amount});const o=r.obj||{};
+   $('#chargeDetails').innerHTML='<div class="balance-card"><small>مبلغ قابل پرداخت</small><strong>'+money(o.amount)+'</strong><p>به نام: <b>'+esc(o.card_name)+'</b></p><p>شماره کارت: <b dir="ltr">'+esc(o.card_number)+'</b></p><p>مبلغ دقیق واریز: <strong>'+new Intl.NumberFormat('fa-IR').format(Number(o.transfer_amount))+' ریال</strong></p><p>کد پرداخت: <b>'+esc(o.order_id)+'</b></p><p class="tiny-note">حتماً مبلغ دقیق درج‌شده را واریز کن؛ سپس تصویر رسید را ارسال کن.</p><label class="field-label">تصویر رسید پرداخت<input id="chargeReceipt" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="field-label">توضیحات (اختیاری)<input id="chargeDescription" maxlength="250" placeholder="شماره پیگیری یا توضیح"></label><button class="primary-btn full" id="sendChargeReceipt">ارسال رسید برای تأیید</button></div>';
+   $('#sendChargeReceipt')?.addEventListener('click',async()=>{
+    const file=$('#chargeReceipt')?.files?.[0];if(!file){toast('تصویر رسید را انتخاب کن');return}
+    const send=$('#sendChargeReceipt');send.disabled=true;send.textContent='در حال ارسال رسید…';
+    try{
+     const fd=new FormData();fd.append('actions','charge_receipt');fd.append('order_id',o.order_id);fd.append('description',$('#chargeDescription')?.value||'');fd.append('receipt',file);
+     const res=await fetch('../api/miniapp',{method:'POST',headers:{Authorization:'Bearer '+state.token},body:fd});
+     let result;try{result=await res.json()}catch{throw new Error('پاسخ سرور قابل‌خواندن نیست')}
+     if(!res.ok||result.status===false)throw new Error(result.msg||'ارسال رسید ناموفق بود');
+     $('#chargeDetails').innerHTML='<div class="empty-state"><h3>رسید ارسال شد ✅</h3><p>'+esc(result.msg||'در انتظار بررسی مدیر هستی.')+'</p><button class="primary-btn" id="chargeDone">بازگشت به حساب</button></div>';
+     $('#chargeDone')?.addEventListener('click',async()=>{await loadProfile();accountView()});
+    }catch(e){toast(e.message);send.disabled=false;send.textContent='ارسال رسید برای تأیید'}
+   });
+  }catch(e){toast(e.message)}
+  finally{btn.disabled=false;btn.textContent='دریافت اطلاعات پرداخت'}
+ });
+}
 function accountView(){
  const i=state.info||{};const link='https://t.me/share/url?url='+encodeURIComponent('https://t.me/'+(tg?.initDataUnsafe?.user?.username||''));
  setView('<div class="section-head"><div><span class="eyebrow">MY ACCOUNT</span><h2>حساب کاربری</h2><p>اطلاعات و وضعیت حساب تو.</p></div></div><div class="balance-card"><small>موجودی کیف پول</small><strong>'+money(i.balance??i.Balance??0)+'</strong><span>پرداخت سرویس‌ها از موجودی حساب انجام می‌شود.</span><button class="outline-wide" id="chargeWallet">＋ شارژ حساب کاربری</button></div><div class="account-grid"><div><small>تعداد سفارش‌ها</small><b>'+esc(i.count_order||0)+'</b></div><div><small>پرداخت‌های موفق</small><b>'+esc(i.count_payment||0)+'</b></div><div><small>سطح حساب</small><b>'+esc(i.group_type||'کاربر')+'</b></div><div><small>عضویت از</small><b>'+esc(i.time_join||'—')+'</b></div></div><div class="invite-card"><b>دوستاتو دعوت کن</b><p>کد دعوت اختصاصی: <strong>'+esc(i.codeInvitation||'—')+'</strong></p><button class="outline-wide" id="copyInvite">اشتراک‌گذاری کد دعوت</button></div>');
  $('#copyInvite')?.addEventListener('click',()=>copyText(String(i.codeInvitation||'')));
- $('#chargeWallet')?.addEventListener('click',()=>{if(tg?.openTelegramLink)tg.openTelegramLink('https://t.me/YazidV2raybot');else window.location.href='https://t.me/YazidV2raybot'});
+ $('#chargeWallet')?.addEventListener('click',chargeView);
 }
 function activateTab(tab){
  state.tab=tab;$$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));

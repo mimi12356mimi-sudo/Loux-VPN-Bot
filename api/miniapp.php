@@ -32,7 +32,12 @@ if ($method == "GET") {
         'time_days' => isset($_GET['time_days']) && is_string($_GET['time_days']) ? $_GET['time_days'] : 0
     );
 } elseif ($method == "POST") {
-    $data = json_decode(file_get_contents("php://input"), true);
+    if (stripos((string) ($_SERVER['CONTENT_TYPE'] ?? ''), 'multipart/form-data') !== false) {
+        $data = $_POST;
+        $GLOBALS['miniReceiptUpload'] = $_FILES['receipt'] ?? null;
+    } else {
+        $data = json_decode(file_get_contents("php://input"), true);
+    }
 }
 if (!is_array($data)) {
     echo json_encode([
@@ -852,6 +857,152 @@ function mini_custom_price(array $data, string $method): void
     }
 }
 
+function mini_charge_start(array $data, string $method): void
+{
+    global $pdo, $usercheck;
+    if ($method !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['status' => false, 'msg' => 'Method invalid']);
+        return;
+    }
+    $amount = filter_var($data['amount'] ?? null, FILTER_VALIDATE_INT);
+    $limits = json_decode((string) config_get('pay', 'minbalance'), true);
+    $maximums = json_decode((string) config_get('pay', 'maxbalance'), true);
+    $agent = (string) ($usercheck['agent'] ?? 'f');
+    $minimum = is_array($limits) ? (int) ($limits[$agent] ?? 0) : 0;
+    $maximum = is_array($maximums) ? (int) ($maximums[$agent] ?? 0) : 0;
+    if (!$amount || $minimum < 1 || $maximum < $minimum || $amount < $minimum || $amount > $maximum) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'msg' => 'مبلغ شارژ خارج از محدوده مجاز است. حداقل: ' . number_format($minimum) . ' و حداکثر: ' . number_format($maximum) . ' تومان']);
+        return;
+    }
+    $cardStmt = $pdo->query("SELECT cardnumber, namecard FROM card_number WHERE cardnumber <> '' AND namecard <> '' ORDER BY RAND() LIMIT 1");
+    $card = $cardStmt ? $cardStmt->fetch(PDO::FETCH_ASSOC) : false;
+    if (!$card) {
+        http_response_code(503);
+        echo json_encode(['status' => false, 'msg' => 'در حال حاضر کارت فعالی برای پرداخت ثبت نشده است.']);
+        return;
+    }
+    $transferAmount = 0;
+    for ($attempt = 0; $attempt < 50; $attempt++) {
+        $candidate = ($amount * 10) + random_int(100, 999);
+        $check = $pdo->prepare("SELECT COUNT(*) FROM payment_report WHERE Payment_Method = 'cart to cart' AND payment_Status IN ('Unpaid','waiting') AND (dec_not_confirmed = ? OR dec_not_confirmed LIKE CONCAT(?, '\\n%'))");
+        $check->execute([(string) $candidate, (string) $candidate]);
+        if ((int) $check->fetchColumn() === 0) { $transferAmount = $candidate; break; }
+    }
+    if ($transferAmount < 1) {
+        http_response_code(503);
+        echo json_encode(['status' => false, 'msg' => 'ساخت مبلغ یکتای پرداخت ممکن نشد؛ دوباره تلاش کن.']);
+        return;
+    }
+    $orderId = generatePaymentOrderId();
+    $now = date('Y/m/d H:i:s');
+    $insert = $pdo->prepare("INSERT INTO payment_report (id_user,id_order,time,price,payment_Status,Payment_Method,dec_not_confirmed) VALUES (?,?,?,?,?,?,?)");
+    $insert->execute([$usercheck['id'], $orderId, $now, $amount, 'Unpaid', 'cart to cart', (string) $transferAmount]);
+    if ($insert->rowCount() !== 1) {
+        http_response_code(500);
+        echo json_encode(['status' => false, 'msg' => 'ثبت درخواست شارژ انجام نشد.']);
+        return;
+    }
+    if (function_exists('linkPaymentToOrder')) {
+        linkPaymentToOrder($orderId, $usercheck);
+    }
+    echo json_encode(['status' => true, 'msg' => 'اطلاعات پرداخت آماده است.', 'obj' => [
+        'order_id' => $orderId,
+        'amount' => $amount,
+        'transfer_amount' => $transferAmount,
+        'card_number' => (string) $card['cardnumber'],
+        'card_name' => (string) $card['namecard']
+    ]]);
+}
+
+function mini_charge_receipt(array $data, string $method): void
+{
+    global $pdo, $usercheck, $admin_ids;
+    if ($method !== 'POST') {
+        http_response_code(405);
+        echo json_encode(['status' => false, 'msg' => 'Method invalid']);
+        return;
+    }
+    $upload = $GLOBALS['miniReceiptUpload'] ?? null;
+    $orderId = trim((string) ($data['order_id'] ?? ''));
+    if ($orderId === '' || !is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($upload['tmp_name'] ?? '')) {
+        http_response_code(400);
+        echo json_encode(['status' => false, 'msg' => 'تصویر رسید را انتخاب کن.']);
+        return;
+    }
+    if (($upload['size'] ?? 0) > 8 * 1024 * 1024) {
+        http_response_code(413);
+        echo json_encode(['status' => false, 'msg' => 'حجم تصویر باید کمتر از ۸ مگابایت باشد.']);
+        return;
+    }
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($upload['tmp_name']);
+    if (!in_array($mime, ['image/jpeg','image/png','image/webp'], true)) {
+        http_response_code(415);
+        echo json_encode(['status' => false, 'msg' => 'فقط تصویر JPG، PNG یا WEBP پذیرفته می‌شود.']);
+        return;
+    }
+    $stmt = $pdo->prepare("SELECT * FROM payment_report WHERE id_order = ? AND id_user = ? AND Payment_Method = 'cart to cart' LIMIT 1");
+    $stmt->execute([$orderId, $usercheck['id']]);
+    $payment = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$payment || !in_array($payment['payment_Status'], ['Unpaid','waiting'], true)) {
+        http_response_code(404);
+        echo json_encode(['status' => false, 'msg' => 'درخواست پرداخت پیدا نشد یا قبلاً تعیین تکلیف شده است.']);
+        return;
+    }
+    if ($payment['payment_Status'] === 'waiting') {
+        http_response_code(409);
+        echo json_encode(['status' => false, 'msg' => 'رسید این پرداخت قبلاً ارسال شده و در انتظار بررسی است.']);
+        return;
+    }
+    $safeName = preg_replace('/[^a-zA-Z0-9._-]/', '_', basename((string) ($upload['name'] ?? 'receipt.jpg')));
+    $caption = '🧾 رسید شارژ کیف پول' . "\n" .
+        'کاربر: ' . (int) $usercheck['id'] . "\n" .
+        'مبلغ: ' . number_format((int) $payment['price']) . ' تومان' . "\n" .
+        'کد پرداخت: ' . htmlspecialchars($orderId, ENT_QUOTES, 'UTF-8');
+    $markup = json_encode([
+        'inline_keyboard' => [
+            [
+                ['text' => '✅ تأیید پرداخت و افزایش موجودی', 'callback_data' => 'Confirm_pay_' . $orderId],
+                ['text' => '❌ رد پرداخت', 'callback_data' => 'reject_pay_' . $orderId]
+            ],
+            [
+                ['text' => '➕ افزایش موجودی کاربر', 'callback_data' => 'addbalamceuser_' . $orderId],
+                ['text' => '🚫 مسدودسازی', 'callback_data' => 'blockuserfake_' . $usercheck['id']]
+            ]
+        ]
+    ], JSON_UNESCAPED_UNICODE);
+    $photo = new CURLFile($upload['tmp_name'], $mime, $safeName);
+    $sent = false;
+    $setting = config_all('setting');
+    $reportChat = (string) ($setting['Channel_Report'] ?? '');
+    if ($reportChat !== '' && function_exists('topicId')) {
+        $payload = ['chat_id' => $reportChat, 'photo' => $photo, 'caption' => $caption, 'parse_mode' => 'HTML', 'reply_markup' => $markup];
+        $topic = (int) config_get('topic', 'depositreport');
+        if ($topic > 0) $payload['message_thread_id'] = $topic;
+        $result = telegram('sendphoto', $payload);
+        $sent = !empty($result['ok']);
+    }
+    foreach ((array) $admin_ids as $adminId) {
+        $admin = select('admin', '*', 'id_admin', $adminId, 'select');
+        if (!$admin || ($admin['rule'] ?? '') === 'support') continue;
+        $adminPhoto = new CURLFile($upload['tmp_name'], $mime, $safeName);
+        $result = telegram('sendphoto', ['chat_id' => $adminId, 'photo' => $adminPhoto, 'caption' => $caption, 'parse_mode' => 'HTML', 'reply_markup' => $markup]);
+        $sent = $sent || !empty($result['ok']);
+    }
+    if (!$sent) {
+        http_response_code(502);
+        echo json_encode(['status' => false, 'msg' => 'ارسال رسید به مدیران انجام نشد؛ دوباره تلاش کن.']);
+        return;
+    }
+    $receiptText = trim((string) ($data['description'] ?? ''));
+    $existingAmount = (string) ($payment['dec_not_confirmed'] ?? '');
+    $detail = $existingAmount . ($receiptText !== '' ? "\\n" . strip_tags($receiptText) : '');
+    $update = $pdo->prepare("UPDATE payment_report SET payment_Status = 'waiting', dec_not_confirmed = ? WHERE id_order = ? AND id_user = ? AND payment_Status = 'Unpaid'");
+    $update->execute([$detail, $orderId, $usercheck['id']]);
+    echo json_encode(['status' => true, 'msg' => 'رسید ارسال شد و پرداخت در انتظار تأیید مدیر است.']);
+}
+
 function mini_purchase(array $data, string $method): void
 {
     global $pdo, $setting, $textbotlang, $ManagePanel, $errorreport, $porsantreport, $buyreport, $usercheck;
@@ -1284,6 +1435,8 @@ match ($action) {
     'services' => mini_services($data, $method),
     'custom_price' => mini_custom_price($data, $method),
     'purchase' => mini_purchase($data, $method),
+    'charge_start' => mini_charge_start($data, $method),
+    'charge_receipt' => mini_charge_receipt($data, $method),
     default => sendJsonResponse(false, "Action Invalid", []),
 };
 
