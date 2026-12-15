@@ -120,7 +120,7 @@ function prod_product_add(array $data, string $method): void
         $locationName = $panel['name_panel'];
     }
     try {
-        $randomString = bin2hex(random_bytes(3));
+        $randomString = bin2hex(random_bytes(8));
 
         $productData = [
             'code_product' => $randomString,
@@ -145,7 +145,7 @@ function prod_product_add(array $data, string $method): void
         $placeholders = ':' . implode(', :', array_keys($productData));
 
         $stmt = $pdo->prepare(
-            "INSERT IGNORE INTO product ({$columns}) VALUES ({$placeholders})"
+            "INSERT INTO product ({$columns}) VALUES ({$placeholders})"
         );
 
         foreach ($productData as $key => $value) {
@@ -153,10 +153,17 @@ function prod_product_add(array $data, string $method): void
         }
 
         $stmt->execute();
-        $pdo->prepare("UPDATE product SET display_order = id WHERE id = ?")->execute([$pdo->lastInsertId()]);
-        sendJsonResponse(true, "Successful");
+        if ($stmt->rowCount() !== 1) {
+            throw new RuntimeException("Product insert did not create exactly one row.");
+        }
+        $productId = (int) $pdo->lastInsertId();
+        if ($productId <= 0) {
+            throw new RuntimeException("Product insert returned an invalid ID.");
+        }
+        $pdo->prepare("UPDATE product SET display_order = id WHERE id = ?")->execute([$productId]);
+        sendJsonResponse(true, "Successful", ['id' => $productId]);
 
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
         error_log("Error in product_add: " . $e->getMessage());
         sendJsonResponse(false, "An error occurred while editing product");
     }
