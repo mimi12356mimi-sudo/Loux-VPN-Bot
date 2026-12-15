@@ -154,15 +154,28 @@ function mini_invoices(array $data, string $method): void
     $datauser = [];
     if (is_array($invoices)) {
         foreach ($invoices as $invoice) {
-            $DataUserOut = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
-            if ($DataUserOut['status'] == "Unsuccessful") {
-                $expire = $textbotlang['common']['labels']['unknown'];
+            $DataUserOut = [];
+            try {
+                $panelData = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
+                if (is_array($panelData)) {
+                    $DataUserOut = $panelData;
+                }
+            } catch (Throwable $e) {
+                error_log("Mini App invoice status lookup failed for " . ($invoice['username'] ?? 'unknown') . ": " . $e->getMessage());
+            }
+
+            $serviceStatus = (string) ($DataUserOut['status'] ?? $invoice['Status'] ?? 'unknown');
+            $expireTimestamp = $DataUserOut['expire'] ?? null;
+            if (is_numeric($expireTimestamp) && (int) $expireTimestamp > 0) {
+                $expire = jdate('Y/m/d', (int) $expireTimestamp);
+            } elseif (isset($invoice['Service_time'], $invoice['time_sell']) && (int) $invoice['Service_time'] > 0) {
+                $expire = jdate('Y/m/d', (int) $invoice['time_sell'] + ((int) $invoice['Service_time'] * 86400));
             } else {
-                $expire = $DataUserOut['expire'] ? jdate('Y/m/d', $DataUserOut['expire']) : $textbotlang['common']['labels']['unlimited'];
+                $expire = $textbotlang['common']['labels']['unlimited'];
             }
             $datauser[] = [
                 'username' => $invoice['username'],
-                'status' => $DataUserOut['status'],
+                'status' => $serviceStatus,
                 'expire' => $expire,
                 'note' => $invoice['note']
             ];
@@ -210,18 +223,21 @@ function mini_service(array $data, string $method): void
             ]);
             return;
         }
-        $DataUserOut = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
-        if (!is_array($DataUserOut) || !array_key_exists('data_limit', $DataUserOut) || !array_key_exists('used_traffic', $DataUserOut)) {
-            http_response_code(502);
-            echo json_encode([
-                'status' => false,
-                'msg' => isset($DataUserOut['msg']) ? $DataUserOut['msg'] : "Service data unavailable",
-                'obj' => []
-            ]);
-            return;
+        try {
+            $panelUserData = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
+            $DataUserOut = is_array($panelUserData) ? $panelUserData : [];
+        } catch (Throwable $e) {
+            error_log("Mini App service detail lookup failed for " . $invoice['username'] . ": " . $e->getMessage());
+            $DataUserOut = [];
         }
-        $data_limit_bytes = is_numeric($DataUserOut['data_limit']) ? (float) $DataUserOut['data_limit'] : 0;
-        $used_traffic_bytes = is_numeric($DataUserOut['used_traffic']) ? (float) $DataUserOut['used_traffic'] : 0;
+        // Some supported panel types do not return traffic counters. Keep the
+        // invoice visible and show its purchased quota instead of failing the
+        // entire service-details request.
+        $fallbackLimit = max(0, (float) ($invoice['Volume'] ?? 0)) * pow(1024, 3);
+        $data_limit_bytes = isset($DataUserOut['data_limit']) && is_numeric($DataUserOut['data_limit'])
+            ? (float) $DataUserOut['data_limit'] : $fallbackLimit;
+        $used_traffic_bytes = isset($DataUserOut['used_traffic']) && is_numeric($DataUserOut['used_traffic'])
+            ? (float) $DataUserOut['used_traffic'] : 0;
         $remaining_traffic_bytes = max($data_limit_bytes - $used_traffic_bytes, 0);
         $data_limit = $data_limit_bytes / pow(1024, 3);
         $used_Traffic = $used_traffic_bytes / pow(1024, 3);
@@ -281,14 +297,14 @@ function mini_service(array $data, string $method): void
                 $lastonline = $textbotlang['common']['connection']['notConnected'];
             }
         }
-        $expireTimestamp = isset($DataUserOut['expire']) && is_numeric($DataUserOut['expire']) ? (int) $DataUserOut['expire'] : 0;
+        $expireTimestamp = isset($DataUserOut['expire']) && is_numeric($DataUserOut['expire']) ? (int) $DataUserOut['expire'] : ((int) ($invoice['Service_time'] ?? 0) > 0 ? (int) ($invoice['time_sell'] ?? time()) + ((int) $invoice['Service_time'] * 86400) : 0);
         $expirationDate = $expireTimestamp ? jdate('Y/m/d', $expireTimestamp) : $textbotlang['common']['labels']['unlimited'];
         $usernameOutput = $DataUserOut['username'] ?? $invoice['username'];
         echo json_encode([
             'status' => true,
             'msg' => "Successful",
             'obj' => array(
-                'status' => $DataUserOut['status'],
+                'status' => $DataUserOut['status'] ?? ($invoice['Status'] ?? 'unknown'),
                 'username' => $usernameOutput,
                 'product_name' => $invoice['name_product'],
                 'total_traffic_gb' => round($data_limit, 2),
