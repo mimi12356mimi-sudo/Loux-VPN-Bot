@@ -99,7 +99,7 @@ function validate_telegram_init_data($rawData, string $botToken): array
     $dataCheckString = implode("\n", $dataCheckArray);
 
     // Telegram Mini Apps: secret_key = HMAC_SHA256(bot_token, 'WebAppData').
-    $secretKey = hash_hmac('sha256', 'WebAppData', $botToken, true);
+    $secretKey = hash_hmac('sha256', $botToken, 'WebAppData', true);
     $calculatedHash = hash_hmac('sha256', $dataCheckString, $secretKey);
 
     if (!hash_equals($calculatedHash, $receivedHash)) {
