@@ -5,6 +5,7 @@ const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const state = {token:'',userId:0,info:null,countries:[],country:null,categories:[],ranges:[],products:[],invoices:[],tab:'home',custom:null,loading:false};
 const money = n => new Intl.NumberFormat('fa-IR').format(Number(n||0))+' تومان';
 const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const richEsc = v => esc(String(v??'').replace(/<tg-emoji\\b[^>]*emoji-id=[\"']\\d+[\"'][^>]*>([\\s\\S]*?)<\\/tg-emoji>/gi,'$1'));
 const tg = window.Telegram?.WebApp;
 const toast = msg => {const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),3200)};
 async function request(path, opts={}) {
@@ -71,7 +72,7 @@ async function loadProducts(category=0,days=0){
  const filters=(state.categories.length?'<div class="chips"><button class="chip selected" data-filter-cat="0">همه</button>'+state.categories.map(c=>'<button class="chip" data-filter-cat="'+esc(c.id)+'">'+esc(c.name)+'</button>').join('')+'</div>':'')+
  (state.ranges.length?'<div class="chips subtle"><button class="chip selected" data-filter-day="0">همه مدت‌ها</button>'+state.ranges.map(r=>'<button class="chip" data-filter-day="'+esc(r.day)+'">'+esc(r.name)+'</button>').join('')+'</div>':'');
  setView('<button class="back-link" id="backCountries">← بازگشت به سرورها</button><div class="section-head"><div><span class="eyebrow">PLANS • '+esc(state.country.name)+'</span><h2>پلن مناسب خودت رو بردار</h2><p>قیمت و مشخصات هر سرویس شفاف نمایش داده می‌شه.</p></div></div>'+filters+
- (state.products.length?'<div class="product-list">'+state.products.map(p=>'<button class="product-card" data-id="'+esc(p.id)+'"><span class="product-symbol">✦</span><span class="product-info"><b>'+esc(p.name)+'</b><small>'+esc(p.traffic_gb==0?'حجم نامحدود':p.traffic_gb+' گیگابایت')+' · '+esc(p.time_days==0?'زمان نامحدود':p.time_days+' روز')+'</small>'+(p.description?'<small>'+esc(p.description)+'</small>':'')+'</span><span class="product-price">'+money(p.price)+'<small>خرید ←</small></span></button>').join('')+'</div>':'<div class="empty-inline">برای این فیلتر پلنی پیدا نشد.</div>')+
+ (state.products.length?'<div class="product-list">'+state.products.map(p=>'<button class="product-card" data-id="'+esc(p.id)+'"><span class="product-symbol">✦</span><span class="product-info"><b>'+richEsc(p.name)+'</b><small>'+esc(p.traffic_gb==0?'حجم نامحدود':p.traffic_gb+' گیگابایت')+' · '+esc(p.time_days==0?'زمان نامحدود':p.time_days+' روز')+'</small>'+(p.description?'<small>'+richEsc(p.description)+'</small>':'')+'</span><span class="product-price">'+money(p.price)+'<small>خرید ←</small></span></button>').join('')+'</div>':'<div class="empty-inline">برای این فیلتر پلنی پیدا نشد.</div>')+
  (state.country.is_custom?'<button class="outline-wide" id="customBuy">＋ ساخت سرویس با حجم و زمان دلخواه</button>':''));
  $('#backCountries')?.addEventListener('click',buyView);
  $$('[data-filter-cat]').forEach(b=>b.addEventListener('click',()=>loadProducts(b.dataset.filterCat,$('[data-filter-day].selected')?.dataset.filterDay||0)));
@@ -92,7 +93,7 @@ async function calculateCustom(){
 function confirmCustom(){if(!state.custom)return;closeModal();purchase({country_id:state.country.id,custom_service:state.custom})}
 async function purchase(payload){
  const btn=$('#purchaseNow')||$('#customConfirm');if(btn){btn.disabled=true;btn.textContent='در حال ثبت سفارش…'}
- try{const r=await post('purchase',payload);closeModal();toast('سرویس با موفقیت فعال شد 🎉');await loadProfile();activateTab('services');if(r.order_id)showService(r.service?.username||'');}
+ try{const r=await post('purchase',payload);closeModal();toast('سرویس با موفقیت فعال شد 🎉');try{await loadProfile();await servicesView()}catch(refreshError){toast('خرید ثبت شد؛ برای تازه‌سازی فهرست سرویس‌ها دوباره تلاش کن.')}const createdUsername=r.service?.username||'';if(createdUsername)showService(createdUsername);}
  catch(e){toast(e.message);if(btn){btn.disabled=false;btn.textContent='تلاش دوباره'}}
 }
 async function servicesView(){
