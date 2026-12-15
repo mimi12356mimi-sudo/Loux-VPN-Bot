@@ -2158,8 +2158,23 @@ elseif ($datain == "systemsms") {
     }
 
     $userdata = json_decode((string) ($user['Processing_value'] ?? ''), true);
-    if (!is_array($userdata) || empty($userdata['name_product'])) {
-        sendmessage($from_id, '❌ اطلاعات ساخت محصول ناقص است. از دکمه بازگشت استفاده کنید و دوباره محصول را بسازید.', $backadmin, 'HTML');
+    if (!is_array($userdata)) {
+        $userdata = [];
+    }
+    $userdata['Volume_constraint'] = (string) ($userdata['Volume_constraint'] ?? '0');
+    $userdata['Service_time'] = (string) ($userdata['Service_time'] ?? '0');
+    $userdata['Location'] = (string) ($userdata['Location'] ?? '');
+    $userdata['agent'] = (string) ($userdata['agent'] ?? '');
+    $userdata['data_limit_reset'] = (string) ($userdata['data_limit_reset'] ?? 'no_reset');
+    $missingFields = [];
+    foreach (['name_product', 'price_product'] as $requiredField) {
+        if (!isset($userdata[$requiredField]) || trim((string) $userdata[$requiredField]) === '') {
+            $missingFields[] = $requiredField;
+        }
+    }
+    if ($missingFields !== []) {
+        error_log('YAZID product creation missing required fields for admin ' . (int) $from_id . ': ' . implode(',', $missingFields));
+        sendmessage($from_id, '❌ اطلاعات اصلی محصول ناقص است. اطلاعات قبلی حفظ شد؛ از دکمه بازگشت استفاده کنید و دوباره مراحل را انجام دهید.', $backadmin, 'HTML');
         return;
     }
 
