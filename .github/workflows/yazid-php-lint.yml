@@ -68,6 +68,9 @@ jobs:
         run: php tests/admin_menu_categories_contract_test.php
       - name: Verify main bot test access policy
         run: php tests/main_test_access_contract_test.php
+      - name: Verify Telegram Mini App HMAC validation
+        run: php tests/telegram_miniapp_hmac_test.php
+
       - name: Verify PHP CLI is executable
         shell: bash
         run: |
