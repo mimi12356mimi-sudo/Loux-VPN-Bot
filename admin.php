@@ -2159,15 +2159,28 @@ elseif ($datain == "systemsms") {
     }
 
     $userdata = json_decode((string) ($user['Processing_value'] ?? ''), true);
-    if (!is_array($userdata) || empty($userdata['name_product']) || !isset($userdata['price_product'], $userdata['Volume_constraint'], $userdata['Service_time'], $userdata['Location'], $userdata['agent'], $userdata['data_limit_reset'])) {
-        step('home', $from_id);
-        update('user', 'Processing_value', '0', 'id', $from_id);
-        sendmessage($from_id, '❌ اطلاعات ساخت محصول ناقص یا منقضی شده است. لطفاً ساخت محصول را دوباره شروع کنید.', $shopkeyboard, 'HTML');
+    if (!is_array($userdata)) {
+        $userdata = [];
+    }
+    // These fields are optional for manual-sale products; retain legacy defaults.
+    $userdata['Volume_constraint'] = (string) ($userdata['Volume_constraint'] ?? '0');
+    $userdata['Service_time'] = (string) ($userdata['Service_time'] ?? '0');
+    $userdata['data_limit_reset'] = (string) ($userdata['data_limit_reset'] ?? 'no_reset');
+    $userdata['category'] = $userdata['category'] ?? null;
+    $missingProductFields = [];
+    foreach (['name_product', 'price_product', 'Location', 'agent'] as $requiredField) {
+        if (!isset($userdata[$requiredField]) || trim((string) $userdata[$requiredField]) === '') {
+            $missingProductFields[] = $requiredField;
+        }
+    }
+    if ($missingProductFields !== []) {
+        error_log('YAZID product creation missing fields for admin ' . (int) $from_id . ': ' . implode(',', $missingProductFields));
+        sendmessage($from_id, '❌ اطلاعات محصول کامل نیست. اطلاعات قبلی پاک نشده؛ لطفاً از دکمه بازگشت استفاده کن و دوباره مراحل را انجام بده.', $backadmin, 'HTML');
         return;
     }
 
     try {
-        $randomString = bin2hex(random_bytes(4));
+        $randomString = bin2hex(random_bytes(8));
         $varhide_panel = "{}";
         if (!isset($userdata['category'])) {
             $userdata['category'] = null;
