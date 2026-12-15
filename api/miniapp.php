@@ -960,13 +960,18 @@ function mini_charge_receipt(array $data, string $method): void
         'کاربر: ' . (int) $usercheck['id'] . "\n" .
         'مبلغ: ' . number_format((int) $payment['price']) . ' تومان' . "\n" .
         'کد پرداخت: ' . htmlspecialchars($orderId, ENT_QUOTES, 'UTF-8');
-    $markup = json_encode(['inline_keyboard' => [[
-        ['text' => '✅ تأیید پرداخت و افزایش موجودی', 'callback_data' => 'Confirm_pay_' . $orderId],
-        ['text' => '❌ رد پرداخت', 'callback_data' => 'reject_pay_' . $orderId]
-    ], [[
-        ['text' => '➕ افزایش موجودی کاربر', 'callback_data' => 'addbalamceuser_' . $orderId],
-        ['text' => '🚫 مسدودسازی', 'callback_data' => 'blockuserfake_' . $usercheck['id']]
-    ]]], JSON_UNESCAPED_UNICODE);
+    $markup = json_encode([
+        'inline_keyboard' => [
+            [
+                ['text' => '✅ تأیید پرداخت و افزایش موجودی', 'callback_data' => 'Confirm_pay_' . $orderId],
+                ['text' => '❌ رد پرداخت', 'callback_data' => 'reject_pay_' . $orderId]
+            ],
+            [
+                ['text' => '➕ افزایش موجودی کاربر', 'callback_data' => 'addbalamceuser_' . $orderId],
+                ['text' => '🚫 مسدودسازی', 'callback_data' => 'blockuserfake_' . $usercheck['id']]
+            ]
+        ]
+    ], JSON_UNESCAPED_UNICODE);
     $photo = new CURLFile($upload['tmp_name'], $mime, $safeName);
     $sent = false;
     $setting = config_all('setting');
