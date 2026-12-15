@@ -382,7 +382,7 @@ function mini_user_info(array $data, string $method): void
     $user_info = select("user", "*", "token", $tokencheck, "select");
     if ($user_info) {
         if ($user_info['codeInvitation'] == null) {
-            $randomString = bin2hex(random_bytes(8));
+            $randomString = bin2hex(random_bytes(4));
             update("user", "codeInvitation", $randomString, "id", $user_info['id']);
             $user_info['codeInvitation'] = $randomString;
         }
