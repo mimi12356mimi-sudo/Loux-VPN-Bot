@@ -5,7 +5,7 @@ const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const state = {token:'',userId:0,info:null,countries:[],country:null,categories:[],ranges:[],products:[],invoices:[],tab:'home',custom:null,loading:false};
 const money = n => new Intl.NumberFormat('fa-IR').format(Number(n||0))+' تومان';
 const esc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const richEsc = v => esc(String(v??'').replace(/<tg-emoji\\b[^>]*emoji-id=[\"']\\d+[\"'][^>]*>([\\s\\S]*?)<\\/tg-emoji>/gi,'$1'));
+const richEsc = v => esc(String(v??'').replace(/<tg-emoji\b[^>]*emoji-id=["']\d+["'][^>]*>([\s\S]*?)<\/tg-emoji>/gi,'$1'));
 const tg = window.Telegram?.WebApp;
 const toast = msg => {const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),3200)};
 async function request(path, opts={}) {
