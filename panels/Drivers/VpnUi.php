@@ -85,9 +85,8 @@ class VpnUiPanelDriver extends BasePanelDriver
     private function createGenericClient(array $vars, array $panel, array $session, array $inbound, string $username): array
     {
         $protocol = strtolower((string) ($inbound['protocol'] ?? ''));
-        $supported = ['vless', 'vmess', 'trojan', 'shadowsocks', 'socks', 'http'];
-        if (!in_array($protocol, $supported, true)) {
-            return ['status' => 'Unsuccessful', 'msg' => 'ساخت کلاینت برای پروتکل ' . strtoupper($protocol ?: 'UNKNOWN') . ' در این نسخه تأیید نشده؛ برای جلوگیری از تحویل کانفیگ خراب، سرویس ساخته نشد.'];
+        if ($protocol === '') {
+            return ['status' => 'Unsuccessful', 'msg' => 'پروتکل Inbound از VPN-UI دریافت نشد؛ سرویس ساخته نشد.'];
         }
         if (trim((string) ($panel['linksubx'] ?? '')) === '') {
             return ['status' => 'Unsuccessful', 'msg' => 'ابتدا لینک Subscription پنل VPN-UI را از تنظیمات پنل ثبت کن.'];
