@@ -2379,30 +2379,37 @@ sync_factory_keyboard_editor_files() {
 }
 export -f sync_factory_keyboard_editor_files
 
-# Update Telegram Mini App signature validation only for the verified @yazidv2raybot instance.
-sync_yazidv2raybot_verify_api() {
-    local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child config token me username target tmp
-    child="$bot_dir/bots/y8852283263"
-    config="$child/config.php"
+# Keep Telegram Mini App signature verification consistent across all Suite bot instances.
+# The verifier reads each instance's own $APIKEY; no bot tokens or customer data are changed.
+sync_all_miniapp_verify_apis() {
+    local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child target tmp name failed=0 updated=0
     [ -n "$source" ] && [ -f "$source/api/verify.php" ] || { echo "Suite API verification source missing"; return 1; }
-    [ -f "$config" ] || { echo "Target @yazidv2raybot instance config missing"; return 1; }
-    token=$(awk -F"'" '/^\$APIKEY[[:space:]]*=/{print $2; exit}' "$config")
-    [ -n "$token" ] || { echo "Target bot token missing; verify API unchanged"; return 1; }
-    me=$(curl -fsS --connect-timeout 8 --max-time 20 "https://api.telegram.org/bot${token}/getMe") || return 1
-    username=$(printf '%s' "$me" | php -r '$r=json_decode(stream_get_contents(STDIN),true); echo $r["result"]["username"] ?? "";')
-    [ "${username,,}" = "yazidv2raybot" ] || { echo "Token identity mismatch; verify API unchanged"; return 1; }
-    target="$child/api/verify.php"
-    [ -d "$child/api" ] || { echo "Target bot API directory missing"; return 1; }
-    tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
-    if cp -f "$source/api/verify.php" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then
-        echo "Updated Mini App Telegram signature verification for @yazidv2raybot only"
-    else
-        rm -f "$tmp"
-        echo "Failed to update @yazidv2raybot verify API"
-        return 1
-    fi
+    shopt -s nullglob
+    for child in "$bot_dir"/bots/* "$bot_dir"/vpnbot/*; do
+        [ -d "$child" ] || continue
+        name=$(basename "$child")
+        case "$name" in update) continue ;; esac
+        [ -f "$child/config.php" ] || continue
+        target="$child/api/verify.php"
+        mkdir -p "$child/api" || { echo "Failed to prepare Mini App API for $name"; failed=1; continue; }
+        if cmp -s "$source/api/verify.php" "$target"; then
+            continue
+        fi
+        tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
+        if cp -f "$source/api/verify.php" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then
+            echo "Updated Mini App verification: $name"
+            updated=$((updated + 1))
+        else
+            rm -f "$tmp"
+            echo "Failed to update Mini App verification: $name"
+            failed=1
+        fi
+    done
+    shopt -u nullglob
+    echo "Mini App verification sync complete; updated $updated bot instance(s)"
+    return "$failed"
 }
-export -f sync_yazidv2raybot_verify_api
+export -f sync_all_miniapp_verify_apis
 
 
 
@@ -3404,8 +3411,8 @@ function update_bot() {
         || { show_step_error; echo -e "\e[91mError: Failed to restore factory bots. Backup: ${FACTORY_BOTS_BACKUP}\033[0m"; }
     run_step "Updating keyboard editor in existing factory bots" "sync_factory_keyboard_editor_files '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[93mWarning: some factory bot keyboard editor files could not be updated.\033[0m"; }
-    run_step "Fixing Mini App verification for @yazidv2raybot" "sync_yazidv2raybot_verify_api '$BOT_DIR'" \
-        || { show_step_error; echo -e "\e[93mWarning: @yazidv2raybot Mini App verification was not changed.\033[0m"; }
+    run_step "Updating Mini App verification for all existing bots" "sync_all_miniapp_verify_apis '$BOT_DIR'" \
+        || { show_step_error; echo -e "\e[93mWarning: some bot Mini App verifiers could not be updated.\033[0m"; }
     _factory_restored=$(factory_bot_instance_count "$BOT_DIR/bots")
     if [ "$_factory_bak" -gt 0 ] && [ "$_factory_restored" -lt "$_factory_bak" ]; then
         echo -e "\e[91mError: factory bot restore incomplete ($_factory_restored/$_factory_bak). Backup kept at ${FACTORY_BOTS_BACKUP}\033[0m"
