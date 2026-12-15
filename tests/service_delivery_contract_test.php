@@ -170,6 +170,18 @@ $checks = [
     '3x-ui single keyboard excludes username editing and inbound deactivation' =>
         strpos($keyboard, "'x-ui_single' => [['manualCreateConfig'], ['panelName', 'deletePanel'], ['editPassword', 'subLinkDomain']") !== false
         && strpos($keyboard, "'x-ui_single' => [['manualCreateConfig'], ['panelName', 'deletePanel'], ['editPassword', 'editUsername']") === false,
+    'VPN-UI inbound picker accepts every active protocol reported by the panel' =>
+        strpos($admin, "\$vpnUiProtocol = strtolower(trim((string) (\$vpnUiInbound['protocol'] ?? '')))") !== false
+        && strpos($admin, "پروتکل از اطلاعات خود پنل تشخیص داده می‌شود") !== false
+        && strpos($admin, "هیچ Inbound فعال OpenVPN با پروتکل UDP یا TCP") === false,
+    'VPN-UI non-OpenVPN creation verifies the client and rolls back if subscription config is invalid' =>
+        strpos($vpnUi, 'private function createGenericClient(') !== false
+        && strpos($vpnUi, 'private function subscriptionConfigs(') !== false
+        && strpos($vpnUi, 'کلاینت ساخته‌شده حذف شد') !== false,
+    'VPN-UI generic client read, subscription rotation and modification use the selected inbound' =>
+        strpos($vpnUi, "strtolower((string) (\$inbound['protocol'] ?? '')) !== 'openvpn'") !== false
+        && strpos($vpnUi, "strtolower((string) (\$loaded['inbound']['protocol'] ?? '')) !== 'openvpn'") !== false
+        && strpos($vpnUi, "\$updateIdentity = \$isOpenVpn ?") !== false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {

@@ -3323,19 +3323,17 @@ elseif ($datain == "systemsms") {
             if (empty($vpnUiInboundResponse['ok']) || !is_array($vpnUiInboundResponse['data'] ?? null)) {
                 $vpnUiMessage = "⚠️ ورود به VPN-UI موفق بود، اما دریافت فهرست Inboundها ناموفق شد: " . (string) ($vpnUiInboundResponse['msg'] ?? 'پاسخ نامعتبر');
             } else {
-                $vpnUiOpenVpnRows = [];
+                $vpnUiRows = [];
                 foreach ($vpnUiInboundResponse['data'] as $vpnUiInbound) {
-                    if (!is_array($vpnUiInbound) || strtolower((string) ($vpnUiInbound['protocol'] ?? '')) !== 'openvpn') continue;
-                    $vpnUiSettings = $vpnUiInbound['settings'] ?? [];
-                    if (is_string($vpnUiSettings)) $vpnUiSettings = json_decode($vpnUiSettings, true) ?: [];
-                    $vpnUiProtocols = [];
-                    if (!is_array($vpnUiSettings) || !array_key_exists('udpEnable', $vpnUiSettings) || !empty($vpnUiSettings['udpEnable'])) $vpnUiProtocols[] = 'UDP';
-                    if (!is_array($vpnUiSettings) || !array_key_exists('tcpEnable', $vpnUiSettings) || !empty($vpnUiSettings['tcpEnable'])) $vpnUiProtocols[] = 'TCP';
-                    $vpnUiOpenVpnRows[] = (string) ($vpnUiInbound['remark'] ?? $vpnUiInbound['tag'] ?? 'OpenVPN') . ' (ID ' . (int) ($vpnUiInbound['id'] ?? 0) . ') — ' . implode('/', $vpnUiProtocols);
+                    if (!is_array($vpnUiInbound) || empty($vpnUiInbound['enable'])) continue;
+                    $vpnUiId = (int) ($vpnUiInbound['id'] ?? 0);
+                    $vpnUiProtocol = strtolower(trim((string) ($vpnUiInbound['protocol'] ?? '')));
+                    if ($vpnUiId < 1 || $vpnUiProtocol === '') continue;
+                    $vpnUiRows[] = (string) ($vpnUiInbound['remark'] ?? $vpnUiInbound['tag'] ?? 'Inbound') . ' | ' . strtoupper($vpnUiProtocol) . ' | ID ' . $vpnUiId;
                 }
-                $vpnUiMessage = "🖥 <b>مدیریت پنل VPN-UI</b>\n\nاتصال API: ✅ برقرار\nInboundهای OpenVPN قابل انتخاب: <b>" . count($vpnUiOpenVpnRows) . "</b>";
-                if ($vpnUiOpenVpnRows) $vpnUiMessage .= "\n\n" . htmlspecialchars(implode("\n", $vpnUiOpenVpnRows), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                else $vpnUiMessage .= "\n\n⚠️ هیچ Inbound از نوع OpenVPN پیدا نشد.";
+                $vpnUiMessage = "🖥 <b>مدیریت پنل VPN-UI</b>\n\nاتصال پنل: ✅ برقرار\nInboundهای فعال قابل انتخاب: <b>" . count($vpnUiRows) . "</b>";
+                if ($vpnUiRows) $vpnUiMessage .= "\n\n" . htmlspecialchars(implode("\n", $vpnUiRows), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                else $vpnUiMessage .= "\n\n⚠️ هیچ Inbound فعالی در پنل پیدا نشد.";
             }
         }
         sendmessage($from_id, $vpnUiMessage, $panelOptions['vpn_ui'], 'HTML');
@@ -3445,7 +3443,7 @@ elseif ($datain == "systemsms") {
     if ($subPanelType === 'x-ui_legacy') {
         sendmessage($from_id, "🔗 <b>تنظیم لینک Subscription در 3x-ui قدیمی</b>\n\nاز همان کاربر آزمایشی که ساختی، لینک کامل Subscription را کپی و همین‌جا ارسال کن. ربات لینک را بررسی می‌کند و آدرس پایه را خودش استخراج می‌کند. لینک ورود پنل را نفرست.", $backadmin, 'HTML');
     } elseif ($subPanelType === 'vpn_ui') {
-        sendmessage($from_id, "📌 <b>تنظیم لینک Subscription پنل VPN-UI / OpenVPN</b>\n\nیک کاربر آزمایشی در VPN-UI بساز و لینک کامل Subscription همان کاربر را بفرست. ربات پاسخ OpenVPN را بررسی می‌کند و فقط در صورت معتبر بودن، مسیر پایه را ذخیره می‌کند.", $backadmin, 'HTML');
+        sendmessage($from_id, "📌 <b>تنظیم لینک Subscription پنل VPN-UI</b>\n\nیک کاربر آزمایشی در همان Inbound بساز و لینک کامل Subscription آن را بفرست. ربات لینک را بررسی می‌کند و مسیر پایه را ذخیره می‌کند.", $backadmin, 'HTML');
     } elseif (in_array($subPanelType, ['x-ui_single', 'hiddify'], true)) {
         sendmessage($from_id, $textbotlang['Admin']['managepanel']['askSubLinkSample'], $backadmin, 'HTML');
     } else {
@@ -3540,12 +3538,11 @@ elseif ($datain == "systemsms") {
         if (is_array($jsonProbe) && array_key_exists('success', $jsonProbe) && empty($jsonProbe['success'])) {
             $isJsonError = true;
         }
-        // VPN-UI subscription endpoints can return a protocol-labelled
-        // subscription list (e.g. "OpenVPN"), not only a raw .ovpn file.
-        $isOpenVpnSubscription = stripos($probe, 'openvpn') !== false
+        $hasSupportedSubscription = preg_match('/(?:^|\s)(?:vless|vmess|trojan|ss|ssr|socks|wireguard|hysteria|hysteria2|tuic|hy2):\/\//i', $probe) === 1
+            || stripos($probe, 'openvpn') !== false
             || (stripos($probe, 'client') !== false && stripos($probe, 'remote ') !== false);
-        if ($probe === '' || $isHtmlLogin || $isJsonError || !$isOpenVpnSubscription) {
-            sendmessage($from_id, "❌ پاسخ لینک، سابسکریپشن OpenVPN معتبری نیست یا پنل صفحه ورود برگردانده است. لینک کامل Subscription کاربر آزمایشی را کپی کن؛ لینک صفحه ورود پنل قابل قبول نیست.", $backadmin, 'HTML');
+        if ($probe === '' || $isHtmlLogin || $isJsonError || !$hasSupportedSubscription) {
+            sendmessage($from_id, "❌ پاسخ لینک، کانفیگ یا Subscription قابل‌شناسایی برنگرداند یا صفحه ورود پنل دریافت شد. لینک کامل Subscription کاربر آزمایشی را بفرست.", $backadmin, 'HTML');
             return;
         }
         $parsedPath = (string) (parse_url($text, PHP_URL_PATH) ?? '');
@@ -7945,26 +7942,21 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
         $vpnUiChoices = [];
         $vpnUiKeyboard = ['keyboard' => [], 'resize_keyboard' => true];
         foreach ($vpnUiInboundResponse['data'] as $vpnUiInbound) {
-            if (!is_array($vpnUiInbound) || strtolower((string) ($vpnUiInbound['protocol'] ?? '')) !== 'openvpn') continue;
+            if (!is_array($vpnUiInbound) || empty($vpnUiInbound['enable'])) continue;
             $vpnUiId = (int) ($vpnUiInbound['id'] ?? 0);
-            if ($vpnUiId < 1) continue;
-            $vpnUiSettings = $vpnUiInbound['settings'] ?? [];
-            if (is_string($vpnUiSettings)) $vpnUiSettings = json_decode($vpnUiSettings, true) ?: [];
-            $vpnUiProtocols = [];
-            if (!is_array($vpnUiSettings) || !array_key_exists('udpEnable', $vpnUiSettings) || !empty($vpnUiSettings['udpEnable'])) $vpnUiProtocols[] = 'UDP';
-            if (!is_array($vpnUiSettings) || !array_key_exists('tcpEnable', $vpnUiSettings) || !empty($vpnUiSettings['tcpEnable'])) $vpnUiProtocols[] = 'TCP';
-            if (!$vpnUiProtocols) continue;
-            $vpnUiLabel = (string) ($vpnUiInbound['remark'] ?? $vpnUiInbound['tag'] ?? 'OpenVPN') . ' | ' . implode('/', $vpnUiProtocols) . ' | ID ' . $vpnUiId;
+            $vpnUiProtocol = strtolower(trim((string) ($vpnUiInbound['protocol'] ?? '')));
+            if ($vpnUiId < 1 || $vpnUiProtocol === '') continue;
+            $vpnUiLabel = (string) ($vpnUiInbound['remark'] ?? $vpnUiInbound['tag'] ?? 'Inbound') . ' | ' . strtoupper($vpnUiProtocol) . ' | ID ' . $vpnUiId;
             $vpnUiChoices[$vpnUiLabel] = $vpnUiId;
             $vpnUiKeyboard['keyboard'][] = [['text' => $vpnUiLabel]];
         }
         if (!$vpnUiChoices) {
-            sendmessage($from_id, "❌ هیچ Inbound فعال OpenVPN با پروتکل UDP یا TCP در پنل پیدا نشد.", $panelOptions['vpn_ui'], 'HTML');
+            sendmessage($from_id, "❌ هیچ Inbound فعالی در VPN-UI پیدا نشد.", $panelOptions['vpn_ui'], 'HTML');
             return;
         }
         $vpnUiKeyboard['keyboard'][] = [['text' => $textbotlang['Admin']['backAdminBtn']]];
         update("user", "Processing_value_one", json_encode($vpnUiChoices, JSON_UNESCAPED_UNICODE), "id", $from_id);
-        sendmessage($from_id, "⚙️ <b>تنظیم پروتکل Inbound</b>\n\nInbound موردنظر برای ساخت سرویس OpenVPN را انتخاب کن. شناسه به‌صورت خودکار ذخیره می‌شود و نیازی به واردکردن دستی آن نیست.", json_encode($vpnUiKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
+        sendmessage($from_id, "⚙️ <b>تنظیم Inbound</b>\n\nInbound موردنظر را انتخاب کن. پروتکل از اطلاعات خود پنل تشخیص داده می‌شود و سرویس‌های جدید روی همین Inbound ساخته خواهند شد.", json_encode($vpnUiKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
         step("setinboundandprotocol", $from_id);
         return;
     }
@@ -8031,14 +8023,19 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
         }
         $vpnUiSelectedInbound = yazidVpnUiInbound($vpnUiSession, $selectedInboundId);
         yazidVpnUiLogout($vpnUiSession);
-        if (empty($vpnUiSelectedInbound['ok']) || strtolower((string) ($vpnUiSelectedInbound['inbound']['protocol'] ?? '')) !== 'openvpn') {
-            sendmessage($from_id, "❌ Inbound انتخاب‌شده دیگر در دسترس نیست یا OpenVPN نیست. دوباره انتخابش کن.", $panelOptions['vpn_ui'], 'HTML');
+        if (empty($vpnUiSelectedInbound['ok']) || empty($vpnUiSelectedInbound['inbound']['enable'])) {
+            sendmessage($from_id, "❌ Inbound انتخاب‌شده دیگر فعال یا در دسترس نیست. دوباره انتخابش کن.", $panelOptions['vpn_ui'], 'HTML');
+            return;
+        }
+        $savedProtocol = strtolower((string) ($vpnUiSelectedInbound['inbound']['protocol'] ?? ''));
+        if ($savedProtocol === '') {
+            sendmessage($from_id, "❌ پروتکل Inbound از پاسخ پنل تشخیص داده نشد؛ تنظیم ذخیره نشد.", $panelOptions['vpn_ui'], 'HTML');
             return;
         }
         update("marzban_panel", "inboundid", $selectedInboundId, "name_panel", $user['Processing_value']);
         update("user", "Processing_value_one", "0", "id", $from_id);
         step("home", $from_id);
-        sendmessage($from_id, "✅ Inbound و پروتکل OpenVPN ذخیره شد. شناسه Inbound به‌صورت داخلی ثبت شد.", $panelOptions['vpn_ui'], 'HTML');
+        sendmessage($from_id, "✅ Inbound ذخیره شد.\nپروتکل تشخیص‌داده‌شده: <b>" . htmlspecialchars(strtoupper($savedProtocol), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</b>\nشناسه Inbound برای ساخت سرویس‌ها ثبت شد.", $panelOptions['vpn_ui'], 'HTML');
         return;
     }
     if ($panel['type'] == "marzban") {
@@ -10935,7 +10932,7 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     }
     $panelType = (string) ($panel['type'] ?? '');
     if ($panelType === 'vpn_ui') {
-        $prompt = "📌 <b>تنظیم لینک Subscription پنل VPN-UI / OpenVPN</b>\n\nلینک کامل Subscription یک کاربر آزمایشی VPN-UI را ارسال کن.";
+        $prompt = "📌 <b>تنظیم لینک Subscription پنل VPN-UI</b>\n\nلینک کامل Subscription یک کاربر آزمایشی از Inbound انتخاب‌شده را ارسال کن.";
     } elseif ($panelType === 'x-ui_legacy') {
         $prompt = "🔗 <b>تنظیم لینک Subscription در 3x-ui قدیمی</b>\n\nلینک کامل Subscription یک کاربر آزمایشی را بفرست؛ لینک ورود پنل قابل قبول نیست.";
     } elseif (in_array($panelType, ['x-ui_single', 'hiddify'], true)) {

@@ -19,14 +19,11 @@ class VpnUiPanelDriver extends BasePanelDriver
     {
         $id = $this->inboundId($panel);
         if ($id < 1) {
-            return ['ok' => false, 'msg' => 'Set the VPN-UI OpenVPN inbound ID in YAZID panel settings first'];
+            return ['ok' => false, 'msg' => 'Set the VPN-UI inbound ID in YAZID panel settings first'];
         }
         $result = yazidVpnUiInbound($session, $id);
         if (empty($result['ok'])) {
             return $result;
-        }
-        if (($result['inbound']['protocol'] ?? '') !== 'openvpn') {
-            return ['ok' => false, 'msg' => 'The configured VPN-UI inbound is not OpenVPN'];
         }
         return $result;
     }
@@ -57,6 +54,87 @@ class VpnUiPanelDriver extends BasePanelDriver
         return rtrim($base, '/') . '/' . rawurlencode($subId);
     }
 
+    private function uuid(): string
+    {
+        $hex = bin2hex(random_bytes(16));
+        return substr($hex, 0, 8) . '-' . substr($hex, 8, 4) . '-4' . substr($hex, 13, 3)
+            . '-' . dechex((hexdec($hex[16]) & 3) | 8) . substr($hex, 17, 3) . '-' . substr($hex, 20, 12);
+    }
+
+    private function subscriptionConfigs(array $panel, string $subId): array
+    {
+        $url = $this->subscriptionUrl($panel, $subId);
+        if ($url === '') return ['ok' => false, 'msg' => 'ابتدا لینک Subscription پنل را تنظیم کن.'];
+        $raw = outputlink($url);
+        if (!is_string($raw) || trim($raw) === '') return ['ok' => false, 'msg' => 'VPN-UI برای کاربر ساخته‌شده Subscription خالی برگرداند.'];
+        $decoded = base64_decode(trim($raw), true);
+        if ($decoded !== false && trim($decoded) !== '') $raw = $decoded;
+        $lines = array_values(array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', trim($raw)) ?: [])));
+        $configs = [];
+        $wireguard = [];
+        foreach ($lines as $line) {
+            if (preg_match('~^(?:vless|vmess|trojan|ss|ssr|socks|wireguard|hysteria|hysteria2|tuic|hy2)://~i', $line)) {
+                if (stripos($line, 'wireguard://') === 0) $wireguard[] = $line;
+                else $configs[] = $line;
+            }
+        }
+        if (!$configs && !$wireguard) return ['ok' => false, 'msg' => 'Subscription کانفیگ قابل‌استفاده نداشت.'];
+        return ['ok' => true, 'url' => $url, 'configs' => $configs, 'wireguard' => $wireguard];
+    }
+
+    private function createGenericClient(array $vars, array $panel, array $session, array $inbound, string $username): array
+    {
+        $protocol = strtolower((string) ($inbound['protocol'] ?? ''));
+        if ($protocol === '') {
+            return ['status' => 'Unsuccessful', 'msg' => 'پروتکل Inbound از VPN-UI دریافت نشد؛ سرویس ساخته نشد.'];
+        }
+        if (trim((string) ($panel['linksubx'] ?? '')) === '') {
+            return ['status' => 'Unsuccessful', 'msg' => 'ابتدا لینک Subscription پنل VPN-UI را از تنظیمات پنل ثبت کن.'];
+        }
+        if (max(0, (int) ($vars['Get_Data_Product']['limit_hwid'] ?? 0)) > 0) {
+            return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI در این مسیر محدودیت دستگاه را تأیید نمی‌کند؛ سرویس با محدودیت جعلی ساخته نشد.'];
+        }
+        if (yazidVpnUiFindClient($inbound, $username)) return ['status' => 'Unsuccessful', 'msg' => 'این نام کاربری از قبل در Inbound انتخاب‌شده وجود دارد.'];
+        $secret = bin2hex(random_bytes(16));
+        $subId = bin2hex(random_bytes(8));
+        $client = [
+            'id' => $this->uuid(), 'password' => $secret, 'email' => $username, 'username' => $username,
+            'enable' => true, 'limitIp' => max(0, (int) ($vars['Get_Data_Product']['limit_ip'] ?? 0)),
+            'totalGB' => max(0, (int) ($vars['data_limit'] ?? 0)),
+            'expiryTime' => !empty($vars['expire']) ? ((int) $vars['expire'] * 1000) : 0,
+            'tgId' => (string) ($vars['Data_Config']['from_id'] ?? ''), 'subId' => $subId,
+            'comment' => (string) ($vars['note'] ?? ''), 'reset' => 0,
+        ];
+        if ($protocol === 'shadowsocks') $client['method'] = (string) ($inbound['settings']['method'] ?? 'chacha20-ietf-poly1305');
+        $added = yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/addClient', [
+            'id' => $this->inboundId($panel),
+            'settings' => json_encode(['clients' => [$client]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+        ]);
+        if (empty($added['ok'])) return ['status' => 'Unsuccessful', 'msg' => $added['msg'] ?? 'VPN-UI client creation failed'];
+        $verified = $this->loadInbound($panel, $session);
+        $verifiedClient = !empty($verified['ok']) ? yazidVpnUiFindClient($verified['inbound'], $username) : [];
+        $expectedIpLimit = max(0, (int) ($vars['Get_Data_Product']['limit_ip'] ?? 0));
+        $expectedTraffic = max(0, (int) ($vars['data_limit'] ?? 0));
+        $expectedExpiry = !empty($vars['expire']) ? ((int) $vars['expire'] * 1000) : 0;
+        $clientVerified = is_array($verifiedClient)
+            && (string) ($verifiedClient['subId'] ?? '') === $subId
+            && ($expectedIpLimit === 0 || (int) ($verifiedClient['limitIp'] ?? 0) === $expectedIpLimit)
+            && ($expectedTraffic === 0 || (int) ($verifiedClient['totalGB'] ?? 0) === $expectedTraffic)
+            && ($expectedExpiry === 0 || (int) ($verifiedClient['expiryTime'] ?? 0) === $expectedExpiry);
+        if (!$clientVerified) {
+            yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/' . $this->inboundId($panel) . '/delClientByEmail/' . rawurlencode($username));
+            return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI ساخت کلاینت یا محدودیت‌های سرویس را تأیید نکرد؛ عملیات Rollback شد.'];
+        }
+        $payload = $this->subscriptionConfigs($panel, $subId);
+        if (empty($payload['ok'])) {
+            yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/' . $this->inboundId($panel) . '/delClientByEmail/' . rawurlencode($username));
+            return ['status' => 'Unsuccessful', 'msg' => $payload['msg'] . ' کلاینت ساخته‌شده حذف شد.'];
+        }
+        return ['status' => 'successful', 'username' => $username, 'password' => $secret,
+            'configs' => $payload['configs'], 'wireguard' => $payload['wireguard'], 'links' => $payload['configs'],
+            'subscription_url' => $payload['url'], 'vpn_ui_protocol' => $protocol];
+    }
+
     private function clientStats(array $inbound, string $email): array
     {
         foreach (($inbound['clientStats'] ?? []) as $stats) {
@@ -72,7 +150,7 @@ class VpnUiPanelDriver extends BasePanelDriver
         $panel = $vars['Get_Data_Panel'];
         $username = trim((string) $vars['usernameC']);
         if (!preg_match('/^[A-Za-z0-9._-]{3,64}$/', $username)) {
-            return ['status' => 'Unsuccessful', 'msg' => 'OpenVPN username must be 3-64 characters and contain only letters, numbers, dot, underscore or dash'];
+            return ['status' => 'Unsuccessful', 'msg' => 'نام کاربری باید ۳ تا ۶۴ کاراکتر و فقط شامل حروف انگلیسی، عدد، نقطه، خط تیره یا زیرخط باشد.'];
         }
         $session = $this->session($panel);
         if (empty($session['ok'])) {
@@ -84,6 +162,9 @@ class VpnUiPanelDriver extends BasePanelDriver
                 return ['status' => 'Unsuccessful', 'msg' => $loaded['msg']];
             }
             $inbound = $loaded['inbound'];
+            if (strtolower((string) ($inbound['protocol'] ?? '')) !== 'openvpn') {
+                return $this->createGenericClient($vars, $panel, $session, $inbound, $username);
+            }
             if (yazidVpnUiFindClient($inbound, $username)) {
                 return ['status' => 'Unsuccessful', 'msg' => 'This OpenVPN username already exists on the selected inbound'];
             }
@@ -168,6 +249,28 @@ class VpnUiPanelDriver extends BasePanelDriver
                 return ['status' => 'Unsuccessful', 'msg' => $loaded['msg']];
             }
             $inbound = $loaded['inbound'];
+            if (strtolower((string) ($inbound['protocol'] ?? '')) !== 'openvpn') {
+                $client = yazidVpnUiFindClient($inbound, $username);
+                if (!$client) return ['status' => 'Unsuccessful', 'msg' => 'User not found'];
+                $payload = $this->subscriptionConfigs($panel, (string) ($client['subId'] ?? ''));
+                if (empty($payload['ok'])) return ['status' => 'Unsuccessful', 'msg' => $payload['msg']];
+                $stats = $this->clientStats($inbound, (string) ($client['email'] ?? $username));
+                $used = max(0, (int) ($stats['up'] ?? 0)) + max(0, (int) ($stats['down'] ?? 0));
+                $limit = max(0, (int) ($client['totalGB'] ?? 0));
+                $expiryMs = (int) ($client['expiryTime'] ?? 0);
+                $expiry = $expiryMs > 0 ? (int) floor($expiryMs / 1000) : 0;
+                $status = !empty($client['enable']) ? 'active' : 'disabled';
+                if ($limit > 0 && $used >= $limit) $status = 'limited';
+                elseif ($expiry > 0 && $expiry <= time()) $status = 'expired';
+                $lastOnline = (int) ($stats['lastOnline'] ?? 0);
+                if ($lastOnline > 1000000000000) $lastOnline = (int) floor($lastOnline / 1000);
+                return ['status' => $status, 'username' => (string) ($client['email'] ?? $username),
+                    'password' => (string) ($client['password'] ?? ''), 'data_limit' => $limit, 'expire' => $expiry,
+                    'used_traffic' => $used, 'online_at' => $lastOnline > 0 && (time() - $lastOnline) <= 120 ? 'online' : 'offline',
+                    'data_limit_reset' => 'no_reset', 'links' => $payload['configs'], 'configs' => $payload['configs'],
+                    'wireguard' => $payload['wireguard'], 'subscription_url' => $payload['url'],
+                    'vpn_ui_protocol' => strtolower((string) ($inbound['protocol'] ?? ''))];
+            }
             $client = yazidVpnUiFindClient($inbound, $username);
             if (!$client) {
                 return ['status' => 'Unsuccessful', 'msg' => 'User not found'];
@@ -246,7 +349,7 @@ class VpnUiPanelDriver extends BasePanelDriver
             $removed = yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/' . $this->inboundId($panel) . '/delClientByEmail/' . rawurlencode($email));
             return !empty($removed['ok'])
                 ? ['status' => 'successful', 'username' => $username]
-                : ['status' => 'Unsuccessful', 'msg' => $removed['msg'] ?? 'Could not delete OpenVPN account'];
+                : ['status' => 'Unsuccessful', 'msg' => $removed['msg'] ?? 'Could not delete VPN-UI account'];
         } finally {
             yazidVpnUiLogout($session);
         }
@@ -271,10 +374,23 @@ class VpnUiPanelDriver extends BasePanelDriver
                 return ['status' => 'Unsuccessful', 'msg' => $loaded['msg']];
             }
             $client = yazidVpnUiFindClient($loaded['inbound'], $username);
-            if (!$client || empty($client['password'])) {
-                return ['status' => 'Unsuccessful', 'msg' => 'OpenVPN account not found or has no password identity'];
+            if (!$client) return ['status' => 'Unsuccessful', 'msg' => 'User not found'];
+            if (strtolower((string) ($loaded['inbound']['protocol'] ?? '')) !== 'openvpn') {
+                $clientId = trim((string) ($client['id'] ?? ''));
+                if ($clientId === '') return ['status' => 'Unsuccessful', 'msg' => 'VPN-UI client ID is missing'];
+                $newSubId = bin2hex(random_bytes(16));
+                $client['subId'] = $newSubId;
+                $updated = yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/updateClient/' . rawurlencode($clientId), [
+                    'id' => $this->inboundId($panel),
+                    'settings' => json_encode(['clients' => [$client]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                ]);
+                if (empty($updated['ok'])) return ['status' => 'Unsuccessful', 'msg' => $updated['msg'] ?? 'Could not rotate subscription ID'];
+                $payload = $this->subscriptionConfigs($panel, $newSubId);
+                if (empty($payload['ok'])) return ['status' => 'Unsuccessful', 'msg' => 'Subscription ID was rotated, but no valid config was returned: ' . $payload['msg']];
+                return ['status' => 'successful', 'username' => $username, 'subscription_url' => $payload['url'],
+                    'configs' => $payload['configs'], 'links' => $payload['configs'], 'wireguard' => $payload['wireguard']];
             }
-
+            if (empty($client['password'])) return ['status' => 'Unsuccessful', 'msg' => 'OpenVPN account has no password identity'];
             $newUsername = substr($username, 0, 48) . '_' . bin2hex(random_bytes(3));
             $newPassword = bin2hex(random_bytes(16));
             $newSubId = bin2hex(random_bytes(16));
@@ -351,9 +467,10 @@ class VpnUiPanelDriver extends BasePanelDriver
                 return ['status' => false, 'msg' => $loaded['msg']];
             }
             $client = yazidVpnUiFindClient($loaded['inbound'], $username);
-            if (!$client || empty($client['password'])) {
-                return ['status' => false, 'msg' => 'OpenVPN account not found or has no password identity'];
-            }
+            if (!$client) return ['status' => false, 'msg' => 'User not found'];
+            $isOpenVpn = strtolower((string) ($loaded['inbound']['protocol'] ?? '')) === 'openvpn';
+            $updateIdentity = $isOpenVpn ? (string) ($client['password'] ?? '') : (string) ($client['id'] ?? '');
+            if ($updateIdentity === '') return ['status' => false, 'msg' => 'VPN-UI client identity is missing'];
             if (array_key_exists('totalGB', $config)) {
                 $client['totalGB'] = max(0, (int) $config['totalGB']);
             }
@@ -363,13 +480,13 @@ class VpnUiPanelDriver extends BasePanelDriver
             if (array_key_exists('enable', $config)) {
                 $client['enable'] = (bool) $config['enable'];
             }
-            $updated = yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/updateClient/' . rawurlencode((string) $client['password']), [
+            $updated = yazidVpnUiRequest($session, 'POST', '/panel/api/inbounds/updateClient/' . rawurlencode($updateIdentity), [
                 'id' => $this->inboundId($panel),
                 'settings' => json_encode(['clients' => [$client]], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
             return !empty($updated['ok'])
                 ? ['status' => true, 'data' => $updated['data']]
-                : ['status' => false, 'msg' => $updated['msg'] ?? 'Could not update OpenVPN account'];
+                : ['status' => false, 'msg' => $updated['msg'] ?? 'Could not update VPN-UI account'];
         } finally {
             yazidVpnUiLogout($session);
         }
