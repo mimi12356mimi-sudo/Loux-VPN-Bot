@@ -8,3 +8,10 @@
 .brand-mark img,.footer-mark img{display:block;width:100%;height:100%;object-fit:cover}
 .orb{background:transparent!important;box-shadow:none!important}
 .orb img{display:block;width:100%;height:100%;object-fit:cover;border-radius:50%;filter:drop-shadow(0 8px 18px #37baff55)}
+
+
+/* Prevent the Telegram WebView rubber-band / elastic page bounce. */
+html,body{overscroll-behavior:none;overscroll-behavior-y:none}
+body{overscroll-behavior-y:none;touch-action:pan-y}
+.shell{overscroll-behavior:contain}
+.modal,.modal-card{overscroll-behavior:contain}

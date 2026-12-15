@@ -2886,7 +2886,12 @@ elseif ($datain == "systemsms") {
         ];
     }
     $keyboardmanage = json_encode($keyboardmanage, JSON_UNESCAPED_UNICODE);
-    $user['Balance'] = number_format($user['Balance']);
+    // Read the wallet balance from the active bot database immediately before
+    // rendering Manage User, rather than relying on a potentially stale row snapshot.
+    $manageBalanceStmt = $pdo->prepare("SELECT Balance FROM user WHERE id = ? LIMIT 1");
+    $manageBalanceStmt->execute([(int) $id_user]);
+    $manageBalanceValue = $manageBalanceStmt->fetchColumn();
+    $user['Balance'] = number_format((float) ($manageBalanceValue === false ? ($user['Balance'] ?? 0) : $manageBalanceValue));
     if ($user['register'] != "none") {
         if ($user['register'] == null)
             return;

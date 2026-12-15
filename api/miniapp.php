@@ -141,7 +141,7 @@ function mini_invoices(array $data, string $method): void
     $countStmt->execute();
     $totalItems = $countStmt->fetchColumn();
     $totalPages = ceil($totalItems / $limit);
-    $stmt = $pdo->prepare("SELECT username,note,Service_location FROM invoice WHERE id_user = :user_id AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') $querywhere  ORDER BY time_sell DESC LIMIT :limit OFFSET :offset ");
+    $stmt = $pdo->prepare("SELECT username,note,Service_location,Status,time_sell,Service_time,Volume,id_invoice,name_product FROM invoice WHERE id_user = :user_id AND (status = 'active' OR status = 'end_of_time'  OR status = 'end_of_volume' OR status = 'sendedwarn' OR Status = 'send_on_hold') $querywhere  ORDER BY time_sell DESC LIMIT :limit OFFSET :offset ");
     $stmt->bindValue(':user_id', $user_id, PDO::PARAM_INT);
     $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
     $stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
@@ -154,15 +154,28 @@ function mini_invoices(array $data, string $method): void
     $datauser = [];
     if (is_array($invoices)) {
         foreach ($invoices as $invoice) {
-            $DataUserOut = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
-            if ($DataUserOut['status'] == "Unsuccessful") {
-                $expire = $textbotlang['common']['labels']['unknown'];
+            $DataUserOut = [];
+            try {
+                $panelData = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
+                if (is_array($panelData)) {
+                    $DataUserOut = $panelData;
+                }
+            } catch (Throwable $e) {
+                error_log("Mini App invoice status lookup failed for " . ($invoice['username'] ?? 'unknown') . ": " . $e->getMessage());
+            }
+
+            $serviceStatus = (string) ($DataUserOut['status'] ?? $invoice['Status'] ?? 'unknown');
+            $expireTimestamp = $DataUserOut['expire'] ?? null;
+            if (is_numeric($expireTimestamp) && (int) $expireTimestamp > 0) {
+                $expire = jdate('Y/m/d', (int) $expireTimestamp);
+            } elseif (isset($invoice['Service_time'], $invoice['time_sell']) && (int) $invoice['Service_time'] > 0) {
+                $expire = jdate('Y/m/d', (int) $invoice['time_sell'] + ((int) $invoice['Service_time'] * 86400));
             } else {
-                $expire = $DataUserOut['expire'] ? jdate('Y/m/d', $DataUserOut['expire']) : $textbotlang['common']['labels']['unlimited'];
+                $expire = $textbotlang['common']['labels']['unlimited'];
             }
             $datauser[] = [
                 'username' => $invoice['username'],
-                'status' => $DataUserOut['status'],
+                'status' => $serviceStatus,
                 'expire' => $expire,
                 'note' => $invoice['note']
             ];
@@ -210,18 +223,21 @@ function mini_service(array $data, string $method): void
             ]);
             return;
         }
-        $DataUserOut = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
-        if (!is_array($DataUserOut) || !array_key_exists('data_limit', $DataUserOut) || !array_key_exists('used_traffic', $DataUserOut)) {
-            http_response_code(502);
-            echo json_encode([
-                'status' => false,
-                'msg' => isset($DataUserOut['msg']) ? $DataUserOut['msg'] : "Service data unavailable",
-                'obj' => []
-            ]);
-            return;
+        try {
+            $panelUserData = $ManagePanel->DataUser($invoice['Service_location'], $invoice['username']);
+            $DataUserOut = is_array($panelUserData) ? $panelUserData : [];
+        } catch (Throwable $e) {
+            error_log("Mini App service detail lookup failed for " . $invoice['username'] . ": " . $e->getMessage());
+            $DataUserOut = [];
         }
-        $data_limit_bytes = is_numeric($DataUserOut['data_limit']) ? (float) $DataUserOut['data_limit'] : 0;
-        $used_traffic_bytes = is_numeric($DataUserOut['used_traffic']) ? (float) $DataUserOut['used_traffic'] : 0;
+        // Some supported panel types do not return traffic counters. Keep the
+        // invoice visible and show its purchased quota instead of failing the
+        // entire service-details request.
+        $fallbackLimit = max(0, (float) ($invoice['Volume'] ?? 0)) * pow(1024, 3);
+        $data_limit_bytes = isset($DataUserOut['data_limit']) && is_numeric($DataUserOut['data_limit'])
+            ? (float) $DataUserOut['data_limit'] : $fallbackLimit;
+        $used_traffic_bytes = isset($DataUserOut['used_traffic']) && is_numeric($DataUserOut['used_traffic'])
+            ? (float) $DataUserOut['used_traffic'] : 0;
         $remaining_traffic_bytes = max($data_limit_bytes - $used_traffic_bytes, 0);
         $data_limit = $data_limit_bytes / pow(1024, 3);
         $used_Traffic = $used_traffic_bytes / pow(1024, 3);
@@ -281,14 +297,14 @@ function mini_service(array $data, string $method): void
                 $lastonline = $textbotlang['common']['connection']['notConnected'];
             }
         }
-        $expireTimestamp = isset($DataUserOut['expire']) && is_numeric($DataUserOut['expire']) ? (int) $DataUserOut['expire'] : 0;
+        $expireTimestamp = isset($DataUserOut['expire']) && is_numeric($DataUserOut['expire']) ? (int) $DataUserOut['expire'] : ((int) ($invoice['Service_time'] ?? 0) > 0 ? (int) ($invoice['time_sell'] ?? time()) + ((int) $invoice['Service_time'] * 86400) : 0);
         $expirationDate = $expireTimestamp ? jdate('Y/m/d', $expireTimestamp) : $textbotlang['common']['labels']['unlimited'];
         $usernameOutput = $DataUserOut['username'] ?? $invoice['username'];
         echo json_encode([
             'status' => true,
             'msg' => "Successful",
             'obj' => array(
-                'status' => $DataUserOut['status'],
+                'status' => $DataUserOut['status'] ?? ($invoice['Status'] ?? 'unknown'),
                 'username' => $usernameOutput,
                 'product_name' => $invoice['name_product'],
                 'total_traffic_gb' => round($data_limit, 2),
@@ -1058,11 +1074,14 @@ function mini_purchase(array $data, string $method): void
             'volume' => false,
             'time' => false,
         ));
-        $stmt = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,note,refral,notifctions) VALUES (?, ?, ?, ?, ?, ?, ?, ?,?,?,?,?,?)");
+        $stmt = $pdo->prepare("INSERT INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,note,refral,notifctions) VALUES (?, ?, ?, ?, ?, ?, ?, ?,?,?,?,?,?)");
         $Status = "active";
         $date = time();
         $custom_note = isset($data['custom_note']) && strlen(strval($data['custom_note'])) > 1 ? $data['custom_note'] : null;
         $stmt->execute([$user_info['id'], $randomString, $username_ac, $date, $panel['name_panel'], $product['name_product'], $price_product, $product['Volume_constraint'], $product['Service_time'], $Status, $custom_note, $user_info['affiliates'], $notifctions]);
+        if ($stmt->rowCount() !== 1) {
+            throw new RuntimeException("Purchase invoice was not inserted.");
+        }
         $datetimestep = strtotime("+" . $product['Service_time'] . "days");
         if ($product['Service_time'] == 0) {
             $datetimestep = 0;
@@ -1103,6 +1122,7 @@ function mini_purchase(array $data, string $method): void
         return;
     }
 
+    try {
     $config = "";
     $output_config_link = $panel['sublink'] == "onsublink" ? ($dataoutput['subscription_url'] ?? "") : "";
     if ($panel['config'] == "onconfig" && is_array($dataoutput['configs'] ?? null)) {
@@ -1125,7 +1145,16 @@ function mini_purchase(array $data, string $method): void
     $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
     $textcreatuser = str_replace('{links}', $config, $textcreatuser);
     $textcreatuser = str_replace('{links2}', $output_config_link, $textcreatuser);
-    sendMessageService($panel, $dataoutput['configs'] ?? null, $output_config_link, $user_info['username'], null, $textcreatuser, $randomString, $user_info['id'], __DIR__ . '/../images.jpg', wireguard: $dataoutput['wireguard'] ?? []);
+    try {
+        sendMessageService($panel, $dataoutput['configs'] ?? null, $output_config_link, $user_info['username'], null, $textcreatuser, $randomString, $user_info['id'], __DIR__ . '/../images.jpg', wireguard: $dataoutput['wireguard'] ?? []);
+    } catch (Throwable $deliveryError) {
+        error_log("Mini App purchase delivery failed for user {$user_info['id']} / {$username_ac}: " . $deliveryError->getMessage());
+        try {
+            sendmessage($user_info['id'], $textcreatuser, null, 'HTML');
+        } catch (Throwable $fallbackDeliveryError) {
+            error_log("Mini App purchase fallback delivery failed for user {$user_info['id']}: " . $fallbackDeliveryError->getMessage());
+        }
+    }
     if (in_array(usernameMethodKey($panel['MethodUsername']), ['customTextSequential', 'usernameSequential', 'numericIdSequential', 'agentCustomTextSequential'], true)) {
         $value = intval($user_info['number_username']) + 1;
         update("user", "number_username", $value, "id", $user_info['id']);
@@ -1226,6 +1255,22 @@ function mini_purchase(array $data, string $method): void
             "expire" => $datetimestep
         )
     ));
+    } catch (Throwable $postProvisionError) {
+        // Provisioning and charging already succeeded. Never tell the client
+        // that the purchase failed because a later notification/report step failed.
+        error_log("Mini App post-provision processing failed for user {$user_info['id']} / {$username_ac}: " . $postProvisionError->getMessage());
+        echo json_encode([
+            'success' => true,
+            'message' => 'ok',
+            'order_id' => $randomString,
+            'service' => [
+                'id' => $randomString,
+                'username' => $username_ac,
+                'status' => 'active',
+                'expire' => $datetimestep
+            ]
+        ]);
+    }
 }
 
 match ($action) {
