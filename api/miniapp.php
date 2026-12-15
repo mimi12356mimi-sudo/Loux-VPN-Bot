@@ -382,7 +382,7 @@ function mini_user_info(array $data, string $method): void
     $user_info = select("user", "*", "token", $tokencheck, "select");
     if ($user_info) {
         if ($user_info['codeInvitation'] == null) {
-            $randomString = bin2hex(random_bytes(4));
+            $randomString = bin2hex(random_bytes(8));
             update("user", "codeInvitation", $randomString, "id", $user_info['id']);
             $user_info['codeInvitation'] = $randomString;
         }
@@ -1074,11 +1074,14 @@ function mini_purchase(array $data, string $method): void
             'volume' => false,
             'time' => false,
         ));
-        $stmt = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,note,refral,notifctions) VALUES (?, ?, ?, ?, ?, ?, ?, ?,?,?,?,?,?)");
+        $stmt = $pdo->prepare("INSERT INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,note,refral,notifctions) VALUES (?, ?, ?, ?, ?, ?, ?, ?,?,?,?,?,?)");
         $Status = "active";
         $date = time();
         $custom_note = isset($data['custom_note']) && strlen(strval($data['custom_note'])) > 1 ? $data['custom_note'] : null;
         $stmt->execute([$user_info['id'], $randomString, $username_ac, $date, $panel['name_panel'], $product['name_product'], $price_product, $product['Volume_constraint'], $product['Service_time'], $Status, $custom_note, $user_info['affiliates'], $notifctions]);
+        if ($stmt->rowCount() !== 1) {
+            throw new RuntimeException("Purchase invoice was not inserted.");
+        }
         $datetimestep = strtotime("+" . $product['Service_time'] . "days");
         if ($product['Service_time'] == 0) {
             $datetimestep = 0;
@@ -1119,6 +1122,7 @@ function mini_purchase(array $data, string $method): void
         return;
     }
 
+    try {
     $config = "";
     $output_config_link = $panel['sublink'] == "onsublink" ? ($dataoutput['subscription_url'] ?? "") : "";
     if ($panel['config'] == "onconfig" && is_array($dataoutput['configs'] ?? null)) {
@@ -1141,7 +1145,16 @@ function mini_purchase(array $data, string $method): void
     $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
     $textcreatuser = str_replace('{links}', $config, $textcreatuser);
     $textcreatuser = str_replace('{links2}', $output_config_link, $textcreatuser);
-    sendMessageService($panel, $dataoutput['configs'] ?? null, $output_config_link, $user_info['username'], null, $textcreatuser, $randomString, $user_info['id'], __DIR__ . '/../images.jpg', wireguard: $dataoutput['wireguard'] ?? []);
+    try {
+        sendMessageService($panel, $dataoutput['configs'] ?? null, $output_config_link, $user_info['username'], null, $textcreatuser, $randomString, $user_info['id'], __DIR__ . '/../images.jpg', wireguard: $dataoutput['wireguard'] ?? []);
+    } catch (Throwable $deliveryError) {
+        error_log("Mini App purchase delivery failed for user {$user_info['id']} / {$username_ac}: " . $deliveryError->getMessage());
+        try {
+            sendmessage($user_info['id'], $textcreatuser, null, 'HTML');
+        } catch (Throwable $fallbackDeliveryError) {
+            error_log("Mini App purchase fallback delivery failed for user {$user_info['id']}: " . $fallbackDeliveryError->getMessage());
+        }
+    }
     if (in_array(usernameMethodKey($panel['MethodUsername']), ['customTextSequential', 'usernameSequential', 'numericIdSequential', 'agentCustomTextSequential'], true)) {
         $value = intval($user_info['number_username']) + 1;
         update("user", "number_username", $value, "id", $user_info['id']);
@@ -1242,6 +1255,22 @@ function mini_purchase(array $data, string $method): void
             "expire" => $datetimestep
         )
     ));
+    } catch (Throwable $postProvisionError) {
+        // Provisioning and charging already succeeded. Never tell the client
+        // that the purchase failed because a later notification/report step failed.
+        error_log("Mini App post-provision processing failed for user {$user_info['id']} / {$username_ac}: " . $postProvisionError->getMessage());
+        echo json_encode([
+            'success' => true,
+            'message' => 'ok',
+            'order_id' => $randomString,
+            'service' => [
+                'id' => $randomString,
+                'username' => $username_ac,
+                'status' => 'active',
+                'expire' => $datetimestep
+            ]
+        ]);
+    }
 }
 
 match ($action) {
