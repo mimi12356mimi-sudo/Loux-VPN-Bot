@@ -999,7 +999,7 @@ function mini_charge_receipt(array $data, string $method): void
     $existingAmount = (string) ($payment['dec_not_confirmed'] ?? '');
     $detail = $existingAmount . ($receiptText !== '' ? "\\n" . strip_tags($receiptText) : '');
     $update = $pdo->prepare("UPDATE payment_report SET payment_Status = 'waiting', dec_not_confirmed = ? WHERE id_order = ? AND id_user = ? AND payment_Status = 'Unpaid'");
-    $update->execute([$detail, date('Y/m/d H:i:s'), $orderId, $usercheck['id']]);
+    $update->execute([$detail, $orderId, $usercheck['id']]);
     echo json_encode(['status' => true, 'msg' => 'رسید ارسال شد و پرداخت در انتظار تأیید مدیر است.']);
 }
 
