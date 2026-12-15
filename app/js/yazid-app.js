@@ -4,6 +4,7 @@ const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const state = {token:'',userId:0,info:null,countries:[],country:null,categories:[],ranges:[],products:[],invoices:[],tab:'home',custom:null,loading:false};
 const money = n => new Intl.NumberFormat('fa-IR').format(Number(n||0))+' تومان';
+const asList = value => Array.isArray(value) ? value : (Array.isArray(value?.items) ? value.items : (Array.isArray(value?.data) ? value.data : []));
 const esc = v => String(v??'').replace(/<tg-emoji\b[^>]*emoji-id=["']\d+["'][^>]*>([\s\S]*?)<\/tg-emoji>/gi,'$1').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const richEsc = v => esc(String(v??'').replace(/<tg-emoji\b[^>]*emoji-id=["']\d+["'][^>]*>([\s\S]*?)<\/tg-emoji>/gi,'$1'));
 const tg = window.Telegram?.WebApp;
@@ -40,9 +41,9 @@ function wireView(){
 }
 async function loadProfile(){
  const [profile,countries,invoices]=await Promise.all([get('user_info'),get('countries'),get('invoices',{page:1,limit:10})]);
- state.info=profile.obj||{};state.countries=countries.obj||[];state.invoices=invoices.obj||[];
+ state.info=profile.obj||profile.data||{};state.countries=asList(countries.obj);state.invoices=asList(invoices.obj);
  $('#helloName').textContent=tg?.initDataUnsafe?.user?.first_name||'کاربر Dedicated Mini App';
- $('#balanceTop').textContent=money(state.info.balance);
+ $('#balanceTop').textContent=money(state.info.balance??state.info.Balance??0);
 }
 function home(){
  const active=state.invoices.length;
@@ -99,7 +100,7 @@ async function purchase(payload){
 async function servicesView(){
  setView(loading('در حال دریافت سرویس‌های شما…'));
  try{
-  const r=await get('invoices',{page:1,limit:10});state.invoices=r.obj||[];
+  const r=await get('invoices',{page:1,limit:10});state.invoices=asList(r.obj);
   setView('<div class="section-head"><div><span class="eyebrow">MY SERVICES</span><h2>سرویس‌های من</h2><p>روی هر سرویس بزن تا جزئیات و لینک اتصال رو ببینی.</p></div></div>'+
   (state.invoices.length?'<div class="service-list">'+state.invoices.map(x=>'<button class="service-row" data-username="'+esc(x.username)+'"><span class="service-icon">⌁</span><span><b>'+richEsc(x.note||x.username)+'</b><small>'+esc(x.username)+'</small></span><span class="status '+(x.status==='active'?'online':'')+'">'+esc(x.status==='active'?'فعال':x.status)+'</span><span class="arrow">←</span></button>').join('')+'</div>':'<div class="empty-state"><div class="empty-icon">▤</div><h3>هنوز سرویسی نداری</h3><p>اولین سرویس خودت رو همین الان تهیه کن.</p><button class="primary-btn" id="emptyBuy">مشاهده پلن‌ها</button></div>'));
   $('#emptyBuy')?.addEventListener('click',()=>activateTab('buy'));
@@ -121,7 +122,7 @@ async function showService(username){
   const profilesHtml=profileKeys.length?'<div class="config-item"><b>دانلود کانفیگ OpenVPN</b><div class="chips">'+profileKeys.map(k=>'<button class="chip" data-profile="'+k+'">دانلود '+k.toUpperCase()+'</button>').join('')+'</div></div>':'';
   const credentials=o.openvpn_username?'<div class="config-item"><b>نام کاربری OpenVPN</b><code>'+esc(o.openvpn_username)+'</code><button class="copy-btn" data-copy="'+esc(o.openvpn_username)+'">کپی</button><b>رمز عبور</b><code>'+esc(o.openvpn_password||'')+'</code><button class="copy-btn" data-copy="'+esc(o.openvpn_password||'')+'">کپی</button></div>':'';
   $('#modalBody').innerHTML='<span class="eyebrow">SERVICE DETAILS</span><h2>'+esc(o.product_name||username)+'</h2><div class="order-summary"><div><span>کاربر</span><b>'+esc(o.username||username)+'</b></div><div><span>وضعیت</span><b>'+esc(o.status||'—')+'</b></div><div><span>مصرف</span><b>'+esc(o.used_traffic_gb||0)+' / '+esc(o.total_traffic_gb||0)+' GB</b></div><div><span>اعتبار تا</span><b>'+esc(o.expiration_time||'—')+'</b></div></div>'+credentials+profilesHtml+(links||'<p class="tiny-note">لینک اتصال در دسترس نیست.</p>')+'<button class="outline-wide" id="serviceDelete" style="border-color:#b94b60;color:#e58b9b;margin-top:12px">🗑️ حذف سرویس</button><button class="outline-wide" id="serviceDone">بستن</button>';
-  $('[data-copy]').forEach(b=>b.addEventListener('click',()=>copyText(b.dataset.copy)));
+  $$('[data-copy]').forEach(b=>b.addEventListener('click',()=>copyText(b.dataset.copy)));
   $$('[data-profile]').forEach(b=>b.addEventListener('click',()=>{
    const proto=b.dataset.profile, content=profiles[proto];
    if(!content)return;
@@ -141,8 +142,9 @@ async function showService(username){
 }
 function accountView(){
  const i=state.info||{};const link='https://t.me/share/url?url='+encodeURIComponent('https://t.me/'+(tg?.initDataUnsafe?.user?.username||''));
- setView('<div class="section-head"><div><span class="eyebrow">MY ACCOUNT</span><h2>حساب کاربری</h2><p>اطلاعات و وضعیت حساب تو.</p></div></div><div class="balance-card"><small>موجودی کیف پول</small><strong>'+money(i.balance)+'</strong><span>پرداخت سرویس‌ها از موجودی حساب انجام می‌شود.</span></div><div class="account-grid"><div><small>تعداد سفارش‌ها</small><b>'+esc(i.count_order||0)+'</b></div><div><small>پرداخت‌های موفق</small><b>'+esc(i.count_payment||0)+'</b></div><div><small>سطح حساب</small><b>'+esc(i.group_type||'کاربر')+'</b></div><div><small>عضویت از</small><b>'+esc(i.time_join||'—')+'</b></div></div><div class="invite-card"><b>دوستاتو دعوت کن</b><p>کد دعوت اختصاصی: <strong>'+esc(i.codeInvitation||'—')+'</strong></p><button class="outline-wide" id="copyInvite">اشتراک‌گذاری کد دعوت</button></div>');
+ setView('<div class="section-head"><div><span class="eyebrow">MY ACCOUNT</span><h2>حساب کاربری</h2><p>اطلاعات و وضعیت حساب تو.</p></div></div><div class="balance-card"><small>موجودی کیف پول</small><strong>'+money(i.balance??i.Balance??0)+'</strong><span>پرداخت سرویس‌ها از موجودی حساب انجام می‌شود.</span><button class="outline-wide" id="chargeWallet">＋ شارژ حساب کاربری</button></div><div class="account-grid"><div><small>تعداد سفارش‌ها</small><b>'+esc(i.count_order||0)+'</b></div><div><small>پرداخت‌های موفق</small><b>'+esc(i.count_payment||0)+'</b></div><div><small>سطح حساب</small><b>'+esc(i.group_type||'کاربر')+'</b></div><div><small>عضویت از</small><b>'+esc(i.time_join||'—')+'</b></div></div><div class="invite-card"><b>دوستاتو دعوت کن</b><p>کد دعوت اختصاصی: <strong>'+esc(i.codeInvitation||'—')+'</strong></p><button class="outline-wide" id="copyInvite">اشتراک‌گذاری کد دعوت</button></div>');
  $('#copyInvite')?.addEventListener('click',()=>copyText(String(i.codeInvitation||'')));
+ $('#chargeWallet')?.addEventListener('click',()=>{if(tg?.openTelegramLink)tg.openTelegramLink('https://t.me/YazidV2raybot');else window.location.href='https://t.me/YazidV2raybot'});
 }
 function activateTab(tab){
  state.tab=tab;$$('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
