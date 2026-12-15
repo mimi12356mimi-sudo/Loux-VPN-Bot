@@ -2157,7 +2157,12 @@ elseif ($datain == "systemsms") {
         }
     }
 
-    $userdata = json_decode((string) ($user['Processing_value'] ?? ''), true);
+    // Read the draft directly from MySQL at the final step. The global $user
+    // snapshot may predate writes made earlier in this same update chain.
+    $productDraftQuery = $pdo->prepare('SELECT Processing_value FROM user WHERE id = ? LIMIT 1');
+    $productDraftQuery->execute([(int) $from_id]);
+    $productDraftRaw = $productDraftQuery->fetchColumn();
+    $userdata = json_decode((string) ($productDraftRaw === false ? '' : $productDraftRaw), true);
     if (!is_array($userdata)) {
         $userdata = [];
     }
@@ -2173,7 +2178,7 @@ elseif ($datain == "systemsms") {
         }
     }
     if ($missingFields !== []) {
-        error_log('YAZID product creation missing required fields for admin ' . (int) $from_id . ': ' . implode(',', $missingFields));
+        error_log('YAZID product creation missing required fields for admin ' . (int) $from_id . ': ' . implode(',', $missingFields) . '; saved_keys=' . implode(',', array_keys($userdata)) . '; raw_length=' . strlen((string) $productDraftRaw));
         sendmessage($from_id, '❌ اطلاعات اصلی محصول ناقص است. اطلاعات قبلی حفظ شد؛ از دکمه بازگشت استفاده کنید و دوباره مراحل را انجام دهید.', $backadmin, 'HTML');
         return;
     }
