@@ -98,10 +98,15 @@ async function purchase(payload){
 }
 async function servicesView(){
  setView(loading('در حال دریافت سرویس‌های شما…'));
- const r=await get('invoices',{page:1,limit:10});state.invoices=r.obj||[];
- setView('<div class="section-head"><div><span class="eyebrow">MY SERVICES</span><h2>سرویس‌های من</h2><p>روی هر سرویس بزن تا جزئیات و لینک اتصال رو ببینی.</p></div></div>'+
- (state.invoices.length?'<div class="service-list">'+state.invoices.map(x=>'<button class="service-row" data-username="'+esc(x.username)+'"><span class="service-icon">⌁</span><span><b>'+esc(x.note||x.username)+'</b><small>'+esc(x.username)+'</small></span><span class="status '+(x.status==='active'?'online':'')+'">'+esc(x.status==='active'?'فعال':x.status)+'</span><span class="arrow">←</span></button>').join('')+'</div>':'<div class="empty-state"><div class="empty-icon">▤</div><h3>هنوز سرویسی نداری</h3><p>اولین سرویس خودت رو همین الان تهیه کن.</p><button class="primary-btn" id="emptyBuy">مشاهده پلن‌ها</button></div>'));
- $('#emptyBuy')?.addEventListener('click',()=>activateTab('buy'));
+ try{
+  const r=await get('invoices',{page:1,limit:10});state.invoices=r.obj||[];
+  setView('<div class="section-head"><div><span class="eyebrow">MY SERVICES</span><h2>سرویس‌های من</h2><p>روی هر سرویس بزن تا جزئیات و لینک اتصال رو ببینی.</p></div></div>'+
+  (state.invoices.length?'<div class="service-list">'+state.invoices.map(x=>'<button class="service-row" data-username="'+esc(x.username)+'"><span class="service-icon">⌁</span><span><b>'+richEsc(x.note||x.username)+'</b><small>'+esc(x.username)+'</small></span><span class="status '+(x.status==='active'?'online':'')+'">'+esc(x.status==='active'?'فعال':x.status)+'</span><span class="arrow">←</span></button>').join('')+'</div>':'<div class="empty-state"><div class="empty-icon">▤</div><h3>هنوز سرویسی نداری</h3><p>اولین سرویس خودت رو همین الان تهیه کن.</p><button class="primary-btn" id="emptyBuy">مشاهده پلن‌ها</button></div>'));
+  $('#emptyBuy')?.addEventListener('click',()=>activateTab('buy'));
+ }catch(e){
+  setView('<div class="empty-state"><div class="empty-icon">!</div><h3>دریافت سرویس‌ها ناموفق بود</h3><p>'+esc(e.message)+'</p><button class="primary-btn" id="retryServices">تلاش دوباره</button></div>');
+  $('#retryServices')?.addEventListener('click',()=>servicesView());
+ }
 }
 async function showService(username){
  if(!username){activateTab('services');return}
