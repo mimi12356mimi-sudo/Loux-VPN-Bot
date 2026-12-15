@@ -2146,31 +2146,62 @@ elseif ($datain == "systemsms") {
     sendmessage($from_id, $textbotlang['Admin']['Product']['askNote2'], $backadmin, 'HTML');
     step('endstep', $from_id);
 } elseif ($user['step'] == "endstep") {
-    $userdata = json_decode($user['Processing_value'], true);
-    $randomString = bin2hex(random_bytes(2));
-    $varhide_panel = "{}";
-    if (!isset($userdata['category']))
-        $userdata['category'] = null;
-    $stmt = $pdo->prepare("INSERT IGNORE INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status,limit_ip,limit_hwid) VALUES (:name_product,:code_product,:price_product,:Volume_constraint,:Service_time,:Location,:agent,:data_limit_reset,:note,:category,:hide_panel,'0',:limit_ip,:limit_hwid)");
-    $stmt->bindParam(':name_product', $userdata['name_product']);
-    $stmt->bindParam(':code_product', $randomString);
-    $stmt->bindParam(':price_product', $userdata['price_product']);
-    $stmt->bindParam(':Volume_constraint', $userdata['Volume_constraint']);
-    $stmt->bindParam(':Service_time', $userdata['Service_time']);
-    $stmt->bindParam(':Location', $userdata['Location']);
-    $stmt->bindParam(':agent', $userdata['agent']);
-    $stmt->bindParam(':data_limit_reset', $userdata['data_limit_reset']);
-    $stmt->bindParam(':category', $userdata['category'], PDO::PARAM_STR);
-    $stmt->bindParam(':note', $text, PDO::PARAM_STR);
-    $stmt->bindParam(':hide_panel', $varhide_panel, PDO::PARAM_STR);
-    $limitIp = max(0, (int) ($userdata['limit_ip'] ?? 0));
-    $limitHwid = max(0, (int) ($userdata['limit_hwid'] ?? 0));
-    $stmt->bindValue(':limit_ip', $limitIp, PDO::PARAM_INT);
-    $stmt->bindValue(':limit_hwid', $limitHwid, PDO::PARAM_INT);
-    $stmt->execute();
-    $pdo->prepare("UPDATE product SET display_order = id WHERE id = ?")->execute([$pdo->lastInsertId()]);
-    sendmessage($from_id, $textbotlang['Admin']['Product']['saveProduct'], $shopkeyboard, 'HTML');
-    step('home', $from_id);
+    // Telegram stickers have no message.text; preserve their emoji as the product note.
+    $productNote = trim((string) $text);
+    if ($productNote === '') {
+        $stickerEmoji = trim((string) ($update['message']['sticker']['emoji'] ?? ''));
+        if ($stickerEmoji !== '') {
+            $productNote = $stickerEmoji;
+        } else {
+            sendmessage($from_id, 'لطفاً متن یادداشت یا یک استیکر دارای ایموجی ارسال کنید.', $backadmin, 'HTML');
+            return;
+        }
+    }
+
+    $userdata = json_decode((string) ($user['Processing_value'] ?? ''), true);
+    if (!is_array($userdata) || empty($userdata['name_product']) || !isset($userdata['price_product'], $userdata['Volume_constraint'], $userdata['Service_time'], $userdata['Location'], $userdata['agent'], $userdata['data_limit_reset'])) {
+        step('home', $from_id);
+        update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, '❌ اطلاعات ساخت محصول ناقص یا منقضی شده است. لطفاً ساخت محصول را دوباره شروع کنید.', $shopkeyboard, 'HTML');
+        return;
+    }
+
+    try {
+        $randomString = bin2hex(random_bytes(4));
+        $varhide_panel = "{}";
+        if (!isset($userdata['category'])) {
+            $userdata['category'] = null;
+        }
+        $stmt = $pdo->prepare("INSERT INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status,limit_ip,limit_hwid) VALUES (:name_product,:code_product,:price_product,:Volume_constraint,:Service_time,:Location,:agent,:data_limit_reset,:note,:category,:hide_panel,'0',:limit_ip,:limit_hwid)");
+        $stmt->bindValue(':name_product', $userdata['name_product'], PDO::PARAM_STR);
+        $stmt->bindValue(':code_product', $randomString, PDO::PARAM_STR);
+        $stmt->bindValue(':price_product', $userdata['price_product']);
+        $stmt->bindValue(':Volume_constraint', $userdata['Volume_constraint']);
+        $stmt->bindValue(':Service_time', $userdata['Service_time']);
+        $stmt->bindValue(':Location', $userdata['Location'], PDO::PARAM_STR);
+        $stmt->bindValue(':agent', $userdata['agent'], PDO::PARAM_STR);
+        $stmt->bindValue(':data_limit_reset', $userdata['data_limit_reset'], PDO::PARAM_STR);
+        $stmt->bindValue(':category', $userdata['category'], PDO::PARAM_STR);
+        $stmt->bindValue(':note', $productNote, PDO::PARAM_STR);
+        $stmt->bindValue(':hide_panel', $varhide_panel, PDO::PARAM_STR);
+        $limitIp = max(0, (int) ($userdata['limit_ip'] ?? 0));
+        $limitHwid = max(0, (int) ($userdata['limit_hwid'] ?? 0));
+        $stmt->bindValue(':limit_ip', $limitIp, PDO::PARAM_INT);
+        $stmt->bindValue(':limit_hwid', $limitHwid, PDO::PARAM_INT);
+        $stmt->execute();
+        $productId = (int) $pdo->lastInsertId();
+        if ($productId <= 0) {
+            throw new RuntimeException('Product insert did not return an ID');
+        }
+        $pdo->prepare("UPDATE product SET display_order = id WHERE id = ?")->execute([$productId]);
+        step('home', $from_id);
+        update('user', 'Processing_value', '0', 'id', $from_id);
+        sendmessage($from_id, $textbotlang['Admin']['Product']['saveProduct'], $shopkeyboard, 'HTML');
+    } catch (Throwable $productSaveError) {
+        error_log('YAZID product creation failed for admin ' . (int) $from_id . ': ' . $productSaveError->getMessage());
+        step('endstep', $from_id);
+        sendmessage($from_id, '❌ ذخیره محصول انجام نشد. اطلاعات پاک نشده؛ دوباره یادداشت را ارسال کنید یا از دکمه بازگشت استفاده کنید.', $backadmin, 'HTML');
+    }
 } elseif ($text == $textbotlang['keyboard']['adminSection'] && $adminrulecheck['rule'] == "administrator") {
     $list_admin = select("admin", "*", null, null, "fetchAll");
     $keyboardadmin = ['inline_keyboard' => []];
