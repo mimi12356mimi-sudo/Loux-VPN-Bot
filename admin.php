@@ -2169,23 +2169,21 @@ elseif ($datain == "systemsms") {
         $limitIp = max(0, (int) ($userdata['limit_ip'] ?? 0));
         $limitHwid = max(0, (int) ($userdata['limit_hwid'] ?? 0));
         $sql = "INSERT INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status,limit_ip,limit_hwid) VALUES (:name_product,:code_product,:price_product,:Volume_constraint,:Service_time,:Location,:agent,:data_limit_reset,:note,:category,:hide_panel,'0',:limit_ip,:limit_hwid)";
-        $params = [
-            ':name_product' => (string) ($userdata['name_product'] ?? ''),
-            ':code_product' => $randomString,
-            ':price_product' => (string) ($userdata['price_product'] ?? '0'),
-            ':Volume_constraint' => (string) ($userdata['Volume_constraint'] ?? ''),
-            ':Service_time' => (string) ($userdata['Service_time'] ?? ''),
-            ':Location' => (string) ($userdata['Location'] ?? ''),
-            ':agent' => (string) ($userdata['agent'] ?? ''),
-            ':data_limit_reset' => (string) ($userdata['data_limit_reset'] ?? 'no_reset'),
-            ':note' => $productNote,
-            ':category' => $category,
-            ':hide_panel' => '{}',
-            ':limit_ip' => $limitIp,
-            ':limit_hwid' => $limitHwid,
-        ];
         $stmt = $pdo->prepare($sql);
-        $stmt->execute($params);
+        $stmt->bindValue(':name_product', (string) ($userdata['name_product'] ?? ''), PDO::PARAM_STR);
+        $stmt->bindValue(':code_product', $randomString, PDO::PARAM_STR);
+        $stmt->bindValue(':price_product', (string) ($userdata['price_product'] ?? '0'), PDO::PARAM_STR);
+        $stmt->bindValue(':Volume_constraint', (string) ($userdata['Volume_constraint'] ?? ''), PDO::PARAM_STR);
+        $stmt->bindValue(':Service_time', (string) ($userdata['Service_time'] ?? ''), PDO::PARAM_STR);
+        $stmt->bindValue(':Location', (string) ($userdata['Location'] ?? ''), PDO::PARAM_STR);
+        $stmt->bindValue(':agent', (string) ($userdata['agent'] ?? ''), PDO::PARAM_STR);
+        $stmt->bindValue(':data_limit_reset', (string) ($userdata['data_limit_reset'] ?? 'no_reset'), PDO::PARAM_STR);
+        $stmt->bindValue(':note', $productNote, PDO::PARAM_STR);
+        $stmt->bindValue(':category', $category, $category === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $stmt->bindValue(':hide_panel', '{}', PDO::PARAM_STR);
+        $stmt->bindValue(':limit_ip', $limitIp, PDO::PARAM_INT);
+        $stmt->bindValue(':limit_hwid', $limitHwid, PDO::PARAM_INT);
+        $stmt->execute();
         $productId = (int) $pdo->lastInsertId();
         if ($productId > 0) {
             $pdo->prepare("UPDATE product SET display_order = id WHERE id = ?")->execute([$productId]);
