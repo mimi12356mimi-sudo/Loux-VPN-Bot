@@ -99,7 +99,7 @@ function validate_telegram_init_data($rawData, string $botToken): array
     $dataCheckString = implode("\n", $dataCheckArray);
 
     // Telegram requires the bot token as the message and WebAppData as the HMAC key.
-    $secretKey = hash_hmac('sha256', $botToken, 'WebAppData', true);
+    $secretKey = hash_hmac('sha256', 'WebAppData', $botToken, true);
     $calculatedHash = hash_hmac('sha256', $dataCheckString, $secretKey);
 
     if (!hash_equals($calculatedHash, $receivedHash)) {
