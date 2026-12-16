@@ -1,10 +1,25 @@
 <?php
 declare(strict_types=1);
 
+if (!function_exists('yazidNormalizeReplyMenuLabel')) {
+ function yazidNormalizeReplyMenuLabel($value): string {
+  $value=html_entity_decode((string)$value,ENT_QUOTES|ENT_HTML5,'UTF-8');
+  $value=preg_replace('#<tg-emoji\\b[^>]*>.*?</tg-emoji>#isu',' ',$value)??$value;
+  $value=strip_tags($value);
+  $value=preg_replace('/[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{FE0E}\\x{200D}\\x{1F1E6}-\\x{1F1FF}]/u',' ',$value)??$value;
+  $value=strtr($value,['ي'=>'ی','ى'=>'ی','ك'=>'ک','ۀ'=>'ه','ة'=>'ه','ـ'=>'']);
+  $value=preg_replace('/[\\p{P}\\p{S}]+/u',' ',$value)??$value;
+  $value=preg_replace('/\\s+/u',' ',trim($value))??trim($value);
+  return function_exists('mb_strtolower')?mb_strtolower($value,'UTF-8'):strtolower($value);
+ }
+}
+
 function yazidResellerSalesEnsure(PDO $pdo): void {
  static $ready = false; if ($ready) return; $ready = true;
- $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_panel (bot_token varchar(191) NOT NULL PRIMARY KEY,panel_type varchar(32) NOT NULL DEFAULT 'vpn_ui',panel_url varchar(500) NOT NULL,panel_username varchar(191) NOT NULL,panel_password text NOT NULL,inbound_ids text NOT NULL,enabled tinyint(1) NOT NULL DEFAULT 0,menu_enabled tinyint(1) NOT NULL DEFAULT 0,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+ $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_panel (bot_token varchar(191) NOT NULL PRIMARY KEY,panel_type varchar(32) NOT NULL DEFAULT 'vpn_ui',panel_url varchar(500) NOT NULL,public_url varchar(500) NOT NULL DEFAULT '',panel_username varchar(191) NOT NULL,panel_password text NOT NULL,inbound_ids text NOT NULL,enabled tinyint(1) NOT NULL DEFAULT 0,menu_enabled tinyint(1) NOT NULL DEFAULT 0,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_packages (id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,bot_token varchar(191) NOT NULL,title varchar(191) NOT NULL,quota_gb int unsigned NOT NULL,price bigint unsigned NOT NULL,inbound_ids text NOT NULL,max_users int unsigned NOT NULL DEFAULT 0,days_per_gb int unsigned NOT NULL DEFAULT 0,min_create_gb int unsigned NOT NULL DEFAULT 1,min_add_gb int unsigned NOT NULL DEFAULT 1,enabled tinyint(1) NOT NULL DEFAULT 1,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,KEY idx_reseller_pkg_bot(bot_token,enabled)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+ $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_main_menu_visibility (bot_token varchar(191) NOT NULL,button_key varchar(64) NOT NULL,enabled tinyint(1) NOT NULL DEFAULT 1,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(bot_token,button_key)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+ $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_setup_state (bot_token varchar(191) NOT NULL,admin_id bigint NOT NULL,step varchar(32) NOT NULL,data_json longtext NOT NULL,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(bot_token,admin_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_orders (id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,bot_token varchar(191) NOT NULL,user_id bigint NOT NULL,package_id bigint unsigned NOT NULL,package_title varchar(191) NOT NULL,quota_gb int unsigned NOT NULL,price bigint unsigned NOT NULL,inbound_ids text NOT NULL,max_users int unsigned NOT NULL DEFAULT 0,days_per_gb int unsigned NOT NULL DEFAULT 0,min_create_gb int unsigned NOT NULL DEFAULT 1,min_add_gb int unsigned NOT NULL DEFAULT 1,username varchar(64) NOT NULL,password_value varchar(128) NOT NULL,receipt_file_id varchar(512) DEFAULT NULL,status varchar(24) NOT NULL DEFAULT 'draft',panel_username varchar(64) DEFAULT NULL,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,reviewed_at timestamp NULL DEFAULT NULL,KEY idx_reseller_order_bot(bot_token,status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  foreach ([['yazid_reseller_sales_packages','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','max_users','INT UNSIGNED NOT NULL DEFAULT 0']] as [$table,$column,$definition]) { try { $check=$pdo->query("SHOW COLUMNS FROM `$table` LIKE ".$pdo->quote($column)); if(!$check->fetch(PDO::FETCH_ASSOC)) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition"); } catch (Throwable $e) { error_log('YAZID reseller schema migration: '.$e->getMessage()); } }
 }
@@ -18,8 +33,51 @@ function yazidResellerSalesHandle(): bool {
  if(!isset($pdo)||!isset($ApiToken)||!isset($from_id)) return false;
  yazidResellerSalesEnsure($pdo);
  $panelStmt=$pdo->prepare("SELECT * FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1");$panelStmt->execute([$ApiToken]);$panel=$panelStmt->fetch(PDO::FETCH_ASSOC);
- $mainAdmins=[]; try{$mainAdmins=select('admin','id_admin','rule','administrator','FETCH_COLUMN');}catch(Throwable $e){} $isAdmin=in_array((string)$from_id,array_map('strval',array_merge((array)($admin_ids??[]),(array)($admin_idsmain??[]),(array)$mainAdmins)),true);
- $cb=(string)($datain??''); $incoming=(string)($text??''); if($incoming!=='' && yazidNormalizeReplyMenuLabel($incoming)===yazidNormalizeReplyMenuLabel('🛍 خرید پنل نمایندگی')) $cb='reseller_buy';
+ $registeredAdmin=false; try{$registeredAdmin=select('admin','*','id_admin',$from_id,'select');}catch(Throwable $e){} $mainAdmins=[]; try{$mainAdmins=select('admin','id_admin','rule','administrator','FETCH_COLUMN');}catch(Throwable $e){} $isAdmin=($registeredAdmin!==false && is_array($registeredAdmin) && !empty($registeredAdmin['id_admin'])) || in_array((string)$from_id,array_map('strval',array_merge((array)($admin_ids??[]),(array)($admin_idsmain??[]),(array)$mainAdmins)),true);
+ $cb=(string)($datain??''); $incoming=(string)($text??'');
+ if($isAdmin){
+  if($incoming!=='' && yazidNormalizeReplyMenuLabel($incoming)===yazidNormalizeReplyMenuLabel('⚙️ تنظیم فروش پنل نماینده')){
+   $pdo->prepare("INSERT INTO yazid_reseller_sales_setup_state (bot_token,admin_id,step,data_json) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE step=VALUES(step),data_json=VALUES(data_json)")->execute([$ApiToken,$from_id,'type','{}']);
+   sendmessage($from_id,'نوع پنل اصلی را انتخاب کن.',json_encode(['inline_keyboard'=>[[['text'=>'VPN-UI','callback_data'=>'reseller_setup_type_vpn_ui'],['text'=>'PasarGuard','callback_data'=>'reseller_setup_type_pasarguard']],[['text'=>'لغو','callback_data'=>'reseller_setup_cancel']]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
+  }
+  $setupQ=$pdo->prepare('SELECT * FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=? LIMIT 1');$setupQ->execute([$ApiToken,$from_id]);$setup=$setupQ->fetch(PDO::FETCH_ASSOC);
+  if($cb==='reseller_setup_cancel'){$pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$ApiToken,$from_id]);sendmessage($from_id,'تنظیمات لغو شد.');return true;}
+  if(preg_match('/^reseller_setup_type_(vpn_ui|pasarguard)$/',$cb,$tm)){
+   $data=['panel_type'=>$tm[1]];$pdo->prepare('UPDATE yazid_reseller_sales_setup_state SET step=?,data_json=? WHERE bot_token=? AND admin_id=?')->execute(['panel_url',json_encode($data,JSON_UNESCAPED_UNICODE),$ApiToken,$from_id]);
+   sendmessage($from_id,'آدرس پنل اصلی را بفرست.');return true;
+  }
+  if($setup && $incoming!==''){
+   $data=json_decode((string)$setup['data_json'],true)?:[];$step=(string)$setup['step'];
+   if($incoming==='/cancel'){$pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$ApiToken,$from_id]);sendmessage($from_id,'تنظیمات لغو شد.');return true;}
+   if($step==='panel_url'||$step==='public_url'){
+    $v=rtrim(trim($incoming),'/');if(!filter_var($v,FILTER_VALIDATE_URL)||!in_array(parse_url($v,PHP_URL_SCHEME),['http','https'],true)){sendmessage($from_id,'آدرس معتبر با http یا https بفرست.');return true;}
+    if($step==='panel_url'){$data['panel_url']=$v;$next='public_url';$prompt='آدرس ورود مشتری را بفرست؛ این آدرس برای مشتری ارسال می‌شود.';}
+    else{$data['public_url']=$v;$next='username';$prompt='نام کاربری مدیر پنل اصلی را بفرست.';}
+   }elseif($step==='username'){
+    if(strlen($incoming)<2||strlen($incoming)>191){sendmessage($from_id,'نام کاربری معتبر نیست؛ دوباره بفرست.');return true;}
+    $data['panel_username']=$incoming;$next='password';$prompt='رمز مدیر پنل اصلی را بفرست. این رمز فقط برای اتصال استفاده می‌شود.';
+   }elseif($step==='password'){
+    if(strlen($incoming)<3||strlen($incoming)>512){sendmessage($from_id,'رمز واردشده معتبر نیست؛ دوباره بفرست.');return true;}
+    $data['panel_password']=$incoming;$cfg=['url_panel'=>$data['panel_url'],'username_panel'=>$data['panel_username'],'password_panel'=>$incoming];
+    if($data['panel_type']==='pasarguard'){require_once dirname(__DIR__,2).'/panels/Api/pasarguard_reseller.php';$session=yazidPasarGuardLogin($cfg);if(empty($session['ok'])){$pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$ApiToken,$from_id]);sendmessage($from_id,'اتصال برقرار نشد؛ اطلاعات ورود را بررسی کن و دوباره شروع کن.');return true;}try{$sc=yazidPasarGuardGroups($session);}finally{yazidPasarGuardLogout($session);}$scopes=$sc['groups']??[];}
+    else{require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';$session=yazidVpnUiLogin($cfg);if(empty($session['ok'])){$pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$ApiToken,$from_id]);sendmessage($from_id,'اتصال برقرار نشد؛ اطلاعات ورود را بررسی کن و دوباره شروع کن.');return true;}try{$sc=yazidVpnUiResellerInbounds($session);}finally{yazidVpnUiLogout($session);}$scopes=$sc['inbounds']??[];}
+    if(empty($sc['ok'])||!$scopes){$pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$ApiToken,$from_id]);sendmessage($from_id,'اتصال انجام شد اما محدوده‌ای برای واگذاری پیدا نشد.');return true;}
+    $data['available_scopes']=array_values(array_map(static function($x){return ['id'=>(int)($x['id']??0),'label'=>(string)($x['remark']??$x['name']??('ID '.($x['id']??'')))];},$scopes));
+    $list=[];foreach($data['available_scopes'] as $x)$list[]=$x['label'].' ('.$x['id'].')';
+    $next='scope_ids';$prompt="اتصال برقرار شد. محدوده‌های پنل:\n".implode("\n",$list)."\n\nشناسه‌های مجاز برای فروش را با کاما بفرست.";
+   }elseif($step==='scope_ids'){
+    $ids=array_values(array_unique(array_filter(array_map('intval',preg_split('/[,،\s]+/u',trim($incoming))?:[]))));
+    $allowed=array_column($data['available_scopes']??[],'id');$ids=array_values(array_intersect($ids,$allowed));
+    if(!$ids){sendmessage($from_id,'حداقل یک شناسه معتبر از فهرست بالا بفرست.');return true;}
+    $pdo->prepare("INSERT INTO yazid_reseller_sales_panel (bot_token,panel_type,panel_url,public_url,panel_username,panel_password,inbound_ids,enabled,menu_enabled) VALUES (?,?,?,?,?,?,?,1,1) ON DUPLICATE KEY UPDATE panel_type=VALUES(panel_type),panel_url=VALUES(panel_url),public_url=VALUES(public_url),panel_username=VALUES(panel_username),panel_password=VALUES(panel_password),inbound_ids=VALUES(inbound_ids),enabled=1,menu_enabled=1")->execute([$ApiToken,$data['panel_type'],$data['panel_url'],$data['public_url'],$data['panel_username'],$data['panel_password'],json_encode($ids)]);
+    $pdo->prepare('INSERT INTO yazid_main_menu_visibility (bot_token,button_key,enabled) VALUES (?,?,1) ON DUPLICATE KEY UPDATE enabled=1')->execute([$ApiToken,'text_reseller_sales']);
+    $pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$ApiToken,$from_id]);
+    sendmessage($from_id,'اتصال پنل ذخیره شد و خرید نمایندگی فعال شد. حالا محصول موردنظر را در بخش محصولات برای فروش نمایندگی فعال کن و بسته‌اش را بساز.');return true;
+   }else{$next=$step;$prompt='مقدار را دوباره بفرست.';}
+   $pdo->prepare('UPDATE yazid_reseller_sales_setup_state SET step=?,data_json=? WHERE bot_token=? AND admin_id=?')->execute([$next,json_encode($data,JSON_UNESCAPED_UNICODE),$ApiToken,$from_id]);sendmessage($from_id,$prompt);return true;
+  }
+ }
+ if($incoming!=='' && yazidNormalizeReplyMenuLabel($incoming)===yazidNormalizeReplyMenuLabel('🛍 خرید پنل نمایندگی')) $cb='reseller_buy';
  if($cb==='reseller_buy'){
   if(!$panel||empty($panel['menu_enabled'])){sendmessage($from_id,'در حال حاضر فروش پنل نمایندگی فعال نیست.');return true;}
   $q=$pdo->prepare("SELECT id,title,quota_gb,price FROM yazid_reseller_sales_packages WHERE bot_token=? AND enabled=1 ORDER BY id");$q->execute([$ApiToken]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
@@ -75,8 +133,9 @@ function yazidResellerSalesHandle(): bool {
    if(($panel['panel_type']??'vpn_ui')==='pasarguard'){require_once dirname(__DIR__,2).'/panels/Api/pasarguard_reseller.php';$session=yazidPasarGuardLogin($panelConfig);if(empty($session['ok'])){sendmessage($from_id,'ورود به PasarGuard ناموفق بود: '.($session['msg']??''));return true;}try{$created=yazidPasarGuardCreateReseller($session,['username'=>$order['username'],'password'=>$order['password_value'],'allowance_gb'=>(int)$order['quota_gb'],'max_users'=>(int)$order['max_users'],'group_ids'=>json_decode($order['inbound_ids'],true)?:[]]);}finally{yazidPasarGuardLogout($session);}}
    else{require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';$session=yazidVpnUiLogin($panelConfig);if(empty($session['ok'])){sendmessage($from_id,'ورود به VPN-UI ناموفق بود: '.($session['msg']??''));return true;}try{$created=yazidVpnUiCreateReseller($session,['username'=>$order['username'],'password'=>$order['password_value'],'nickname'=>$order['username'],'allowance_gb'=>(int)$order['quota_gb'],'inbound_ids'=>json_decode($order['inbound_ids'],true)?:[],'days_per_gb'=>(int)$order['days_per_gb'],'min_create_gb'=>(int)$order['min_create_gb'],'min_add_gb'=>(int)$order['min_add_gb']]);}finally{yazidVpnUiLogout($session);}}
    if(empty($created['ok'])){sendmessage($from_id,'ساخت نماینده ناموفق بود: '.($created['msg']??''));return true;}
+   $customerPassword=(string)$order['password_value'];
    $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='approved',panel_username=?,password_value='',reviewed_at=NOW() WHERE id=?")->execute([$order['username'],$order['id']]);
-   sendmessage($order['user_id'],"✅ <b>نماینده ساخته شد</b>\nآدرس پنل: ".htmlspecialchars($panel['panel_url'],ENT_QUOTES,'UTF-8')."\nنام کاربری: <code>".htmlspecialchars($order['username'],ENT_QUOTES,'UTF-8')."</code>\nرمز: <code>".htmlspecialchars($order['password_value'],ENT_QUOTES,'UTF-8')."</code>\nسهمیه: ".(int)$order['quota_gb']." GB\nبا تشکر از خرید شما.",null,'HTML');
+   sendmessage($order['user_id'],"✅ <b>نماینده ساخته شد</b>\nآدرس پنل: ".htmlspecialchars(($panel['public_url']??'')?:$panel['panel_url'],ENT_QUOTES,'UTF-8')."\nنام کاربری: <code>".htmlspecialchars($order['username'],ENT_QUOTES,'UTF-8')."</code>\nرمز: <code>".htmlspecialchars($customerPassword,ENT_QUOTES,'UTF-8')."</code>\nسهمیه: ".(int)$order['quota_gb']." GB\nبا تشکر از خرید شما.",null,'HTML');
   }
   telegram('answerCallbackQuery',['callback_query_id'=>$update['callback_query']['id']??'','text'=>'ثبت شد.'],$APIKEY);if(!empty($message_id))telegram('editMessageReplyMarkup',['chat_id'=>$from_id,'message_id'=>$message_id,'reply_markup'=>json_encode(['inline_keyboard'=>[]])],$APIKEY);return true;
  }
