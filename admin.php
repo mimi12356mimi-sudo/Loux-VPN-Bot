@@ -3089,7 +3089,7 @@ elseif ($datain == "systemsms") {
         $balanceLineReplaced
     );
     if ($balanceLineReplaced === 0) {
-        $textinfouser .= "\\n🔰 موجودی کاربر : " . $displayUserBalance . " تومان";
+        $textinfouser .= "\n🔰 موجودی کاربر : " . $displayUserBalance . " تومان";
     }
     if (isset($datain[0]) && $datain[0] == "u") {
         telegram('answerCallbackQuery', array(
