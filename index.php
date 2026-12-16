@@ -248,6 +248,9 @@ if (yazid_manual_store_handle_customer($pdo, (string) $APIKEY, (int) $from_id, (
     return;
 }
 
+require_once __DIR__ . '/vpnbot/Default/reseller_sales.php';
+if (yazidResellerSalesHandle()) return;
+
 // Dispatch reseller-bot management callbacks before the storefront's long
 // message/callback chain. Loading admin.php at the end is too late: an earlier
 // branch may consume the update, leaving the management screen inert.

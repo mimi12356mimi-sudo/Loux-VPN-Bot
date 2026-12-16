@@ -2279,7 +2279,7 @@ export -f restore_vpnbots
 sync_vpnbot_runtime_files() {
     local bot_dir="$1" source="$1/vpnbot/Default" child name file tmp failed=0
     [ -d "$source" ] || { echo "Reseller runtime template not found: $source"; return 1; }
-    local files=(admin.php index.php botapi.php keyboard.php func.php version)
+    local files=(admin.php index.php botapi.php keyboard.php func.php reseller_sales.php support_media.php version)
     shopt -s nullglob
     for child in "$bot_dir"/vpnbot/*; do
         [ -d "$child" ] || continue
@@ -2348,13 +2348,13 @@ restore_factory_bots() {
 }
 export -f restore_factory_bots
 
-# Keep the keyboard editor UI fixes in already-provisioned factory bots.
-# Customer-specific config/data are deliberately not touched.
+# Keep factory bot runtime and reseller sales files current on every `yazid update`.
+# Customer-specific config, data, and payment records are deliberately not touched.
 sync_factory_keyboard_editor_files() {
     local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child file target tmp failed=0
     [ -n "$source" ] && [ -d "$source" ] || { echo "Factory runtime source repository is unavailable"; return 1; }
     [ -d "$bot_dir/bots" ] || return 0
-    local files=(index.php panel/keyboard.php panel/js/sort_keyboard.js app/assets/index-C-2a0Dur.js)
+    local files=(admin.php index.php keyboard.php panel/reseller_sales.php panel/inc/layout_head.php vpnbot/Default/reseller_sales.php panels/Api/vpn_ui.php panels/Api/vpn_ui_reseller.php panels/Api/pasarguard_reseller.php panel/keyboard.php panel/js/sort_keyboard.js app/assets/index-C-2a0Dur.js)
     shopt -s nullglob
     for child in "$bot_dir"/bots/*; do
         [ -f "$child/config.php" ] || continue
