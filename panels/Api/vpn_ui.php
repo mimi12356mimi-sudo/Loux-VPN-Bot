@@ -183,3 +183,5 @@ function yazidVpnUiOpenVpnProfile(array $session, array $inbound, ?string $prefe
     }
     return ['ok' => false, 'msg' => 'Could not download the requested OpenVPN profile from VPN-UI'];
 }
+
+require_once __DIR__ . '/vpn_ui_reseller.php';
