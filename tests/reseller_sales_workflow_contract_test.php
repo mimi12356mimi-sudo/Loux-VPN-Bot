@@ -6,6 +6,9 @@ $bot=file_get_contents($root.'/vpnbot/Default/reseller_sales.php');
 $keyboard=file_get_contents($root.'/vpnbot/Default/keyboard.php');
 $index=file_get_contents($root.'/vpnbot/Default/index.php');
 $adapter=file_get_contents($root.'/panels/Api/vpn_ui_reseller.php');
+$legacyIndex=file_get_contents($root.'/vpnbot/update/index.php');
+$legacyKeyboard=file_get_contents($root.'/vpnbot/update/keyboard.php');
+$legacyHelper=file_get_contents($root.'/vpnbot/update/reseller_sales.php');
 $pasar=file_get_contents($root.'/panels/Api/pasarguard_reseller.php');
 $checks=[
  'admin can save a VPN-UI session connection and reseller packages'=>str_contains($admin,'save_panel')&&str_contains($admin,'add_package')&&str_contains($admin,'quota_gb')&&str_contains($admin,'inbound_ids'),
@@ -22,6 +25,8 @@ $checks=[
  'customer bot supports PasarGuard approval and random password'=>str_contains($bot,'yazidPasarGuardCreateReseller')&&str_contains($bot,'reseller_random_password_'),
  'main menu visibility can be independently configured'=>str_contains($admin,'save_main_menu')&&str_contains($keyboard,'yazid_main_menu_visibility')&&str_contains($keyboard,'unset($keyboarddate[$menuItem[\'button_key\']])'),
  'PasarGuard max-user package limits are persisted to orders'=>str_contains($admin,'max_users')&&str_contains($bot,'max_users')&&str_contains($pasar,"'max_users'=>$maxUsers"),
+ 'legacy bot update package carries the complete reseller workflow'=>str_contains($legacyIndex,'yazidResellerSalesHandle()')&&str_contains($legacyKeyboard,'yazid_main_menu_visibility')&&str_contains($legacyHelper,'yazidResellerSalesHandle'),
+ 'legacy update package and new bot template share version 0.2.13'=>trim(file_get_contents($root.'/vpnbot/update/version'))==='0.2.13'&&trim(file_get_contents($root.'/vpnbot/Default/version'))==='0.2.13',
 ];
 foreach($checks as $name=>$ok){if(!$ok){fwrite(STDERR,"FAIL: $name\n");exit(1);}}
 echo "OK: reseller sales workflow contract\n";
