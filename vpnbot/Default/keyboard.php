@@ -13,10 +13,6 @@ $buttonLabel = static function (string $key, string $fallback) use ($buttonTexts
     // the fallback glyph in the visible button label.
     return $value;
 };
-require_once __DIR__ . '/reseller_sales.php';
-yazidResellerSalesEnsure($pdo);
-$showResellerSales = false;
-try { $rs=$pdo->prepare('SELECT menu_enabled FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1'); $rs->execute([$ApiToken]); $showResellerSales=(int)$rs->fetchColumn()===1; } catch (Throwable $e) {}
 $keyboarddate = [
     'text_sell' => ['text' => $buttonLabel('buy', '🛍 خرید اشتراک'), 'callback_data' => 'buy', 'style' => 'success'],
     'text_usertest' => ['text' => $buttonLabel('test', 'سرویس تست'), 'callback_data' => 'test', 'style' => 'primary'],
@@ -25,7 +21,6 @@ $keyboarddate = [
     'text_support' => ['text' => $buttonLabel('support', '☎️ پشتیبانی'), 'callback_data' => 'support', 'style' => 'danger'],
     'text_Admin' => ['text' => '🛠 پنل مدیریت', 'callback_data' => 'admin', 'style' => 'primary'],
 ];
-if ($showResellerSales) { $keyboarddate['text_reseller_sales'] = ['text' => '🛍 خرید پنل نمایندگی', 'callback_data' => 'reseller_buy', 'style' => 'success']; }
 $list_admin = select("botsaz", "*", "bot_token", $ApiToken, "select");
 $admin_idsmain = select("admin", "id_admin", "rule", "administrator", "FETCH_COLUMN");
 $admin_ids_decoded = json_decode($list_admin['admin_ids'] ?? '[]', true);

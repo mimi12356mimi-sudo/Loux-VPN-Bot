@@ -151,9 +151,6 @@ foreach ($appearance as $key => $value) {
             <span class="nav-icon"><?= icon('package') ?></span><span
               class="nav-label"><?= ($panelLang === 'fa' ? 'محصولات' : 'Products') ?></span>
           </a>
-          <a href="reseller_sales.php" class="nav-item <?= $activeNav === 'reseller_sales' ? 'active' : '' ?>" title="فروش پنل نمایندگی">
-            <span class="nav-icon"><?= icon('users') ?></span><span class="nav-label">فروش پنل نمایندگی</span>
-          </a>
           <a href="category.php" class="nav-item <?= $activeNav === 'category' ? 'active' : '' ?>"
             title="<?= $textbotlang['panel']['categoryPageTitle'] ?>">
             <span class="nav-icon"><?= icon('folder') ?></span><span

@@ -52,7 +52,7 @@ function yazidResellerSalesHandle(): bool {
   $admins=array_values(array_unique(array_merge((array)($admin_ids??[]),(array)($admin_idsmain??[]))));
   foreach($admins as $admin){$caption="🧾 رسید سفارش نمایندگی #".(int)$draft['id']."\nکاربر: {$from_id}\nبسته: ".htmlspecialchars($draft['package_title'],ENT_QUOTES,'UTF-8')."\nنام کاربری: ".htmlspecialchars($draft['username'],ENT_QUOTES,'UTF-8')."\nمبلغ: ".number_format((int)$draft['price'])." تومان";
    $kb=['inline_keyboard'=>[[['text'=>'تأیید و ساخت نماینده','callback_data'=>'reseller_approve_'.$draft['id']],['text'=>'رد رسید','callback_data'=>'reseller_reject_'.$draft['id']]]]];
-   telegram('sendPhoto',['chat_id'=>$admin,'photo'=>$fileId,'caption'=>$caption,'parse_mode'=>'HTML','reply_markup'=>json_encode($kb,JSON_UNESCAPED_UNICODE)],$APIKEY);
+   telegram('sendphoto',['chat_id'=>$admin,'photo'=>$fileId,'caption'=>$caption,'parse_mode'=>'HTML','reply_markup'=>json_encode($kb,JSON_UNESCAPED_UNICODE)],$APIKEY);
   }
   sendmessage($from_id,'رسید ثبت شد و برای مدیر ارسال گردید. پس از بررسی، نتیجه برایت ارسال می‌شود.');return true;
  }
