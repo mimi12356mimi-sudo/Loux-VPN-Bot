@@ -33,10 +33,10 @@ function yazidResellerSalesHandle(): bool {
  if(!isset($pdo)||!isset($ApiToken)||!isset($from_id)) return false;
  yazidResellerSalesEnsure($pdo);
  $panelStmt=$pdo->prepare("SELECT * FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1");$panelStmt->execute([$ApiToken]);$panel=$panelStmt->fetch(PDO::FETCH_ASSOC);
- $mainAdmins=[]; try{$mainAdmins=select('admin','id_admin','rule','administrator','FETCH_COLUMN');}catch(Throwable $e){} $isAdmin=in_array((string)$from_id,array_map('strval',array_merge((array)($admin_ids??[]),(array)($admin_idsmain??[]),(array)$mainAdmins)),true);
+ $registeredAdmin=false; try{$registeredAdmin=select('admin','*','id_admin',$from_id,'select');}catch(Throwable $e){} $mainAdmins=[]; try{$mainAdmins=select('admin','id_admin','rule','administrator','FETCH_COLUMN');}catch(Throwable $e){} $isAdmin=($registeredAdmin!==false && is_array($registeredAdmin) && !empty($registeredAdmin['id_admin'])) || in_array((string)$from_id,array_map('strval',array_merge((array)($admin_ids??[]),(array)($admin_idsmain??[]),(array)$mainAdmins)),true);
  $cb=(string)($datain??''); $incoming=(string)($text??'');
  if($isAdmin){
-  if($incoming!=='' && yazidNormalizeReplyMenuLabel($incoming)===yazidNormalizeReplyMenuLabel('⚙️ تنظیم فروش نمایندگی')){
+  if($incoming!=='' && yazidNormalizeReplyMenuLabel($incoming)===yazidNormalizeReplyMenuLabel('⚙️ تنظیم فروش پنل نماینده')){
    $pdo->prepare("INSERT INTO yazid_reseller_sales_setup_state (bot_token,admin_id,step,data_json) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE step=VALUES(step),data_json=VALUES(data_json)")->execute([$ApiToken,$from_id,'type','{}']);
    sendmessage($from_id,'نوع پنل اصلی را انتخاب کن.',json_encode(['inline_keyboard'=>[[['text'=>'VPN-UI','callback_data'=>'reseller_setup_type_vpn_ui'],['text'=>'PasarGuard','callback_data'=>'reseller_setup_type_pasarguard']],[['text'=>'لغو','callback_data'=>'reseller_setup_cancel']]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
   }
