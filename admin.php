@@ -2036,9 +2036,9 @@ elseif ($datain == "systemsms") {
         $text = (string) $selectedPanel['name_panel'];
     }
     savedata("save", "Location", $text);
-    if ($setting['statuscategorygenral'] == "oncategorys") {
+    if ((int) $pdo->query("SELECT COUNT(*) FROM category")->fetchColumn() > 0) {
         $productCategoryKeyboard = ['inline_keyboard' => []];
-        $productCategoryRows = $pdo->query("SELECT id, remark FROM category ORDER BY display_order, id")->fetchAll(PDO::FETCH_ASSOC);
+        $productCategoryRows = $pdo->query("SELECT id, remark FROM category ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
         foreach ($productCategoryRows as $productCategoryRow) {
             $productCategoryKeyboard['inline_keyboard'][] = [[
                 'text' => mb_substr(trim(stripCustomEmojiTags((string) $productCategoryRow['remark'])), 0, 60),
@@ -2488,7 +2488,7 @@ elseif ($datain == "systemsms") {
     }
     update('user', 'Processing_value_one', $deleteCategoryName, 'id', $from_id);
     step('remove-product-list', $from_id);
-    $deleteProductSql = "SELECT id, name_product FROM product WHERE (? = '__ALL__' OR Location = ? OR Location = '/all')";
+    $deleteProductSql = "SELECT id, name_product, price_product, Volume_constraint, Service_time FROM product WHERE (? = '__ALL__' OR Location = ? OR Location = '/all')";
     $deleteProductParams = [$deletePanelName, $deletePanelName];
     if ($deleteCategoryName === '__NONE__') {
         $deleteProductSql .= " AND (category IS NULL OR category = '')";
@@ -2502,7 +2502,7 @@ elseif ($datain == "systemsms") {
     $deleteProductKeyboard = ['inline_keyboard' => []];
     while ($deleteProductRow = $deleteProductQuery->fetch(PDO::FETCH_ASSOC)) {
         $deleteProductKeyboard['inline_keyboard'][] = [[
-            'text' => (string) $deleteProductRow['name_product'],
+            'text' => mb_substr((string) $deleteProductRow['name_product'] . ' | ' . number_format((float) ($deleteProductRow['price_product'] ?? 0)) . ' تومان | ' . (string) ($deleteProductRow['Volume_constraint'] ?? '0') . ' GB / ' . (string) ($deleteProductRow['Service_time'] ?? '0') . ' روز', 0, 60),
             'callback_data' => 'admin_delete_product_' . (int) $deleteProductRow['id'],
         ]];
     }
@@ -3076,6 +3076,21 @@ elseif ($datain == "systemsms") {
     }
     $user['limit_usertest'] = $user['test_limit_override'] ?? $user['limit_usertest'];
     $textinfouser = sprintf($textbotlang['Admin']['manageUser']['infoSummary'], $user['User_Status'], $user['username'], $id_user, $id_user, $user['codeInvitation'], $userjoin, $lastmessage, $user['limit_usertest'], $roll_Status, $user['number'], $user['agent'], $user['affiliatescount'], $user['affiliates'], $userverify, $showcart, $user['score'], $sumvolume['SUM(Volume)'], $text_expie_agent, $displayUserBalance, $dayListSell['COUNT(*)'], $balanceall['SUM(price)'], $subbuyuser['SUM(price_product)'], $user['pricediscount'], $listhours, $suminvoicehours, $listmonth, $suminvoicemonth);
+    // Guarantee the wallet amount is visible even if a customized language
+    // template has a missing or shifted balance placeholder.
+    $balanceLineReplaced = 0;
+    $textinfouser = preg_replace_callback(
+        '/^🔰\\s*موجودی کاربر\\s*:\\s*.*$/mu',
+        static function () use ($displayUserBalance): string {
+            return '🔰 موجودی کاربر : ' . $displayUserBalance . ' تومان';
+        },
+        $textinfouser,
+        1,
+        $balanceLineReplaced
+    );
+    if ($balanceLineReplaced === 0) {
+        $textinfouser .= "\n🔰 موجودی کاربر : " . $displayUserBalance . " تومان";
+    }
     if (isset($datain[0]) && $datain[0] == "u") {
         telegram('answerCallbackQuery', array(
             'callback_query_id' => $callback_query_id,
