@@ -2,6 +2,7 @@
 require_once __DIR__ . '/inc/config.php';
 require_once __DIR__ . '/inc/icons.php';
 require_auth();
+require_once __DIR__ . '/../vpnbot/Default/reseller_sales.php';
 
 $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_panel (
  bot_token varchar(191) NOT NULL PRIMARY KEY, panel_type varchar(32) NOT NULL DEFAULT 'vpn_ui',
@@ -96,16 +97,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $packagesQ=$pdo->prepare("SELECT * FROM yazid_reseller_sales_packages WHERE bot_token=? ORDER BY id DESC");$packagesQ->execute([$botToken]);$packages=$packagesQ->fetchAll(PDO::FETCH_ASSOC);
 $ordersQ=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE bot_token=? ORDER BY id DESC LIMIT 50");$ordersQ->execute([$botToken]);$orders=$ordersQ->fetchAll(PDO::FETCH_ASSOC);
 $pageTitle='فروش پنل نمایندگی';$pageLede='اتصال VPN-UI، تعریف بسته‌ها و بررسی سفارش‌های نمایندگی';$activeNav='reseller_sales';include __DIR__.'/inc/layout_head.php';
-function h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+function yazidResellerSalesH($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 ?>
-<?php if($notice):?><div class="card" style="margin-bottom:14px"><?=h($notice)?></div><?php endif;?>
-<?php if($error):?><div class="card" style="margin-bottom:14px;border-color:#d45a6b"><?=h($error)?></div><?php endif;?>
+<?php if($notice):?><div class="card" style="margin-bottom:14px"><?=yazidResellerSalesH($notice)?></div><?php endif;?>
+<?php if($error):?><div class="card" style="margin-bottom:14px;border-color:#d45a6b"><?=yazidResellerSalesH($error)?></div><?php endif;?>
 <div class="card fade-up" style="margin-bottom:16px"><div class="card-body">
 <h2>اتصال پنل VPN-UI</h2><p class="field-hint">VPN-UI از نشست ورود خود پنل استفاده می‌کند و API Key لازم ندارد. Inbound IDها را با کاما جدا کن.</p>
 <form method="post"><input type="hidden" name="_csrf" value="<?=h(csrf_token())?>"><input type="hidden" name="action" value="save_panel">
 <div class="two-col">
-<label class="field"><span>آدرس پنل</span><input class="input" type="url" name="panel_url" value="<?=h($panelRow['panel_url'])?>" required></label>
-<label class="field"><span>نام کاربری مدیر</span><input class="input" name="panel_username" value="<?=h($panelRow['panel_username'])?>" required></label>
+<label class="field"><span>آدرس پنل</span><input class="input" type="url" name="panel_url" value="<?=yazidResellerSalesH($panelRow['panel_url'])?>" required></label>
+<label class="field"><span>نام کاربری مدیر</span><input class="input" name="panel_username" value="<?=yazidResellerSalesH($panelRow['panel_username'])?>" required></label>
 <label class="field"><span>رمز مدیر (خالی = بدون تغییر)</span><input class="input" type="password" name="panel_password" autocomplete="new-password"></label>
 <label class="field"><span>Inbound IDهای مجاز</span><input class="input" name="inbound_ids" value="<?=h(implode(',',json_decode((string)$panelRow['inbound_ids'],true)?:[]))?>" placeholder="1,2,3" required></label>
 </div><label style="display:block;margin:12px 0"><input type="checkbox" name="menu_enabled" value="1" <?=!empty($panelRow['menu_enabled'])?'checked':''?>> نمایش «خرید پنل نمایندگی» در منوی اصلی</label><button class="btn btn-primary">ذخیره اتصال و تنظیمات</button></form></div></div>
@@ -115,12 +116,12 @@ function h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 <label class="field"><span>قیمت (تومان)</span><input class="input" type="number" min="1" name="price" required></label><label class="field"><span>Inbound IDهای این بسته</span><input class="input" name="inbound_ids" placeholder="1,2" required></label>
 <label class="field"><span>روز به‌ازای هر GB (اختیاری)</span><input class="input" type="number" min="0" name="days_per_gb" value="0"></label><label class="field"><span>حداقل GB ساخت کلاینت</span><input class="input" type="number" min="1" name="min_create_gb" value="1"></label>
 <label class="field"><span>حداقل GB افزایش کلاینت</span><input class="input" type="number" min="1" name="min_add_gb" value="1"></label></div><button class="btn btn-primary" style="margin-top:12px">افزودن بسته</button></form>
-<?php foreach($packages as $p):?><div style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--bd)"><div><b><?=h($p['title'])?></b><div class="field-hint"><?=number_format((int)$p['quota_gb'])?> GB · <?=number_format((int)$p['price'])?> تومان · Inbound <?=h($p['inbound_ids'])?></div></div><form method="post"><input type="hidden" name="_csrf" value="<?=h(csrf_token())?>"><input type="hidden" name="action" value="delete_package"><input type="hidden" name="id" value="<?=(int)$p['id']?>"><button class="btn btn-ghost" onclick="return confirm('حذف بسته؟')">حذف</button></form></div><?php endforeach;?>
+<?php foreacyazidResellerSalesH($packages as $p):?><div style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--bd)"><div><b><?=yazidResellerSalesH($p['title'])?></b><div class="field-hint"><?=number_format((int)$p['quota_gb'])?> GB · <?=number_format((int)$p['price'])?> تومان · Inbound <?=yazidResellerSalesH($p['inbound_ids'])?></div></div><form method="post"><input type="hidden" name="_csrf" value="<?=h(csrf_token())?>"><input type="hidden" name="action" value="delete_package"><input type="hidden" name="id" value="<?=(int)$p['id']?>"><button class="btn btn-ghost" onclick="return confirm('حذف بسته؟')">حذف</button></form></div><?php endforeach;?>
 </div></div>
 <div class="card fade-up"><div class="card-body"><h2>سفارش‌های نمایندگی</h2>
 <?php if(!$orders):?><p class="field-hint">سفارشی ثبت نشده است.</p><?php endif;?>
-<?php foreach($orders as $o):?><div style="padding:14px 0;border-bottom:1px solid var(--bd)"><b>#<?=(int)$o['id']?> · <?=h($o['package_title'])?></b><div class="field-hint">کاربر <?=(int)$o['user_id']?> · <?=h($o['username'])?> · <?=number_format((int)$o['price'])?> تومان · وضعیت: <?=h($o['status'])?></div>
-<?php if($o['receipt_file_id']):?><div class="field-hint">شناسه رسید تلگرام: <?=h($o['receipt_file_id'])?></div><?php endif;?>
+<?php foreacyazidResellerSalesH($orders as $o):?><div style="padding:14px 0;border-bottom:1px solid var(--bd)"><b>#<?=(int)$o['id']?> · <?=yazidResellerSalesH($o['package_title'])?></b><div class="field-hint">کاربر <?=(int)$o['user_id']?> · <?=yazidResellerSalesH($o['username'])?> · <?=number_format((int)$o['price'])?> تومان · وضعیت: <?=yazidResellerSalesH($o['status'])?></div>
+<?php if($o['receipt_file_id']):?><div class="field-hint">شناسه رسید تلگرام: <?=yazidResellerSalesH($o['receipt_file_id'])?></div><?php endif;?>
 <?php if($o['status']==='pending'):?><form method="post" style="display:flex;gap:8px;margin-top:8px"><input type="hidden" name="_csrf" value="<?=h(csrf_token())?>"><input type="hidden" name="action" value="review_order"><input type="hidden" name="id" value="<?=(int)$o['id']?>"><button class="btn btn-primary" name="decision" value="approve">تأیید و ساخت نماینده</button><button class="btn btn-ghost" name="decision" value="reject">رد رسید</button></form><?php endif;?></div><?php endforeach;?>
 </div></div>
 <?php include __DIR__.'/inc/layout_foot.php'; ?>

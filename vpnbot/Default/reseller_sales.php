@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 function yazidResellerSalesEnsure(PDO $pdo): void {
+ static $ready = false; if ($ready) return; $ready = true;
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_panel (bot_token varchar(191) NOT NULL PRIMARY KEY,panel_type varchar(32) NOT NULL DEFAULT 'vpn_ui',panel_url varchar(500) NOT NULL,panel_username varchar(191) NOT NULL,panel_password text NOT NULL,inbound_ids text NOT NULL,enabled tinyint(1) NOT NULL DEFAULT 0,menu_enabled tinyint(1) NOT NULL DEFAULT 0,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_packages (id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,bot_token varchar(191) NOT NULL,title varchar(191) NOT NULL,quota_gb int unsigned NOT NULL,price bigint unsigned NOT NULL,inbound_ids text NOT NULL,days_per_gb int unsigned NOT NULL DEFAULT 0,min_create_gb int unsigned NOT NULL DEFAULT 1,min_add_gb int unsigned NOT NULL DEFAULT 1,enabled tinyint(1) NOT NULL DEFAULT 1,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,KEY idx_reseller_pkg_bot(bot_token,enabled)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_orders (id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,bot_token varchar(191) NOT NULL,user_id bigint NOT NULL,package_id bigint unsigned NOT NULL,package_title varchar(191) NOT NULL,quota_gb int unsigned NOT NULL,price bigint unsigned NOT NULL,inbound_ids text NOT NULL,username varchar(64) NOT NULL,password_value varchar(128) NOT NULL,receipt_file_id varchar(512) DEFAULT NULL,status varchar(24) NOT NULL DEFAULT 'draft',panel_username varchar(64) DEFAULT NULL,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,reviewed_at timestamp NULL DEFAULT NULL,KEY idx_reseller_order_bot(bot_token,status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
@@ -16,8 +17,8 @@ function yazidResellerSalesHandle(): bool {
  if(!isset($pdo)||!isset($ApiToken)||!isset($from_id)) return false;
  yazidResellerSalesEnsure($pdo);
  $panelStmt=$pdo->prepare("SELECT * FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1");$panelStmt->execute([$ApiToken]);$panel=$panelStmt->fetch(PDO::FETCH_ASSOC);
- $isAdmin=in_array((string)$from_id,array_map('strval',array_merge((array)($admin_ids??[]),(array)($admin_idsmain??[]))),true);
- $cb=(string)($datain??'');
+ $mainAdmins=[]; try{$mainAdmins=select('admin','id_admin','rule','administrator','FETCH_COLUMN');}catch(Throwable $e){} $isAdmin=in_array((string)$from_id,array_map('strval',array_merge((array)($admin_ids??[]),(array)($admin_idsmain??[]),(array)$mainAdmins)),true);
+ $cb=(string)($datain??''); $incoming=(string)($text??''); if($incoming!=='' && yazidNormalizeReplyMenuLabel($incoming)===yazidNormalizeReplyMenuLabel('🛍 خرید پنل نمایندگی')) $cb='reseller_buy';
  if($cb==='reseller_buy'){
   if(!$panel||empty($panel['menu_enabled'])){sendmessage($from_id,'در حال حاضر فروش پنل نمایندگی فعال نیست.');return true;}
   $q=$pdo->prepare("SELECT id,title,quota_gb,price FROM yazid_reseller_sales_packages WHERE bot_token=? AND enabled=1 ORDER BY id");$q->execute([$ApiToken]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
@@ -33,7 +34,6 @@ function yazidResellerSalesHandle(): bool {
   sendmessage($from_id,'نام کاربری دلخواه نمایندگی را بفرست (فقط حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط؛ حداقل ۳ کاراکتر). برای لغو /cancel');return true;
  }
  $stateQ=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE bot_token=? AND user_id=? AND status IN ('username','password','receipt') ORDER BY id DESC LIMIT 1");$stateQ->execute([$ApiToken,$from_id]);$draft=$stateQ->fetch(PDO::FETCH_ASSOC);
- $incoming=(string)($text??'');
  if($incoming==='/cancel'&&$draft){$pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE id=?")->execute([$draft['id']]);sendmessage($from_id,'سفارش لغو شد.');return true;}
  if($draft&&$draft['status']==='username'&&$incoming!==''){
   if(!preg_match('/^[A-Za-z0-9._-]{3,64}$/',$incoming)){sendmessage($from_id,'نام کاربری معتبر نیست؛ دوباره بفرست.');return true;}
