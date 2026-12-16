@@ -6,6 +6,7 @@ $bot=file_get_contents($root.'/vpnbot/Default/reseller_sales.php');
 $keyboard=file_get_contents($root.'/vpnbot/Default/keyboard.php');
 $index=file_get_contents($root.'/vpnbot/Default/index.php');
 $adapter=file_get_contents($root.'/panels/Api/vpn_ui_reseller.php');
+$pasar=file_get_contents($root.'/panels/Api/pasarguard_reseller.php');
 $checks=[
  'admin can save a VPN-UI session connection and reseller packages'=>str_contains($admin,'save_panel')&&str_contains($admin,'add_package')&&str_contains($admin,'quota_gb')&&str_contains($admin,'inbound_ids'),
  'admin can approve or reject receipt orders'=>str_contains($admin,'review_order')&&str_contains($admin,'decision')&&str_contains($admin,'approve')&&str_contains($admin,'reject'),
@@ -16,6 +17,11 @@ $checks=[
  'main menu item is independently controlled by panel setting'=>str_contains($keyboard,'menu_enabled')&&str_contains($keyboard,'text_reseller_sales'),
  'customer menu text is routed to reseller purchase workflow'=>str_contains($index,"'خرید پنل نمایندگی' => 'reseller_buy'")&&str_contains($index,'yazidResellerSalesHandle()'),
  'VPN-UI uses session-authenticated native reseller routes'=>str_contains($adapter,'/panel/resellers/add')&&str_contains($adapter,'CURLOPT_COOKIEFILE')&&str_contains($adapter,'inboundIds='),
+ 'PasarGuard creates a scoped reseller admin role'=>str_contains($pasar,'/api/admin/token')&&str_contains($pasar,'/api/admin-role')&&str_contains($pasar,'allowed_group_ids')&&str_contains($pasar,'max_users'),
+ 'admin panel exposes both native reseller-capable panels'=>str_contains($admin,'value="vpn_ui"')&&str_contains($admin,'value="pasarguard"')&&str_contains($admin,'yazidPasarGuardGroups'),
+ 'customer bot supports PasarGuard approval and random password'=>str_contains($bot,'yazidPasarGuardCreateReseller')&&str_contains($bot,'reseller_random_password_'),
+ 'main menu visibility can be independently configured'=>str_contains($admin,'save_main_menu')&&str_contains($keyboard,'yazid_main_menu_visibility')&&str_contains($keyboard,'unset($keyboarddate[$menuItem[\'button_key\']])'),
+ 'PasarGuard max-user package limits are persisted to orders'=>str_contains($admin,'max_users')&&str_contains($bot,'max_users')&&str_contains($pasar,"'max_users'=>$maxUsers"),
 ];
 foreach($checks as $name=>$ok){if(!$ok){fwrite(STDERR,"FAIL: $name\n");exit(1);}}
 echo "OK: reseller sales workflow contract\n";

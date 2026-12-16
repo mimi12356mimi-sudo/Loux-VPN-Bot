@@ -40,6 +40,7 @@ if (!is_array($admin_idsmain)) {
 if (!in_array($from_id, $admin_ids_decoded) && !in_array($from_id, $admin_idsmain)) {
     unset($keyboarddate['text_Admin']);
 }
+try{$menuVisibility=$pdo->prepare('SELECT button_key,enabled FROM yazid_main_menu_visibility WHERE bot_token=?');$menuVisibility->execute([$ApiToken]);foreach($menuVisibility->fetchAll(PDO::FETCH_ASSOC) as $menuItem){if((int)$menuItem['enabled']===0)unset($keyboarddate[$menuItem['button_key']]);}}catch(Throwable $e){error_log('YAZID main menu visibility: '.$e->getMessage());}
 // The reseller storefront uses a persistent ReplyKeyboard so its main
 // buttons stay at the bottom of Telegram instead of being attached inline.
 $keyboard = ['keyboard' => [], 'resize_keyboard' => true, 'one_time_keyboard' => false, 'is_persistent' => true];
