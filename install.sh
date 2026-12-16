@@ -3409,7 +3409,7 @@ function update_bot() {
         || { show_step_error; echo -e "\e[93mWarning: some existing reseller bot runtime files could not be updated.\033[0m"; }
     run_step "Restoring factory-created bots" "restore_factory_bots '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[91mError: Failed to restore factory bots. Backup: ${FACTORY_BOTS_BACKUP}\033[0m"; }
-    run_step "Updating keyboard editor in existing factory bots" "sync_factory_keyboard_editor_files '$BOT_DIR'" \
+    run_step "Updating reseller sales and main menu in existing factory bots" "sync_factory_keyboard_editor_files '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[93mWarning: some factory bot keyboard editor files could not be updated.\033[0m"; }
     run_step "Updating Mini App verification for all existing bots" "sync_all_miniapp_verify_apis '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[93mWarning: some bot Mini App verifiers could not be updated.\033[0m"; }
