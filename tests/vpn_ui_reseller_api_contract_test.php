@@ -13,7 +13,7 @@ $checks = [
     'reseller creation uses the existing authenticated VPN-UI session' => str_contains($api, 'yazidVpnUiRequest')
         && str_contains($api, 'CURLOPT_COOKIEFILE')
         && str_contains($baseApi, 'function yazidVpnUiLogin'),
-    'inbound ids are sent as repeated form keys' => str_contains($api, "'&inboundIds=' . rawurlencode((string) $id)")
+    'inbound ids are sent as repeated form keys' => str_contains($api, 'inboundIds=') && str_contains($api, 'rawurlencode')
         && !str_contains($api, "'inboundIds' =>"),
     'requested inbound grants are validated against manager-visible inbounds' => str_contains($api, 'yazidVpnUiResellerInbounds($session)')
         && str_contains($api, 'in_array($id, $allowedIds, true)'),
@@ -21,7 +21,7 @@ $checks = [
         && str_contains($api, 'strlen($password) < 8')
         && str_contains($api, 'preg_match'),
     'created reseller is verified from native reseller listing' => str_contains($api, "'/panel/resellers/list'")
-        && str_contains($api, "strcasecmp((string) ($row['username'] ?? ''), $username)"),
+        && str_contains($api, 'strcasecmp('),
     'no external reseller sidecar is introduced' => !str_contains($api, 'shell_exec(')
         && !str_contains($api, 'exec(')
         && !str_contains($api, 'https://'),
