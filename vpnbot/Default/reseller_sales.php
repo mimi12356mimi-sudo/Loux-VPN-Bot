@@ -35,11 +35,28 @@ function yazidResellerSalesHandle(): bool {
  $panelStmt=$pdo->prepare("SELECT * FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1");$panelStmt->execute([$ApiToken]);$panel=$panelStmt->fetch(PDO::FETCH_ASSOC);
  $registeredAdmin=false; try{$registeredAdmin=select('admin','*','id_admin',$from_id,'select');}catch(Throwable $e){} $mainAdmins=[]; try{$mainAdmins=select('admin','id_admin','rule','administrator','FETCH_COLUMN');}catch(Throwable $e){} $isAdmin=($registeredAdmin!==false && is_array($registeredAdmin) && !empty($registeredAdmin['id_admin'])) || in_array((string)$from_id,array_map('strval',array_merge((array)($admin_ids??[]),(array)($admin_idsmain??[]),(array)$mainAdmins)),true);
  $cb=(string)($datain??''); $incoming=(string)($text??'');
- if($isAdmin){
-  if($incoming!=='' && yazidNormalizeReplyMenuLabel($incoming)===yazidNormalizeReplyMenuLabel('⚙️ تنظیم فروش پنل نماینده')){
-   $pdo->prepare("INSERT INTO yazid_reseller_sales_setup_state (bot_token,admin_id,step,data_json) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE step=VALUES(step),data_json=VALUES(data_json)")->execute([$ApiToken,$from_id,'type','{}']);
-   sendmessage($from_id,'نوع پنل اصلی را انتخاب کن.',json_encode(['inline_keyboard'=>[[['text'=>'VPN-UI','callback_data'=>'reseller_setup_type_vpn_ui'],['text'=>'PasarGuard','callback_data'=>'reseller_setup_type_pasarguard']],[['text'=>'لغو','callback_data'=>'reseller_setup_cancel']]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
+ $normalizedIncoming=$incoming!==''?yazidNormalizeReplyMenuLabel($incoming):'';
+ $setupLabel=yazidNormalizeReplyMenuLabel('تنظیم فروش پنل نماینده');
+ $isSetupRequest=$normalizedIncoming!=='' && (
+  $normalizedIncoming===$setupLabel ||
+  (function_exists('mb_strpos')?mb_strpos($normalizedIncoming,$setupLabel,0,'UTF-8')!==false:strpos($normalizedIncoming,$setupLabel)!==false)
+ );
+ if($isSetupRequest){
+  if(!$isAdmin){
+   error_log('YAZID reseller setup button pressed by non-admin id='.$from_id.' bot='.substr((string)$ApiToken,-8));
+   sendmessage($from_id,'⛔ دسترسی این بخش فقط برای مدیر ربات فعال است.',null,'HTML');
+   return true;
   }
+  try {
+   $pdo->prepare("INSERT INTO yazid_reseller_sales_setup_state (bot_token,admin_id,step,data_json) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE step=VALUES(step),data_json=VALUES(data_json)")->execute([$ApiToken,$from_id,'type','{}']);
+   sendmessage($from_id,'نوع پنل اصلی را انتخاب کن.',json_encode(['inline_keyboard'=>[[['text'=>'VPN-UI','callback_data'=>'reseller_setup_type_vpn_ui'],['text'=>'PasarGuard','callback_data'=>'reseller_setup_type_pasarguard']],[['text'=>'لغو','callback_data'=>'reseller_setup_cancel']]]],JSON_UNESCAPED_UNICODE),'HTML');
+  } catch (Throwable $e) {
+   error_log('YAZID reseller setup start failed: '.$e->getMessage());
+   sendmessage($from_id,'❌ شروع تنظیم پنل انجام نشد. خطای پایگاه داده ثبت شد؛ دوباره تلاش کن.',null,'HTML');
+  }
+  return true;
+ }
+ if($isAdmin){
   $setupQ=$pdo->prepare('SELECT * FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=? LIMIT 1');$setupQ->execute([$ApiToken,$from_id]);$setup=$setupQ->fetch(PDO::FETCH_ASSOC);
   if($cb==='reseller_setup_cancel'){$pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$ApiToken,$from_id]);sendmessage($from_id,'تنظیمات لغو شد.');return true;}
   if(preg_match('/^reseller_setup_type_(vpn_ui|pasarguard)$/',$cb,$tm)){
