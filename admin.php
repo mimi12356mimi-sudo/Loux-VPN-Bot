@@ -2036,7 +2036,7 @@ elseif ($datain == "systemsms") {
         $text = (string) $selectedPanel['name_panel'];
     }
     savedata("save", "Location", $text);
-    if ($setting['statuscategorygenral'] == "oncategorys") {
+    if ((int) $pdo->query("SELECT COUNT(*) FROM category")->fetchColumn() > 0) {
         $productCategoryKeyboard = ['inline_keyboard' => []];
         $productCategoryRows = $pdo->query("SELECT id, remark FROM category ORDER BY display_order, id")->fetchAll(PDO::FETCH_ASSOC);
         foreach ($productCategoryRows as $productCategoryRow) {
@@ -2488,7 +2488,7 @@ elseif ($datain == "systemsms") {
     }
     update('user', 'Processing_value_one', $deleteCategoryName, 'id', $from_id);
     step('remove-product-list', $from_id);
-    $deleteProductSql = "SELECT id, name_product FROM product WHERE (? = '__ALL__' OR Location = ? OR Location = '/all')";
+    $deleteProductSql = "SELECT id, name_product, price_product, Volume_constraint, Service_time FROM product WHERE (? = '__ALL__' OR Location = ? OR Location = '/all')";
     $deleteProductParams = [$deletePanelName, $deletePanelName];
     if ($deleteCategoryName === '__NONE__') {
         $deleteProductSql .= " AND (category IS NULL OR category = '')";
@@ -2502,7 +2502,7 @@ elseif ($datain == "systemsms") {
     $deleteProductKeyboard = ['inline_keyboard' => []];
     while ($deleteProductRow = $deleteProductQuery->fetch(PDO::FETCH_ASSOC)) {
         $deleteProductKeyboard['inline_keyboard'][] = [[
-            'text' => (string) $deleteProductRow['name_product'],
+            'text' => mb_substr((string) $deleteProductRow['name_product'] . ' | ' . number_format((float) ($deleteProductRow['price_product'] ?? 0)) . ' تومان | ' . (string) ($deleteProductRow['Volume_constraint'] ?? '0') . ' GB / ' . (string) ($deleteProductRow['Service_time'] ?? '0') . ' روز', 0, 60),
             'callback_data' => 'admin_delete_product_' . (int) $deleteProductRow['id'],
         ]];
     }
