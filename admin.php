@@ -2831,6 +2831,12 @@ elseif ($datain == "systemsms") {
         $sumvolume = $__q40->fetch(PDO::FETCH_ASSOC);
     }
     $user = select("user", "*", "id", $id_user, "select");
+    // Read the balance directly so cached user rows cannot show an outdated
+    // or empty wallet value in the admin's user lookup summary.
+    $freshBalanceQuery = $pdo->prepare("SELECT Balance FROM user WHERE id = ? LIMIT 1");
+    $freshBalanceQuery->execute([$id_user]);
+    $freshBalance = $freshBalanceQuery->fetchColumn();
+    $user['Balance'] = $freshBalance !== false && $freshBalance !== null ? number_format((float) $freshBalance, 0) : '0';
     $roll_Status = [
         '1' => $textbotlang['Admin']['manageUser']['acceptedPhone'],
         '0' => $textbotlang['Admin']['manageUser']['failedPhone'],
