@@ -69,6 +69,7 @@ function yazidResellerSalesHandle(): bool {
     $allowed=array_column($data['available_scopes']??[],'id');$ids=array_values(array_intersect($ids,$allowed));
     if(!$ids){sendmessage($from_id,'حداقل یک شناسه معتبر از فهرست بالا بفرست.');return true;}
     $pdo->prepare("INSERT INTO yazid_reseller_sales_panel (bot_token,panel_type,panel_url,public_url,panel_username,panel_password,inbound_ids,enabled,menu_enabled) VALUES (?,?,?,?,?,?,?,1,1) ON DUPLICATE KEY UPDATE panel_type=VALUES(panel_type),panel_url=VALUES(panel_url),public_url=VALUES(public_url),panel_username=VALUES(panel_username),panel_password=VALUES(panel_password),inbound_ids=VALUES(inbound_ids),enabled=1,menu_enabled=1")->execute([$ApiToken,$data['panel_type'],$data['panel_url'],$data['public_url'],$data['panel_username'],$data['panel_password'],json_encode($ids)]);
+    $pdo->prepare('INSERT INTO yazid_main_menu_visibility (bot_token,button_key,enabled) VALUES (?,?,1) ON DUPLICATE KEY UPDATE enabled=1')->execute([$ApiToken,'text_reseller_sales']);
     $pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$ApiToken,$from_id]);
     sendmessage($from_id,'اتصال پنل ذخیره شد و خرید نمایندگی فعال شد. حالا محصول موردنظر را در بخش محصولات برای فروش نمایندگی فعال کن و بسته‌اش را بساز.');return true;
    }else{$next=$step;$prompt='مقدار را دوباره بفرست.';}
