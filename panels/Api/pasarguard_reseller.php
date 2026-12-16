@@ -38,6 +38,7 @@ function yazidPasarGuardCreateReseller(array $session,array $spec): array {
  $groups=yazidPasarGuardGroups($session);if(empty($groups['ok']))return $groups;
  $valid=[];foreach($groups['groups'] as $g){if(in_array($g['id'],$groupIds,true)&&!$g['is_disabled'])$valid[]=$g['id'];}
  if(count($valid)!==count($groupIds))return ['ok'=>false,'msg'=>'یک یا چند گروه انتخاب‌شده وجود ندارد یا غیرفعال است.'];
+ $quotaBytes=$quotaGb*1024*1024*1024;
  $roleName='yzr_'.substr(hash('sha256',$username.'|'.implode(',',$valid).'|'.$maxUsers.'|'.$quotaGb),0,28);
  $roleList=yazidPasarGuardRequest($session,'GET','/api/admin-roles',['limit'=>1000]);
  if(empty($roleList['ok']))return $roleList;
@@ -49,7 +50,7 @@ function yazidPasarGuardCreateReseller(array $session,array $spec): array {
    'groups'=>['read'=>true,'read_simple'=>true],
    'templates'=>['read'=>true,'read_simple'=>true],
    'client_templates'=>['read'=>true,'read_simple'=>true],
-  ],'limits'=>['max_users'=>$maxUsers,'data_limit_min'=>0,'data_limit_max'=>$quotaGb*1000000000],
+  ],'limits'=>['max_users'=>$maxUsers,'data_limit_min'=>0,'data_limit_max'=>$quotaBytes],
   'features'=>['can_use_reset_strategy'=>true,'can_use_next_plan'=>true],
   'access'=>['require_template'=>false,'allowed_template_ids'=>null,'allowed_group_ids'=>$valid],
   'hwid'=>[],'disabled_when_limited'=>true,'disconnect_users_when_limited'=>true,'disconnect_users_when_disabled'=>true];
@@ -58,7 +59,7 @@ function yazidPasarGuardCreateReseller(array $session,array $spec): array {
   $roleId=(int)($made['data']['id']??0);
   if($roleId<1)return ['ok'=>false,'msg'=>'نقش محدود نماینده ساخته شد اما شناسه نقش دریافت نشد.'];
  }
- $created=yazidPasarGuardRequest($session,'POST','/api/admin',['username'=>$username,'password'=>$password,'role_id'=>$roleId,'data_limit'=>$quotaGb*1000000000,'status'=>'active','note'=>'YAZID reseller sales']);
+ $created=yazidPasarGuardRequest($session,'POST','/api/admin',['username'=>$username,'password'=>$password,'role_id'=>$roleId,'data_limit'=>$quotaBytes,'status'=>'active','note'=>'YAZID reseller sales']);
  if(empty($created['ok']))return $created;
  $check=yazidPasarGuardRequest($session,'GET','/api/admins',['search'=>$username,'limit'=>1000]);
  if(empty($check['ok']))return ['ok'=>false,'created'=>true,'msg'=>'درخواست ساخت نماینده پذیرفته شد اما تأیید نهایی حساب ممکن نشد؛ قبل از تلاش مجدد پنل را بررسی کن.'];
