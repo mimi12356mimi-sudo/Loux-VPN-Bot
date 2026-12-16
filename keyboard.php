@@ -39,6 +39,7 @@ $replacements = [
     'text_extend' => $textbotlang['textbot']['extend'],
     'text_agentpanel' => $textbotlang['textbot']['agentPanel'],
     'text_requestagent' => $textbotlang['textbot']['requestAgent'],
+    'text_reseller_sales' => '🛍 خرید پنل نمایندگی',
 ];
 $temp_addtional_key = [];
 $keyboardLayout = json_decode($setting['keyboardmain'], true);
@@ -46,13 +47,22 @@ $keyboardRows = [];
 if (is_array($keyboardLayout) && isset($keyboardLayout['keyboard']) && is_array($keyboardLayout['keyboard'])) {
     $keyboardRows = $keyboardLayout['keyboard'];
 }
+require_once __DIR__ . '/vpnbot/Default/reseller_sales.php';
+yazidResellerSalesEnsure($pdo);
+$menuDisabled=[];
+try{$mv=$pdo->prepare('SELECT button_key FROM yazid_main_menu_visibility WHERE bot_token=? AND enabled=0');$mv->execute([$ApiToken]);$menuDisabled=array_fill_keys(array_map('strval',$mv->fetchAll(PDO::FETCH_COLUMN)),true);}catch(Throwable $e){}
+$rp=$pdo->prepare('SELECT menu_enabled FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1');$rp->execute([$ApiToken]);$showResellerSales=(int)$rp->fetchColumn()===1&&!isset($menuDisabled['text_reseller_sales']);
+$hasResellerButton=false;foreach($keyboardRows as $row){foreach(is_array($row)?$row:[] as $button){if(($button['text']??'')==='text_reseller_sales')$hasResellerButton=true;}}
+if($showResellerSales&&!$hasResellerButton)$keyboardRows[]=[['text'=>'text_reseller_sales']];
+if(!$showResellerSales){foreach($keyboardRows as $r=>$row){$keyboardRows[$r]=array_values(array_filter(is_array($row)?$row:[],static fn($button)=>!is_array($button)||($button['text']??'')!=='text_reseller_sales'));if(!$keyboardRows[$r])unset($keyboardRows[$r]);}$keyboardRows=array_values($keyboardRows);}
+foreach($keyboardRows as $r=>$row){$keyboardRows[$r]=array_values(array_filter($row,static fn($button)=>!is_array($button)||!isset($menuDisabled[(string)($button['text']??'')])));if(!$keyboardRows[$r])unset($keyboardRows[$r]);}$keyboardRows=array_values($keyboardRows);
 $agentPanelAllowed = $users['agent'] != "f";
 $agentRequestAllowed = $users['agent'] == "f";
 $inlineMainReady = true;
 $inlineMainActions = [
     'text_sell', 'accountwallet', 'text_Tariff_list', 'text_wheel_luck',
     'text_affiliates', 'text_extend', 'text_support', 'text_Purchased_services',
-    'text_help', 'text_usertest', 'text_agentpanel', 'text_requestagent',
+    'text_help', 'text_usertest', 'text_agentpanel', 'text_requestagent', 'text_reseller_sales',
 ];
 foreach ($keyboardRows as $inlineRow) {
     foreach (is_array($inlineRow) ? $inlineRow : [] as $inlineButton) {
@@ -127,6 +137,7 @@ if ($useInlineMain && $inlineMainReady && !empty($keyboardRows)) {
             if ($keyboard['text'] == "text_agentpanel") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "agentpanel";
             }
+            if ($keyboard['text'] == "text_reseller_sales") { $trace_keyboard[$key][$keyboard_key]['callback_data'] = "reseller_buy"; }
             if ($keyboard['text'] == "text_requestagent") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "requestagent";
             }
@@ -136,7 +147,7 @@ if ($useInlineMain && $inlineMainReady && !empty($keyboardRows)) {
             $trace_keyboard[$key][$keyboard_key]['style'] = 'primary';
         }
     }
-    if ($admin_idss != 0) {
+    if ($admin_idss != 0 && !isset($menuDisabled['text_Admin'])) {
         $temp_addtional_key[] = ['text' => $textbotlang['Admin']['panelAdmin'], 'callback_data' => "admin", 'style' => 'primary'];
     }
     $keyboard = ['inline_keyboard' => []];
@@ -146,7 +157,7 @@ if ($useInlineMain && $inlineMainReady && !empty($keyboardRows)) {
     $keyboard['inline_keyboard'] = $keyboardcustom;
     $keyboard = json_encode($keyboard);
 } else {
-    if ($admin_idss != 0) {
+    if ($admin_idss != 0 && !isset($menuDisabled['text_Admin'])) {
         $temp_addtional_key[] = ['text' => $textbotlang['Admin']['panelAdmin']];
     }
     $keyboard = ['keyboard' => [], 'resize_keyboard' => true];

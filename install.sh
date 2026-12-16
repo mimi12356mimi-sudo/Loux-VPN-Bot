@@ -2279,7 +2279,7 @@ export -f restore_vpnbots
 sync_vpnbot_runtime_files() {
     local bot_dir="$1" source="$1/vpnbot/Default" child name file tmp failed=0
     [ -d "$source" ] || { echo "Reseller runtime template not found: $source"; return 1; }
-    local files=(admin.php index.php botapi.php keyboard.php func.php version)
+    local files=(admin.php index.php botapi.php keyboard.php func.php reseller_sales.php support_media.php version)
     shopt -s nullglob
     for child in "$bot_dir"/vpnbot/*; do
         [ -d "$child" ] || continue
@@ -2348,13 +2348,13 @@ restore_factory_bots() {
 }
 export -f restore_factory_bots
 
-# Keep the keyboard editor UI fixes in already-provisioned factory bots.
-# Customer-specific config/data are deliberately not touched.
+# Keep factory bot runtime and reseller sales files current on every `yazid update`.
+# Customer-specific config, data, and payment records are deliberately not touched.
 sync_factory_keyboard_editor_files() {
     local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child file target tmp failed=0
     [ -n "$source" ] && [ -d "$source" ] || { echo "Factory runtime source repository is unavailable"; return 1; }
     [ -d "$bot_dir/bots" ] || return 0
-    local files=(index.php panel/keyboard.php panel/js/sort_keyboard.js app/assets/index-C-2a0Dur.js)
+    local files=(admin.php index.php keyboard.php panel/reseller_sales.php panel/inc/layout_head.php vpnbot/Default/reseller_sales.php panels/Api/vpn_ui.php panels/Api/vpn_ui_reseller.php panels/Api/pasarguard_reseller.php panel/keyboard.php panel/js/sort_keyboard.js app/assets/index-C-2a0Dur.js)
     shopt -s nullglob
     for child in "$bot_dir"/bots/*; do
         [ -f "$child/config.php" ] || continue
@@ -3409,7 +3409,7 @@ function update_bot() {
         || { show_step_error; echo -e "\e[93mWarning: some existing reseller bot runtime files could not be updated.\033[0m"; }
     run_step "Restoring factory-created bots" "restore_factory_bots '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[91mError: Failed to restore factory bots. Backup: ${FACTORY_BOTS_BACKUP}\033[0m"; }
-    run_step "Updating keyboard editor in existing factory bots" "sync_factory_keyboard_editor_files '$BOT_DIR'" \
+    run_step "Updating reseller sales and main menu in existing factory bots" "sync_factory_keyboard_editor_files '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[93mWarning: some factory bot keyboard editor files could not be updated.\033[0m"; }
     run_step "Updating Mini App verification for all existing bots" "sync_all_miniapp_verify_apis '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[93mWarning: some bot Mini App verifiers could not be updated.\033[0m"; }

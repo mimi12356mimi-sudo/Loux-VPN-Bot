@@ -11,10 +11,15 @@ $Pathfiles = rtrim($rootPath . $Pathfile, '/\\') . '/';
 require_once 'config.php';
 require_once $Pathfiles . 'function.php';
 require_once $Pathfiles . 'config.php';
+setPaymentBotContext($ApiToken);
 require_once $Pathfiles . 'jdf.php';
 require_once $Pathfiles . 'panels.php';
 require_once 'func.php';
 require_once 'botapi.php';
+require_once $Pathfiles . 'panel/reseller_bot_commands.php';
+require_once $Pathfiles . 'panel/reseller_test_access.php';
+require_once $Pathfiles . 'panel/manual_store_lib.php';
+require_once __DIR__ . '/support_media.php';
 require_once 'keyboard.php';
 require_once $Pathfiles . 'vendor/autoload.php';
 $ManagePanel = new ManagePanel();
@@ -43,8 +48,7 @@ if (!function_exists('yazidNormalizeReplyMenuLabel')) {
     }
 }
 
-// Only remove an old inline keyboard for an actual callback query. A ReplyKeyboard
-// tap is a new user message and has no inline markup to edit.
+// Only remove an old inline keyboard for an actual callback query.
 if (in_array((string) $datain, ['buy', 'test', 'backorder', 'account', 'support', 'admin', 'backuser'], true) && !empty($callback_query_id) && !empty($message_id)) {
     telegram('editMessageReplyMarkup', [
         'chat_id' => $from_id,
@@ -54,6 +58,53 @@ if (in_array((string) $datain, ['buy', 'test', 'backorder', 'account', 'support'
 }
 
 $textbotlang = languagechange();
+// Tenant-scoped Telegram Stars checkout and successful-payment settlement.
+if (!empty($update['pre_checkout_query'])) {
+    $preCheckout = $update['pre_checkout_query'];
+    $preOrderId = trim((string) ($preCheckout['invoice_payload'] ?? ''));
+    $preOrder = $preOrderId !== '' ? select('payment_report', '*', 'id_order', $preOrderId, 'select') : false;
+    $preValid = $preOrder
+        && ($preOrder['Payment_Method'] ?? '') === 'Star Telegram'
+        && ($preOrder['bottype'] ?? '') === $ApiToken
+        && ($preOrder['payment_Status'] ?? '') === 'Unpaid'
+        && ($preCheckout['currency'] ?? '') === 'XTR'
+        && (int) ($preCheckout['total_amount'] ?? 0) === (int) ($preOrder['dec_not_confirmed'] ?? 0);
+    telegram('answerPreCheckoutQuery', [
+        'pre_checkout_query_id' => $preCheckout['id'],
+        'ok' => $preValid,
+        'error_message' => $preValid ? null : 'فاکتور پرداخت معتبر نیست یا منقضی شده است.',
+    ]);
+    return;
+}
+if (!empty($update['message']['successful_payment'])) {
+    $successfulPayment = $update['message']['successful_payment'];
+    $starsOrderId = trim((string) ($successfulPayment['invoice_payload'] ?? ''));
+    $starsPayment = $starsOrderId !== '' ? select('payment_report', '*', 'id_order', $starsOrderId, 'select') : false;
+    if (!$starsPayment || ($starsPayment['Payment_Method'] ?? '') !== 'Star Telegram' || ($starsPayment['bottype'] ?? '') !== $ApiToken
+        || ($successfulPayment['currency'] ?? '') !== 'XTR'
+        || (int) ($successfulPayment['total_amount'] ?? 0) !== (int) ($starsPayment['dec_not_confirmed'] ?? 0)) {
+        error_log('Reseller Stars payment rejected: invalid payload/order/amount');
+        return;
+    }
+    setPaymentBotContext($starsPayment);
+    if (claimPaymentPaid($starsOrderId)) {
+        $ManagePanel = new ManagePanel();
+        try {
+            DirectPayment($starsOrderId, __DIR__ . '/../../images.jpg');
+            $cashbackPercent = (int) config_get('pay', 'chashbackstar', 0);
+            if ($cashbackPercent > 0) {
+                $reward = (int) floor(((int) $starsPayment['price']) * $cashbackPercent / 100);
+                if ($reward > 0) {
+                    addBalance($starsPayment['id_user'], $reward);
+                    sendmessage($starsPayment['id_user'], '🎁 کش‌بک پرداخت: ' . number_format($reward) . ' تومان', null, 'HTML');
+                }
+            }
+        } catch (Throwable $paymentError) {
+            error_log('Reseller Stars settlement failed: ' . $paymentError->getMessage());
+        }
+    }
+    return;
+}
 $dataBase = select("botsaz", "*", "bot_token", $ApiToken, "select");
 $agentWebhookSecret = ensureAgentWebhookSecret($dataBase);
 if (!$agentWebhookSecret['created'] && $agentWebhookSecret['secret'] !== '' && !webhookSecretMatches($agentWebhookSecret['secret']))
@@ -82,6 +133,15 @@ if (!is_array($admin_ids)) {
 $setting = json_decode($dataBase['setting'], true);
 if (!is_array($setting)) {
     $setting = [];
+}
+// Keep existing reseller bots' BotFather menu in sync when their customers start the bot.
+if (preg_match('/^\\/start(?:@\\w+)?(?:\\s|$)/i', trim((string) $text))) {
+    $commandMenuResult = telegram('setMyCommands', [
+        'commands' => json_encode(yazid_reseller_bot_commands(), JSON_UNESCAPED_UNICODE),
+    ], $ApiToken);
+    if (empty($commandMenuResult['ok'])) {
+        error_log('YAZID reseller command menu refresh failed: ' . (string) ($commandMenuResult['description'] ?? 'Telegram API error'));
+    }
 }
 $storedAgentMessages = is_array($setting['agent_bot_messages'] ?? null) ? $setting['agent_bot_messages'] : [];
 if (!is_array($text_bot_var['messages'] ?? null)) {
@@ -162,16 +222,28 @@ if ($from_id != 0) {
     $stmt->execute();
 }
 $user = select("user", "*", "id", $from_id, "select");
+if ($datain === 'agent_receipt_ready' && !empty($callback_query_id)) {
+    if (($user['step'] ?? '') === 'getresidcart') {
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'حالا تصویر یا توضیحات رسید را ارسال کن.']);
+        sendmessage($from_id, '📨 حالا تصویر رسید یا توضیحات پرداخت را همین‌جا ارسال کن.', null, 'HTML');
+    } else {
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'فاکتور فعالی برای ارسال رسید پیدا نشد.', 'show_alert' => true]);
+    }
+    return;
+}
+
 
 // Route ReplyKeyboard labels only while the user is at the main menu.
 // During admin text editing and all purchase/input steps, user text must
 // remain ordinary input and must never trigger a storefront action.
-$isResellerAdminForRouting = in_array((string) $from_id, array_map('strval', is_array($admin_ids ?? null) ? $admin_ids : []), true)
-    || (int) $from_id === (int) ($dataBase['id_user'] ?? 0);
-if (!$isResellerAdminForRouting && empty($datain) && strtolower((string) $Chat_type) === 'private' && in_array((string) ($user['step'] ?? ''), ['home', 'none', ''], true)) {
+// Route visible ReplyKeyboard labels for every private user, including the
+// reseller owner/admin when they test the storefront. Admin-specific text
+// editing remains protected by its non-home step and is handled above.
+if (empty($datain) && strtolower((string) $Chat_type) === 'private' && in_array((string) ($user['step'] ?? ''), ['home', 'none', ''], true)) {
     $replyMenuActions = [];
     $defaultReplyActions = [
         'خرید اشتراک' => 'buy',
+        'خرید پنل نمایندگی' => 'reseller_buy',
         'سرویس تست' => 'test',
         'سرویس های من' => 'backorder',
         'سرویس‌های من' => 'backorder',
@@ -202,6 +274,7 @@ if (!$isResellerAdminForRouting && empty($datain) && strtolower((string) $Chat_t
         'my_service' => 'backorder',
         'wallet' => 'account',
         'support' => 'support',
+        'store' => 'manual_store',
     ];
     foreach ($replyButtonKeys as $buttonKey => $action) {
         $label = (string) ($text_bot_var['btn_keyboard'][$buttonKey] ?? '');
@@ -213,11 +286,8 @@ if (!$isResellerAdminForRouting && empty($datain) && strtolower((string) $Chat_t
     if ($incomingLabel !== '' && isset($replyMenuActions[$incomingLabel])) {
         $datain = $replyMenuActions[$incomingLabel];
     }
-
-    // Last-resort semantic routing: Telegram ReplyKeyboard buttons return only
-    // visible text. If an old keyboard is still cached on the user's device,
-    // its previous title may differ from text.json. Recognize the two core
-    // actions by their Persian meaning as well as by exact configured labels.
+    // ReplyKeyboard sends visible text only. Old keyboards may remain cached
+    // on Telegram clients after a title edit, so retain semantic fallbacks.
     if ($incomingLabel !== '' && empty($datain)) {
         $has = static function (string $word) use ($incomingLabel): bool {
             return function_exists('mb_strpos')
@@ -235,13 +305,9 @@ if (!$isResellerAdminForRouting && empty($datain) && strtolower((string) $Chat_t
     }
 }
 
-$isAgentAdmin = in_array((string) $from_id, array_map('strval', is_array($admin_ids) ? $admin_ids : []), true)
-    || (int) $from_id === (int) ($dataBase['id_user'] ?? 0);
-if (($user['User_Status'] ?? 'Active') === 'Blocked' && !$isAgentAdmin) {
-    sendmessage($from_id, '⛔️ دسترسی شما به این ربات مسدود شده است. برای پیگیری با پشتیبانی تماس بگیرید.', null, 'HTML');
-    if (!empty($callback_query_id)) telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
-    return;
-}
+require_once __DIR__ . '/reseller_sales.php';
+if (yazidResellerSalesHandle()) return;
+
 $user['Balance'] = json_decode(file_get_contents("data/$from_id/$from_id.json"), true)['Balance'];
 $usernameinvoice = select("invoice", "username", null, null, "FETCH_COLUMN");
 $buyreport = config_get('topic', "buyreport");
@@ -252,7 +318,7 @@ $porsantreport = config_get('topic', "porsantreport");
 $reportcron = config_get('topic', "reportcron");
 $otherservice = config_get('topic', "otherservice");
 
-$paymentreports = config_get('topic', "paymentreport");
+$paymentreports = (int) config_get('topic', "depositreport", config_get('topic', "paymentreport", 0));
 $admin_idsmain = select("admin", "id_admin", "rule", "administrator", "FETCH_COLUMN");
 $id_invoice = select("invoice", "id_invoice", null, null, "FETCH_COLUMN");
 $userbot = select("user", "*", "id", $dataBase['id_user'], "select");
@@ -330,6 +396,73 @@ if ($isAgentBotAdmin && strtolower((string) $Chat_type) === 'private') {
         sendmessage($from_id, '✅ متن در تنظیمات همین ربات ذخیره شد.', $keyboard_change_price, 'HTML');
         return;
     }
+    // Button labels are handled here, before the storefront's long
+    // elseif chain, so a reseller admin's edit input cannot be consumed by
+    // a customer action. Keep labels in this bot's own text.json.
+    $agentEditableButtonTexts = [
+        "دکمه خرید" => "buy",
+        "دکمه تست" => "test",
+        "دکمه سرویس های من" => "my_service",
+        "دکمه حساب کاربری" => "wallet",
+        "متن دکمه پشتیبانی" => "support",
+    ];
+    if (($user['step'] ?? '') === 'edit_agent_bot_button_text') {
+        if (in_array((string) $text, ['/start', 'بازگشت به منوی ادمین'], true)) {
+            update('user', 'Processing_value', '0', 'id', $from_id);
+            step('home', $from_id);
+            sendmessage($from_id, 'ویرایش عنوان دکمه لغو شد؛ به منوی مدیریت برگشتی.', $keyboardadmin, 'HTML');
+            return;
+        }
+        $buttonKey = (string) ($user['Processing_value'] ?? '');
+        if (!in_array($buttonKey, ['buy', 'test', 'my_service', 'wallet', 'support'], true)) {
+            update('user', 'Processing_value', '0', 'id', $from_id);
+            step('home', $from_id);
+            sendmessage($from_id, '❌ گزینه ویرایش معتبر نیست. دوباره از تنظیم متون انتخاب کن.', $keyboard_change_price, 'HTML');
+            return;
+        }
+        $newLabel = trim((string) $text);
+        $plainLabel = yazidStripPremiumEmojiTags($newLabel);
+        if ($newLabel === '' || mb_strlen($plainLabel, 'UTF-8') > 64) {
+            sendmessage($from_id, '❌ عنوان دکمه باید بین ۱ تا ۶۴ کاراکتر باشد.', $backadmin, 'HTML');
+            return;
+        }
+        $textPath = __DIR__ . '/text.json';
+        $textData = is_file($textPath) ? json_decode((string) file_get_contents($textPath), true) : [];
+        if (!is_array($textData)) $textData = [];
+        if (!is_array($textData['btn_keyboard'] ?? null)) $textData['btn_keyboard'] = [];
+        $textData['btn_keyboard'][$buttonKey] = $newLabel;
+        $encodedTextData = json_encode($textData, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR);
+        $savedBytes = file_put_contents($textPath, $encodedTextData, LOCK_EX);
+        $verifyTextData = $savedBytes === false ? null : json_decode((string) file_get_contents($textPath), true);
+        if (!is_array($verifyTextData) || (string) ($verifyTextData['btn_keyboard'][$buttonKey] ?? '') !== $newLabel) {
+            error_log('YAZID reseller button label save failed for ' . $buttonKey);
+            sendmessage($from_id, '❌ ذخیره عنوان دکمه تأیید نشد؛ دسترسی نوشتن فایل text.json را بررسی کن.', $backadmin, 'HTML');
+            return;
+        }
+        $text_bot_var = $verifyTextData;
+        update('user', 'Processing_value', '0', 'id', $from_id);
+        step('home', $from_id);
+        sendmessage($from_id, '✅ عنوان دکمه ذخیره و تأیید شد. برای دیدن عنوان جدید، منوی ربات را دوباره باز کن.', $keyboard_change_price, 'HTML');
+        return;
+    }
+    if (isset($agentEditableButtonTexts[$text])) {
+        $buttonKey = $agentEditableButtonTexts[$text];
+        $textData = is_file(__DIR__ . '/text.json') ? json_decode((string) file_get_contents(__DIR__ . '/text.json'), true) : [];
+        if (!is_array($textData)) $textData = [];
+        $currentLabel = (string) ($textData['btn_keyboard'][$buttonKey] ?? '');
+        update('user', 'Processing_value', $buttonKey, 'id', $from_id);
+        step('edit_agent_bot_button_text', $from_id);
+        sendmessage(
+            $from_id,
+            "✏️ <b>" . htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8') . "</b>\n\nعنوان فعلی:\n" .
+                htmlspecialchars($currentLabel !== '' ? $currentLabel : '—', ENT_QUOTES, 'UTF-8') .
+                "\n\nعنوان جدید را بفرست (حداکثر ۶۴ کاراکتر). ایموجی Premium هم قابل ارسال است.",
+            $backadmin,
+            'HTML'
+        );
+        return;
+    }
+
     if (isset($agentEditableMessages[$text])) {
         $messageKey = $agentEditableMessages[$text];
         $currentText = (string) ($setting['agent_bot_messages'][$messageKey] ?? ($text_bot_var['messages'][$messageKey] ?? ''));
@@ -351,6 +484,13 @@ if ($user['bottype'] != $ApiToken) {
 }
 if ($user['username'] != $username) {
     update("user", "username", $username, "id", $from_id);
+}
+if (in_array(strtolower((string) ($user['User_Status'] ?? 'active')), ['block', 'blocked', 'banned'], true)
+    && !in_array($from_id, $admin_ids)
+    && !in_array($from_id, $admin_idsmain)
+    && (int) $from_id !== (int) ($dataBase['id_user'] ?? 0)) {
+    sendmessage($from_id, '🚫 دسترسی شما به این ربات توسط مدیر مسدود شده است.', null, 'HTML');
+    return;
 }
 if ($text == "/start") {
     if (intval($from_id) > 0 && $Chat_type === 'private') {
@@ -375,7 +515,8 @@ if ($text == "/start") {
     update("user", "Processing_value_four", "0", "id", $from_id);
     step('home', $from_id);
     return;
-} elseif ($text == "🏠 بازگشت به منوی اصلی" || $datain == "backuser") {
+}
+if ($text == "🏠 بازگشت به منوی اصلی" || $datain == "backuser") {
     if ($datain == "backuser")
         deletemessage($from_id, $message_id);
     sendmessage($from_id, (string) ($text_bot_var['messages']['back_home'] ?? "🏠 به منوی اصلی برگشتی."), $keyboard, 'html');
@@ -565,16 +706,84 @@ if ($text == "/start") {
     $keyboard_json = json_encode($keyboardlists);
     update("user", "pagenumber", $previous_page, "id", $from_id);
     Editmessagetext($from_id, $message_id, "🛍 برای مشاهده اطلاعات سرویس خود از لیست زیر سرویس خود را انتخاب نمایید", $keyboard_json);
+} elseif ($user['step'] == 'support_message') {
+    if (!yazidSupportEnsureSchema($pdo)) { sendmessage($from_id, '❌ به‌روزرسانی ساختار پشتیبانی ناموفق بود؛ مدیر باید مهاجرت دیتابیس را اجرا کند.', $keyboard, 'HTML'); return; }
+    $supportIncoming = is_array($update['message'] ?? null) ? $update['message'] : [];
+    $supportType = yazidSupportMessageType($supportIncoming);
+    $supportText = trim((string) ($supportIncoming['text'] ?? $supportIncoming['caption'] ?? ''));
+    $supportAllowed = ['text','photo','video','document','audio','voice','video_note','animation','sticker','contact','location','venue'];
+    if (!in_array($supportType, $supportAllowed, true) || (int)($supportIncoming['message_id'] ?? 0) < 1
+        || ($supportType === 'text' && ($supportText === '' || mb_strlen($supportText, 'UTF-8') > 3500))) {
+        sendmessage($from_id, 'لطفاً متن، تصویر، ویدئو، فایل، صوت، پیام صوتی، گیف، استیکر، مخاطب یا موقعیت مکانی ارسال کنید.', $backuser, 'HTML');
+        return;
+    }
+    $mediaGroupId = trim((string)($supportIncoming['media_group_id'] ?? ''));
+    $existingAlbum = false;
+    if ($mediaGroupId !== '') {
+        $findAlbum = $pdo->prepare("SELECT * FROM support_message WHERE iduser = ? AND status = 'Pending' AND media_group_id = ? ORDER BY id DESC LIMIT 1");
+        $findAlbum->execute([(string)$from_id, $mediaGroupId]);
+        $existingAlbum = $findAlbum->fetch(PDO::FETCH_ASSOC) ?: false;
+    }
+    if ($existingAlbum) {
+        $tracking = (string)$existingAlbum['Tracking'];
+        $payload = json_decode((string)($existingAlbum['source_payload'] ?? '{}'), true);
+        if (!is_array($payload)) $payload = [];
+        $messages = is_array($payload['messages'] ?? null) ? $payload['messages'] : [];
+        $alreadyAdded = false;
+        foreach ($messages as $savedMessage) {
+            if ((int)($savedMessage['message_id'] ?? 0) === (int)$supportIncoming['message_id']) { $alreadyAdded = true; break; }
+        }
+        if (!$alreadyAdded) $messages[] = $supportIncoming;
+        $payload['type'] = 'media_group';
+        $payload['media_group_id'] = $mediaGroupId;
+        $payload['messages'] = $messages;
+        $saveAlbum = $pdo->prepare("UPDATE support_message SET source_payload = ?, text = ? WHERE Tracking = ? AND status = 'Pending'");
+        $saveAlbum->execute([yazidSupportEncodePayload($payload), '[آلبوم رسانه‌ای - ' . count($messages) . ' فایل]', $tracking]);
+        $notifyAdmins = false;
+        $copyIncoming = !$alreadyAdded;
+    } else {
+        $tracking = 'SUP' . strtoupper(bin2hex(random_bytes(5)));
+        $payload = ['type'=>$supportType,'message_id'=>(int)$supportIncoming['message_id'],'chat_id'=>(string)($supportIncoming['chat']['id'] ?? $from_id),'message'=>$supportIncoming,'messages'=>[$supportIncoming]];
+        if ($mediaGroupId !== '') { $payload['type'] = 'media_group'; $payload['media_group_id'] = $mediaGroupId; }
+        $sourcePayload = yazidSupportEncodePayload($payload);
+        $insertSupport = $pdo->prepare("INSERT INTO support_message (Tracking,idsupport,iduser,name_departman,text,result,time,status,source_payload,reply_payload,media_group_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
+        $summary = $mediaGroupId !== '' ? '[آلبوم رسانه‌ای]' : yazidSupportMessageSummary($supportIncoming);
+        $insertSupport->execute([$tracking,'0',(string)$from_id,'پشتیبانی',$summary,'0',date('Y-m-d H:i:s'),'Pending',$sourcePayload,null,$mediaGroupId !== '' ? $mediaGroupId : null]);
+        $notifyAdmins = true;
+        $copyIncoming = true;
+    }
+    $supportCaption = "🎧 <b>پیام جدید پشتیبانی</b>\nکد پیگیری: <code>{$tracking}</code>\nکاربر: <a href=\"tg://user?id={$from_id}\">{$from_id}</a>\nنوع پیام: " . htmlspecialchars($supportType, ENT_QUOTES, 'UTF-8');
+    $supportKeyboard = json_encode(['inline_keyboard'=>[
+        [['text'=>'↩️ پاسخ به کاربر','callback_data'=>'supportreply_'.$tracking,'style'=>'success']],
+        [['text'=>'👤 مدیریت کاربر','callback_data'=>'manageuser_'.$from_id]],
+        [['text'=>'🚫 مسدود کردن','callback_data'=>'blockuser_'.$from_id,'style'=>'danger']],
+    ]], JSON_UNESCAPED_UNICODE);
+    foreach (array_unique(array_map('strval', is_array($admin_ids ?? null) ? $admin_ids : [])) as $supportAdmin) {
+        if (!$copyIncoming) continue;
+        if ($notifyAdmins) {
+            $notice = telegram('sendMessage',['chat_id'=>$supportAdmin,'text'=>$supportCaption,'parse_mode'=>'HTML','reply_markup'=>$supportKeyboard]);
+            if (empty($notice['ok'])) continue;
+        }
+        yazidSupportCopyMessage($supportAdmin,(string)$from_id,(int)$supportIncoming['message_id']);
+    }
+    if ($copyIncoming && !empty($settingmain['Channel_Report'])) {
+        $topicId = (int)config_get('topic','supportreport',0);
+        if ($notifyAdmins) {
+            $notice = telegram('sendMessage',['chat_id'=>$settingmain['Channel_Report'],'message_thread_id'=>$topicId > 0 ? $topicId : null,'text'=>$supportCaption,'parse_mode'=>'HTML'],$APIKEY);
+            if (empty($notice['ok'])) {
+                sendmessage($from_id,"⚠️ پیام ثبت شد اما ارسال گزارش به گروه پشتیبانی ناموفق بود. کد: <code>{$tracking}</code>",$keyboard,'HTML');
+                step('home',$from_id);
+                return;
+            }
+        }
+        yazidSupportCopyMessage($settingmain['Channel_Report'],(string)$from_id,(int)$supportIncoming['message_id'],$topicId > 0 ? ['message_thread_id'=>$topicId] : []);
+    }
+    sendmessage($from_id,"✅ پیام شما ثبت شد. کد پیگیری: <code>{$tracking}</code>\nپاسخ پشتیبانی از همین ربات برایتان ارسال می‌شود.",$keyboard,'HTML');
+    step('home',$from_id);
 } elseif ($text == $text_bot_var['btn_keyboard']['support'] || $datain == 'support') {
-    $textsupport = (string) ($text_bot_var['messages']['support_prompt'] ?? "🎧 برای ارتباط با پشتیبانی از دکمه زیر استفاده کن.");
-    $Keyboardsupport = json_encode([
-        'inline_keyboard' => [
-            [
-                ['text' => "📞 ارتباط با پشتیبانی", 'url' => 'https://t.me/' . $setting['support_username']],
-            ],
-        ]
-    ]);
-    sendmessage($from_id, $textsupport, $Keyboardsupport, 'html');
+    $textsupport = (string) ($text_bot_var['messages']['support_prompt'] ?? "🎧 پیام خود را برای پشتیبانی ارسال کنید.");
+    sendmessage($from_id, $textsupport . "\n\nپیام خود را همین‌جا ارسال کنید:", $backuser, 'HTML');
+    step('support_message', $from_id);
 } elseif ($text == $text_bot_var['btn_keyboard']['test'] || $datain == 'test') {
     $locationproduct = select("marzban_panel", "*", "TestAccount", "ONTestAccount", "count");
     if ($locationproduct == 0) {
@@ -582,8 +791,12 @@ if ($text == "/start") {
         return;
     }
     if ($locationproduct != 1) {
-        if ($user['limit_usertest'] <= 0) {
-            sendmessage($from_id, (string) ($text_bot_var['messages']['test_limit'] ?? "⏳ سهمیه دریافت سرویس تست شما به پایان رسیده است."), $keyboard, 'html');
+        $testAccess = yazid_reseller_test_access($pdo, $user, $setting, $ApiToken, (int) ($settingmain['limit_usertest_all'] ?? 1));
+        if (empty($testAccess['allowed'])) {
+            $blockedText = ($testAccess['reason'] ?? '') === 'disabled'
+                ? (string) ($text_bot_var['messages']['test_disabled'] ?? "🧪 سرویس تست در حال حاضر غیرفعال است.")
+                : (string) ($text_bot_var['messages']['test_limit'] ?? "⏳ سهمیه دریافت سرویس تست شما به پایان رسیده است.");
+            sendmessage($from_id, $blockedText, $keyboard, 'html');
             return;
         }
         sendmessage($from_id, "📌 موقعیت سرویس خود را انتخاب کنید.", $list_marzban_usertest, 'html');
@@ -591,8 +804,12 @@ if ($text == "/start") {
 }
 if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $datain, $dataget) || ($text == $text_bot_var['btn_keyboard']['test']) || $datain == 'test') {
     $userlimit = select("user", "*", "id", $from_id, "select");
-    if ($userlimit['limit_usertest'] <= 0) {
-        sendmessage($from_id, "⚠️ محدودیت دریافت اکانت تست شما به پایان رسیده است .", $keyboard, 'html');
+    $testAccess = yazid_reseller_test_access($pdo, $userlimit, $setting, $ApiToken, (int) ($settingmain['limit_usertest_all'] ?? 1));
+    if (empty($testAccess['allowed'])) {
+        $blockedText = ($testAccess['reason'] ?? '') === 'disabled'
+            ? (string) ($text_bot_var['messages']['test_disabled'] ?? "🧪 سرویس تست در حال حاضر غیرفعال است.")
+            : (string) ($text_bot_var['messages']['test_limit'] ?? "⏳ سهمیه دریافت سرویس تست شما به پایان رسیده است.");
+        sendmessage($from_id, $blockedText, $keyboard, 'html');
         return;
     }
     $locationproduct = select("marzban_panel", "*", "TestAccount", "ONTestAccount", "count");
@@ -649,8 +866,7 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
             return;
         }
     }
-    $limit_usertest = $userlimit['limit_usertest'] - 1;
-    update("user", "limit_usertest", $limit_usertest, "id", $from_id);
+    // Successful test invoices are the lifetime quota ledger; failed creations do not consume quota.
     $randomString = bin2hex(random_bytes(4));
     $text = strtolower($text);
     $marzban_list_get = select("marzban_panel", "*", "code_panel", $name_panel, "select");
@@ -674,14 +890,14 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
         'volume' => false,
         'time' => false,
     ));
-    $stmt = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,bottype,notifctions) VALUES (?, ?, ?, ?, ?, ?, ?,?,?,?,?,?)");
+    $stmt = $pdo->prepare("INSERT IGNORE INTO invoice (id_user, id_invoice, username,time_sell, Service_location, name_product, price_product, Volume, Service_time,Status,is_test,bottype,notifctions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     $Status = "active";
     $info_product['name_product'] = "سرویس تست";
     $info_product['price_product'] = "0";
     $Status = "active";
-    $stmt->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $info_product['price_product'], $marzban_list_get['val_usertest'], $marzban_list_get['time_usertest'], $Status, $ApiToken, $notifctions]);
+    $stmt->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $info_product['name_product'], $info_product['price_product'], $marzban_list_get['val_usertest'], $marzban_list_get['time_usertest'], $Status, 1, $ApiToken, $notifctions]);
     $dataoutput = $ManagePanel->createUser($marzban_list_get['name_panel'], "usertest", $username_ac, $datac);
-    if ($dataoutput['username'] == null) {
+    if (!is_array($dataoutput) || empty($dataoutput['username']) || ($dataoutput['status'] ?? '') === 'Unsuccessful') {
         $dataoutput['msg'] = json_encode($dataoutput['msg']);
         sendmessage($from_id, $textbotlang['users']['usertest']['errorcreat'], $keyboard, 'html');
         $texterros = "
@@ -706,91 +922,42 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
     }
     $output_config_link = "";
     $config = "";
-    if ($marzban_list_get['sublink'] == "onsublink") {
-        $output_config_link = $dataoutput['subscription_url'];
+    if (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') {
+        $output_config_link = (string) ($dataoutput['subscription_url'] ?? '');
     }
     if ($marzban_list_get['config'] == "onconfig") {
         foreach ($dataoutput['configs'] as $configs) {
             $config .= "\n" . $configs;
         }
     }
-    $datatextbot['textaftertext'] = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  ساعت
-🗜 حجم سرویس:  {volume} مگابایت
-
-لینک اتصال:
-{config}";
-    if ($marzban_list_get['type'] == "WGDashboard") {
-        $datatextbot['textaftertext'] = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  ساعت
-🗜 حجم سرویس:  {volume} مگابایت
-
-🧑‍🦯 شما میتوانید شیوه اتصال را  با فشردن دکمه زیر و انتخاب سیستم عامل خود را دریافت کنید";
+    // Use the same polished, editable Persian test receipt as the main YAZID bot.
+    $testReceiptTemplate = $textbotlang['textbot']['afterText'] ?? '🧪 دسترسی آزمایشی شما فعال شد';
+    if (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $testReceiptTemplate = $textbotlang['textbot']['afterTextIbsng'] ?? $testReceiptTemplate;
     }
-    if ($marzban_list_get['type'] == "ibsng") {
-        $datatextbot['textafterpay'] = $datatextbot['textafterpayibsng'];
-    }
-    $textcreatuser = str_replace('{username}', $dataoutput['username'], $datatextbot['textaftertext']);
+    $textcreatuser = str_replace('{username}', $dataoutput['username'], $testReceiptTemplate);
     $textcreatuser = str_replace('{name_service}', "تست", $textcreatuser);
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
     $textcreatuser = str_replace('{day}', $marzban_list_get['time_usertest'], $textcreatuser);
     $textcreatuser = str_replace('{volume}', $marzban_list_get['val_usertest'], $textcreatuser);
-    $textcreatuser = str_replace('{config}', "<code>{$config}{$output_config_link}</code>", $textcreatuser);
-    if ($marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "ibsng") {
-        $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
+    $textcreatuser = str_replace('{config}', '', $textcreatuser);
+    $textcreatuser = str_replace('{links}', '', $textcreatuser);
+    $textcreatuser = str_replace('{links2}', '', $textcreatuser);
+    if (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $textcreatuser = str_replace('{password}', (string) ($dataoutput['subscription_url'] ?? ''), $textcreatuser);
         update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
     }
-    if ($marzban_list_get['sublink'] == "onsublink") {
-        if ($marzban_list_get['type'] == "WGDashboard") {
-            $urlimage = "{$marzban_list_get['inboundid']}_{$dataoutput['username']}.conf";
-            file_put_contents($urlimage, $output_config_link);
-            telegram('senddocument', [
-                'chat_id' => $from_id,
-                'document' => new CURLFile($urlimage),
-                'caption' => $textcreatuser,
-                'parse_mode' => "HTML",
-            ]);
-            unlink($urlimage);
-        } else {
-            $urlimage = "$from_id$randomString.png";
-            $qrCode = createqrcode($output_config_link);
-            file_put_contents($urlimage, $qrCode->getString());
-            addBackgroundImage($urlimage, $qrCode, $Pathfiles . 'images.jpg');
-            telegram('sendphoto', [
-                'chat_id' => $from_id,
-                'photo' => new CURLFile($urlimage),
-                'caption' => $textcreatuser,
-                'parse_mode' => "HTML",
-            ]);
-            unlink($urlimage);
-        }
-    } elseif ($marzban_list_get['config'] == "onconfig") {
-        if (count($dataoutput['configs']) == 1) {
-            $urlimage = "$from_id$randomString.png";
-            $qrCode = createqrcode($config);
-            file_put_contents($urlimage, $qrCode->getString());
-            addBackgroundImage($urlimage, $qrCode, $Pathfiles . 'images.jpg');
-            telegram('sendphoto', [
-                'chat_id' => $from_id,
-                'photo' => new CURLFile($urlimage),
-                'caption' => $textcreatuser,
-                'parse_mode' => "HTML",
-            ]);
-            unlink($urlimage);
-        } else {
-            sendmessage($from_id, $textcreatuser, $usertestinfo, 'HTML');
-        }
-    } else {
-        sendmessage($from_id, $textcreatuser, $usertestinfo, 'HTML');
-    }
+    sendMessageService(
+        $marzban_list_get,
+        $dataoutput['configs'] ?? [],
+        $output_config_link,
+        $dataoutput['username'],
+        $usertestinfo,
+        $textcreatuser,
+        $randomString,
+        wireguard: $dataoutput['wireguard'] ?? [],
+        openvpn: $dataoutput['openvpn'] ?? []
+    );
     sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
     step('home', $from_id);
     if (in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customTextSequential', 'usernameSequential', 'numericIdSequential', 'agentCustomTextSequential'], true)) {
@@ -1284,23 +1451,20 @@ if (($text == $text_bot_var['btn_keyboard']['buy'] || $datain == 'buy') && $sett
     $Status = "unpaid";
     $stmt->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $datafactor['name_product'], $datafactor['price_product'], $datafactor['Volume_constraint'], $datafactor['Service_time'], $Status, $ApiToken, $userdate['note'], $notifctions]);
     if ($datafactor['price_product'] > $user['Balance'] && intval($datafactor['price_product']) != 0) {
-        $marzbandirectpay = config_get('shop', "statusdirectpabuy");
-        $Balance_prim = $datafactor['price_product'] - $user['Balance'];
-        if ($Balance_prim <= 1)
-            $Balance_prim = 0;
-        $minbalance = number_format(json_decode(config_get('pay', "minbalance"), true)[$userbot['agent']]);
-        $maxbalance = number_format(json_decode(config_get('pay', "maxbalance"), true)[$userbot['agent']]);
-        $bakinfos = json_encode([
+        $Balance_prim = max(0, (int) $datafactor['price_product'] - (int) $user['Balance']);
+        update("invoice", "payable_amount", $Balance_prim, "id_invoice", $randomString);
+        update("user", "Processing_value", $Balance_prim, "id", $from_id);
+        update("user", "Processing_value_one", $randomString, "id", $from_id);
+        $purchasePaymentChoice = json_encode([
             'inline_keyboard' => [
                 [
-                    ['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "account"],
-                ]
+                    ['text' => '💳 افزایش موجودی', 'callback_data' => 'AddBalance'],
+                    ['text' => '🧾 پرداخت همین سفارش', 'callback_data' => 'agent_purchase_pay_order'],
+                ],
             ]
-        ]);
-        Editmessagetext($from_id, $message_id, "❌ موجودی شما برای خرید سرویس کافی نمی باشد.
-💸  برای افزایش موجودی مبلغ را  به تومان وارد کنید:
-✅  حداقل مبلغ $minbalance حداکثر مبلغ $maxbalance تومان می باشد", $bakinfos, 'HTML');
-        step('get_price', $from_id);
+        ], JSON_UNESCAPED_UNICODE);
+        Editmessagetext($from_id, $message_id, "❌ موجودی کیف پول برای خرید این سفارش کافی نیست.\n\nمی‌تونی موجودی رو جداگانه افزایش بدی یا مبلغ باقی‌مانده همین فاکتور رو مستقیم پرداخت کنی.", $purchasePaymentChoice, 'HTML');
+        step('agent_purchase_payment_choice', $from_id);
         return;
     }
     Editmessagetext($from_id, $message_id, "♻️ در حال ساختن سرویس شما...", null);
@@ -1339,146 +1503,72 @@ if (($text == $text_bot_var['btn_keyboard']['buy'] || $datain == 'buy') && $sett
         step('home', $from_id);
         return;
     }
-    update("invoice", "Status", "active", "username", $username_ac);
-    $configqr = "";
-    $output_config_link = "";
-    $config = "";
-    if ($marzban_list_get['sublink'] == "onsublink") {
-        $output_config_link = $dataoutput['subscription_url'];
+    // The panel has already created the account. Never stop delivery just
+    // because MySQL reports zero changed rows (for example, an already-active
+    // invoice); verify the exact invoice and repair its state if necessary.
+    $activateInvoice = $pdo->prepare("UPDATE invoice SET Status = 'active' WHERE id_invoice = ? AND id_user = ? AND bottype = ?");
+    $activateInvoice->execute([$randomString, $from_id, $ApiToken]);
+    $invoiceCheck = $pdo->prepare("SELECT id_invoice, Status FROM invoice WHERE id_invoice = ? AND id_user = ? AND bottype = ? LIMIT 1");
+    $invoiceCheck->execute([$randomString, $from_id, $ApiToken]);
+    $savedInvoice = $invoiceCheck->fetch(PDO::FETCH_ASSOC);
+    if (!$savedInvoice) {
+        $repairInvoice = $pdo->prepare("INSERT INTO invoice (id_user, id_invoice, username, time_sell, Service_location, name_product, price_product, Volume, Service_time, Status, bottype, note, notifctions) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)");
+        $repairInvoice->execute([$from_id, $randomString, $username_ac, $date, $marzban_list_get['name_panel'], $datafactor['name_product'], $datafactor['price_product'], $datafactor['Volume_constraint'], $datafactor['Service_time'], $ApiToken, $userdate['note'], $notifctions]);
+        $invoiceCheck->execute([$randomString, $from_id, $ApiToken]);
+        $savedInvoice = $invoiceCheck->fetch(PDO::FETCH_ASSOC);
     }
-    if ($marzban_list_get['config'] == "onconfig") {
-        if (isset($dataoutput['configs']) and count($dataoutput['configs']) != 0) {
-            foreach ($dataoutput['configs'] as $configs) {
-                $config .= "\n" . $configs;
-                $configqr .= $configs;
-            }
-        } else {
-            $config .= "";
-            $configqr .= "";
-        }
+    if (!$savedInvoice || strtolower((string) $savedInvoice['Status']) !== 'active') {
+        error_log('[YAZID reseller bot] Service created but invoice state could not be verified. invoice=' . $randomString . ' user=' . $from_id);
+        sendmessage($from_id, "⚠️ سرویس در پنل ساخته شد؛ اما ثبت آن در فهرست سرویس‌ها نیاز به بررسی دارد. کد پیگیری: <code>{$randomString}</code>", null, 'HTML');
     }
-    $textafterpay = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  روز
-🗜 حجم سرویس:  {volume} گیگابایت
-
-لینک اتصال:
-{config}
-{links}
-";
-    $textmanual = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-🇺🇳 لوکیشن: {location}
-
- اطلاعات سرویس :
-{config}
-";
-    if ($marzban_list_get['type'] == "ibsng") {
-        $datatextbot['textafterpay'] = $datatextbot['textafterpayibsng'];
+    $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard')
+        ? (string) ($dataoutput['subscription_url'] ?? '')
+        : '';
+    // Keep reseller purchase receipts consistent with the editable YAZID message templates.
+    $textafterpay = $textbotlang['textbot']['afterPay'] ?? '🎉 سرویس شما با موفقیت فعال شد';
+    if (($marzban_list_get['type'] ?? '') === 'Manualsale') {
+        $textafterpay = $textbotlang['textbot']['manual'] ?? $textafterpay;
+    } elseif (($marzban_list_get['type'] ?? '') === 'WGDashboard') {
+        $textafterpay = $textbotlang['textbot']['wgDashboard'] ?? $textafterpay;
+    } elseif (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $textafterpay = $textbotlang['textbot']['afterPayIbsng'] ?? $textafterpay;
     }
-    if ($marzban_list_get['type'] == "Manualsale") {
-        $textafterpay = $textmanual;
-    }
-    if ($marzban_list_get['type'] == "WGDashboard") {
-        $datatextbot['textafterpay'] = "✅ سرویس با موفقیت ایجاد شد
-
-👤 نام کاربری سرویس : {username}
-🌿 نام سرویس:  {name_service}
-‏🇺🇳 لوکیشن: {location}
-⏳ مدت زمان: {day}  روز
-🗜 حجم سرویس:  {volume} گیگابایت
-
-🧑‍🦯 شما میتوانید شیوه اتصال را  با فشردن دکمه زیر و انتخاب سیستم عامل خود را دریافت کنید";
-    }
-    if (intval($datafactor['Service_time']) == 0)
-        $datafactor['Service_time'] = $textbotlang['users']['status']['unlimited'];
-    if (intval($datafactor['Volume_constraint']) == 0)
-        $datafactor['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
+    if (intval($datafactor['Service_time']) === 0) $datafactor['Service_time'] = $textbotlang['users']['status']['unlimited'];
+    if (intval($datafactor['Volume_constraint']) === 0) $datafactor['Volume_constraint'] = $textbotlang['users']['status']['unlimited'];
     $textcreatuser = str_replace('{username}', "<code>{$dataoutput['username']}</code>", $textafterpay);
     $textcreatuser = str_replace('{name_service}', $datafactor['name_product'], $textcreatuser);
     $textcreatuser = str_replace('{location}', $marzban_list_get['name_panel'], $textcreatuser);
     $textcreatuser = str_replace('{day}', $datafactor['Service_time'], $textcreatuser);
     $textcreatuser = str_replace('{volume}', $datafactor['Volume_constraint'], $textcreatuser);
-    $textcreatuser = str_replace('{config}', "<code>{$output_config_link}</code>", $textcreatuser);
-    $textcreatuser = str_replace('{links}', "<code>{$config}</code>", $textcreatuser);
-    if (intval($datafactor['Volume_constraint']) == 0) {
-        $textcreatuser = str_replace('گیگابایت', "", $textcreatuser);
-    }
-    if ($marzban_list_get['type'] == "ibsng") {
-        $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
+    if (intval($datafactor['Volume_constraint']) === 0) $textcreatuser = str_replace('گیگابایت', '', $textcreatuser);
+    if (in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)) {
+        $textcreatuser = str_replace('{password}', (string) ($dataoutput['subscription_url'] ?? ''), $textcreatuser);
         update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
     }
-    if (($marzban_list_get['type'] ?? '') === 'vpn_ui') {
-        $textcreatuser = str_replace("<code>OpenVPN</code>", "", $textcreatuser);
-        if (($marzban_list_get['sublink'] ?? '') === 'onsublink' && !empty($dataoutput['subscription_url'])) {
-            $textcreatuser .= "\n\n🔗 لینک اشتراک:\n<code>" . htmlspecialchars((string) $dataoutput['subscription_url'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "</code>";
-        }
-        sendmessage($from_id, $textcreatuser, null, 'HTML');
-        $openVpnData = is_array($dataoutput['openvpn'] ?? null) ? $dataoutput['openvpn'] : [];
-        $sentOpenVpn = false;
-        foreach (['udp', 'tcp'] as $openVpnProtocol) {
-            if (!empty($openVpnData['profiles'][$openVpnProtocol])) {
-                $sent = sendOpenVpnFile($from_id, $openVpnData, $openVpnProtocol);
-                $sentOpenVpn = $sentOpenVpn || (is_array($sent) && !empty($sent['ok']));
-            }
-        }
-        if (!$sentOpenVpn && !empty($openVpnData['content'])) {
-            $sent = sendOpenVpnFile($from_id, $openVpnData);
-            $sentOpenVpn = is_array($sent) && !empty($sent['ok']);
-        }
-        if (!$sentOpenVpn) {
-            error_log('[YAZID reseller bot] VPN-UI account created but OpenVPN file delivery failed. invoice=' . $randomString);
-            sendmessage($from_id, "⚠️ سرویس ساخته شد اما ارسال فایل OpenVPN از تلگرام ناموفق بود. کد پیگیری: <code>{$randomString}</code>", null, 'HTML');
-        }
-    } elseif ($marzban_list_get['type'] == "Manualsale" || $marzban_list_get['type'] == "ibsng") {
-        sendmessage($from_id, $textcreatuser, null, 'HTML');
-    } else {
-        if (count($dataoutput['configs']) != 1 and $marzban_list_get['config'] == "onconfig") {
-            sendmessage($from_id, $textcreatuser, null, 'HTML');
-        } else {
-            if ($marzban_list_get['sublink'] == "offsublink") {
-                $output_config_link = $configqr;
-            }
-            if ($marzban_list_get['type'] == "WGDashboard") {
-                $urlimage = "{$marzban_list_get['inboundid']}_{$dataoutput['username']}.conf";
-                file_put_contents($urlimage, $output_config_link);
-                telegram('senddocument', [
-                    'chat_id' => $from_id,
-                    'document' => new CURLFile($urlimage),
-                    'caption' => $textcreatuser,
-                    'parse_mode' => "HTML",
-                ]);
-                unlink($urlimage);
-            } else {
-                $urlimage = "$from_id$randomString.png";
-                $qrCode = createqrcode($output_config_link);
-                file_put_contents($urlimage, $qrCode->getString());
-                addBackgroundImage($urlimage, $qrCode, $Pathfiles . 'images.jpg');
-                telegram('sendphoto', [
-                    'chat_id' => $from_id,
-                    'photo' => new CURLFile($urlimage),
-                    'caption' => $textcreatuser,
-                    'parse_mode' => "HTML",
-                ]);
-                unlink($urlimage);
-            }
-        }
-    }
+    sendMessageService(
+        $marzban_list_get,
+        $dataoutput['configs'] ?? [],
+        $output_config_link,
+        $dataoutput['username'],
+        null,
+        $textcreatuser,
+        $randomString,
+        wireguard: $dataoutput['wireguard'] ?? [],
+        openvpn: $dataoutput['openvpn'] ?? []
+    );
     sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
     if (intval($userbotbalance['pricediscount']) != 0) {
         $resultper = ($datafactor['price_productMain'] * $userbotbalance['pricediscount']) / 100;
         $datafactor['price_productMain'] = $datafactor['price_productMain'] - $resultper;
     }
     if (intval($datafactor['price_product']) != 0) {
-        $Balance_prim = $user['Balance'] - $datafactor['price_product'];
-        $userbalance = json_decode(file_get_contents("data/$from_id/$from_id.json"), true);
-        $userbalance['Balance'] = $Balance_prim;
-        file_put_contents("data/$from_id/$from_id.json", json_encode($userbalance));
+        try {
+            $Balance_prim = yazid_manual_store_update_json_wallet((string) $from_id, -(int) $datafactor['price_product'], 0);
+        } catch (Throwable $e) {
+            error_log('YAZID reseller normal purchase wallet debit failed: ' . $e->getMessage());
+            sendmessage($from_id, '❌ کسر موجودی ناموفق بود؛ خرید انجام نشد.', $keyboard, 'HTML');
+            return;
+        }
     }
     $Balancebot = $userbotbalance['Balance'] - $datafactor['price_productMain'];
     $stmt = $pdo->prepare("UPDATE user SET Balance = Balance - :price WHERE id = :id");
@@ -1535,301 +1625,157 @@ $textonebuy
     }
     update("user", "Processing_value_four", "none", "id", $from_id);
     step('home', $from_id);
+} elseif ($user['step'] == "agent_purchase_payment_choice" && $datain == "agent_purchase_pay_order") {
+    $pendingOrder = select("invoice", "*", "id_invoice", $user['Processing_value_one'], "select");
+    if (!$pendingOrder || (string) ($pendingOrder['id_user'] ?? '') !== (string) $from_id
+        || (string) ($pendingOrder['bottype'] ?? '') !== (string) $ApiToken
+        || strtolower((string) ($pendingOrder['Status'] ?? '')) !== 'unpaid') {
+        sendmessage($from_id, '❌ فاکتور خرید پیدا نشد یا اعتبار ندارد. خرید را از ابتدا انجام بده.', $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    $orderAmount = (int) ($pendingOrder['payable_amount'] ?? 0);
+    if ($orderAmount < 1 || !isset(yazidAgentPaymentOptions()['card'])) {
+        sendmessage($from_id, '❌ پرداخت کارت‌به‌کارت برای این ربات فعال نیست یا مبلغ سفارش معتبر نیست.', $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    update("user", "Processing_value", (string) $orderAmount, "id", $from_id);
+    $orderCardKeyboard = json_encode(['inline_keyboard' => [
+        [['text' => '💳 کارت‌به‌کارت', 'callback_data' => 'agentpay_card']],
+        [['text' => '↩️ بازگشت', 'callback_data' => 'account']],
+    ]], JSON_UNESCAPED_UNICODE);
+    sendmessage($from_id, '💳 روش پرداخت سفارش را انتخاب کن:', $orderCardKeyboard, 'HTML');
+    step('get_agent_order_payment', $from_id);
+} elseif ($user['step'] == "get_agent_order_payment" && $datain === 'agentpay_card') {
+    $pendingOrder = select("invoice", "*", "id_invoice", $user['Processing_value_one'], "select");
+    if (!$pendingOrder || (string) ($pendingOrder['id_user'] ?? '') !== (string) $from_id
+        || (string) ($pendingOrder['bottype'] ?? '') !== (string) $ApiToken
+        || strtolower((string) ($pendingOrder['Status'] ?? '')) !== 'unpaid') {
+        sendmessage($from_id, '❌ فاکتور خرید پیدا نشد یا منقضی شده است.', $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    $orderAmount = (int) ($pendingOrder['payable_amount'] ?? 0);
+    if ($orderAmount < 1) {
+        sendmessage($from_id, '❌ مبلغ سفارش معتبر نیست.', $keyboard, 'HTML');
+        step('home', $from_id);
+        return;
+    }
+    yazidAgentCreatePayment('card', $orderAmount, (string) $pendingOrder['id_invoice']);
 } elseif ($datain == "AddBalance") {
-    $bakinfos = json_encode([
-        'inline_keyboard' => [
-            [
-                ['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "account"],
-            ]
-        ]
-    ]);
+    $bakinfos = json_encode(['inline_keyboard' => [[['text' => $textbotlang['users']['status']['backinfo'], 'callback_data' => "account"]]]]);
     $agentBalancePrompt = (string) ($setting['agent_bot_messages']['add_balance'] ?? ($text_bot_var['text_account']['add_balance'] ?? 'برای افزایش موجودی حساب خود، مبلغ موردنظر را به تومان ارسال کنید.'));
     Editmessagetext($from_id, $message_id, $agentBalancePrompt, $bakinfos);
     step("get_price", $from_id);
 } elseif ($user['step'] == "get_price") {
-    if (!ctype_digit($text) || (int)$text < 1000) {
-        sendmessage($from_id, "❌ مبلغ معتبر نیست. مبلغ را فقط به تومان و حداقل ۱٬۰۰۰ وارد کن.", $backuser, 'HTML');
+    if (!ctype_digit((string) $text) || (int) $text < 1) {
+        sendmessage($from_id, $textbotlang['common']['invalidInput'], $backuser, 'HTML');
         return;
     }
-    $baseAmount = (int)$text;
-    update("user", "Processing_value", $baseAmount, "id", $from_id);
-    $agentPayRows = [];
-    $agentCards = yazidAgentCardsFromSettings($setting);
-    $cardReady = count($agentCards) > 0;
-    if ($cardReady) $agentPayRows[] = [['text' => '💳 کارت‌به‌کارت نماینده', 'callback_data' => 'agentpay_card']];
-    if (getPaySettingValue('zarinpalstatus', 'offzarinpal') === 'onzarinpal' && trim((string)getPaySettingValue('merchant_zarinpal', '0')) !== '0') $agentPayRows[] = [['text' => 'زرین‌پال', 'callback_data' => 'agentpay_zarinpal']];
-    if (getPaySettingValue('statusaqayepardakht', 'offaqayepardakht') === 'onaqayepardakht' && trim((string)getPaySettingValue('merchant_id_aqayepardakht', '0')) !== '0') $agentPayRows[] = [['text' => 'آقای پرداخت', 'callback_data' => 'agentpay_aqayepardakht']];
-    if (getPaySettingValue('variza_status', 'offvariza') === 'onvariza' && trim((string)getPaySettingValue('variza_api_token', '0')) !== '0' && trim((string)getPaySettingValue('variza_webhook_secret', '0')) !== '0') $agentPayRows[] = [['text' => 'واریزا', 'callback_data' => 'agentpay_variza']];
-    if (getPaySettingValue('statusiranpay4', 'offiranpay4') === 'oniranpay4' && trim((string)getPaySettingValue('apiiranpay4', '0')) !== '0' && function_exists('abangatewayEndpoint') && abangatewayEndpoint() !== null) $agentPayRows[] = [['text' => 'آبان‌گیت‌وی', 'callback_data' => 'agentpay_iranpay4']];
-    if (getPaySettingValue('statustarnado', 'offternado') === 'onternado' && trim((string)getPaySettingValue('apiternado', '0')) !== '0') $agentPayRows[] = [['text' => 'پرداخت تِرنادو', 'callback_data' => 'agentpay_iranpay2']];
-    if (getPaySettingValue('statusSwapWallet', 'offnSolutions') === 'onSwapinoBot' && trim((string)getPaySettingValue('marchent_floypay', '0')) !== '0') $agentPayRows[] = [['text' => 'درگاه ریالی ۱', 'callback_data' => 'agentpay_iranpay1']];
-    if ((string)getPaySettingValue('statusnowpayment', '0') === '1' && trim((string)getPaySettingValue('marchent_tronseller', '0')) !== '0') $agentPayRows[] = [['text' => 'NOWPayments', 'callback_data' => 'agentpay_nowpayment']];
-    if (getPaySettingValue('nowpaymentstatus', 'offnowpayment') === 'onnowpayment' && trim((string)getPaySettingValue('apinowpayment', '0')) !== '0') $agentPayRows[] = [['text' => 'Plisio', 'callback_data' => 'agentpay_plisio']];
-    $agentPayRows[] = [['text' => 'لغو', 'callback_data' => 'agentpay_cancel']];
-    if (!$agentPayRows || count($agentPayRows) === 1) {
-        sendmessage($from_id, "❌ در حال حاضر هیچ روش پرداخت فعالی برای این ربات تنظیم نشده است. مدیر ربات باید درگاه‌ها یا کارت نمایندگی را تنظیم کند.", $keyboard, 'HTML');
+    update("user", "Processing_value", (string) ((int) $text), "id", $from_id);
+    $paymentKeyboard = yazidAgentPaymentKeyboard();
+    if (count(yazidAgentPaymentOptions()) === 0) {
+        sendmessage($from_id, '❌ در حال حاضر هیچ روش پرداختی برای این ربات فعال نشده است. با مدیر نمایندگی تماس بگیر.', $backuser, 'HTML');
         step('home', $from_id);
         return;
     }
-    $agentPayKeyboard = json_encode(['inline_keyboard' => $agentPayRows], JSON_UNESCAPED_UNICODE);
-    sendmessage($from_id, "💳 مبلغ شارژ: <b>" . number_format($baseAmount) . " تومان</b>\nروش پرداخت را انتخاب کن:", $agentPayKeyboard, 'HTML');
-    step('agent_payment_method', $from_id);
-} elseif ($datain === "agentpay_cancel") {
-    step('home', $from_id);
-    sendmessage($from_id, "عملیات پرداخت لغو شد.", $keyboard, 'HTML');
-} elseif ($datain === "agentpay_card") {
-    if (($user['step'] ?? '') !== 'agent_payment_method') {
-        sendmessage($from_id, "❌ درخواست پرداخت منقضی شده است. دوباره افزایش موجودی را آغاز کن.", $keyboard, 'HTML');
-        return;
-    }
-    $baseAmount = (int)($user['Processing_value'] ?? 0);
-    $agentCards = yazidAgentCardsFromSettings($setting);
-    if ($baseAmount < 1 || !$agentCards) {
-        sendmessage($from_id, "❌ مبلغ شارژ منقضی شده یا هیچ کارت فعالی برای این نمایندگی ثبت نشده است.", $keyboard, 'HTML');
+    sendmessage($from_id, '💳 روش پرداخت موردنظر را انتخاب کن:', $paymentKeyboard, 'HTML');
+    step('get_agent_payment', $from_id);
+} elseif ($user['step'] == "get_agent_payment" && preg_match('/^agentpay_(card|plisio|nowpayment|iranpay1|iranpay2|iranpay3|iranpay4|aqayepardakht|zarinpal|variza|digi|star)$/', (string) $datain, $agentPaymentMatch)) {
+    $amount = (int) ($user['Processing_value'] ?? 0);
+    if ($amount < 1) {
+        sendmessage($from_id, '❌ مبلغ فاکتور معتبر نیست. دوباره از حساب کاربری شروع کن.', $keyboard, 'HTML');
         step('home', $from_id);
         return;
     }
-    $selectedCard = $agentCards[random_int(0, count($agentCards) - 1)];
-    $cardNumber = $selectedCard['number'];
-    $cardHolder = $selectedCard['holder'];
-    $randomString = generatePaymentOrderId();
-    $exactAmount = $baseAmount + random_int(11, 99);
-    $stmt = $pdo->prepare("INSERT INTO payment_report (id_user,id_order,time,price,payment_Status,Payment_Method,id_invoice,bottype) VALUES (?,?,?,?,?,?,?,?)");
-    $stmt->execute([$from_id, $randomString, date('Y/m/d H:i:s'), $exactAmount, 'Unpaid', 'cart to cart', '0 | 0', $ApiToken]);
-    $cardDescription = trim((string)($selectedCard['description'] ?? ''));
-    $cardDetails = "💳 شماره کارت: <code>" . htmlspecialchars($cardNumber, ENT_QUOTES, 'UTF-8') . "</code>\n👤 به نام: <b>" . htmlspecialchars($cardHolder, ENT_QUOTES, 'UTF-8') . "</b>";
-    if ($cardDescription !== '') $cardDetails .= "\n\n📝 توضیحات: " . htmlspecialchars($cardDescription, ENT_QUOTES, 'UTF-8');
-    $exactAmountRial = $exactAmount * 10;
-    $expiresAt = time() + 3600;
-    $cardMarkup = json_encode([
-        'inline_keyboard' => [
-            [
-                ['text' => '📋 کپی شماره کارت', 'copy_text' => ['text' => $cardNumber]],
-                ['text' => '📋 کپی مبلغ (ریال)', 'copy_text' => ['text' => (string)$exactAmountRial]],
-            ],
-            [
-                ['text' => '✅ پرداخت کردم | ارسال رسید', 'callback_data' => 'agentpay_receipt'],
-            ],
-        ]
-    ], JSON_UNESCAPED_UNICODE);
-    $paymentState = json_encode([
-        'id_order' => $randomString,
-        'created_at' => time(),
-        'expires_at' => $expiresAt,
-        'exact_amount_toman' => $exactAmount,
-        'exact_amount_rial' => $exactAmountRial,
-    ], JSON_UNESCAPED_UNICODE);
-    update('user', 'Processing_value', $paymentState, 'id', $from_id);
-    sendmessage(
-        $from_id,
-        "💳 مبلغ پایه: " . number_format($baseAmount) . " تومان\n🔐 مبلغ دقیق واریز: <b>" . number_format($exactAmountRial) . " ریال</b>\n\n📋 مبلغ قابل کپی به ریال در دکمه پایین قرار دارد.\n⏳ مهلت پرداخت: یک ساعت تا " . date('H:i', $expiresAt) . "\n🧾 فاکتور با کد <code>{$randomString}</code> پس از پایان مهلت منقضی می‌شود.\n\nلطفاً دقیقاً همین مبلغ را واریز کن. پس از واریز، دکمه «پرداخت کردم | ارسال رسید» را بزن و تصویر رسید را ارسال کن.\n\n" . $cardDetails,
-        $cardMarkup,
-        'HTML'
-    );
-    step("getresidcart", $from_id);
-} elseif (str_starts_with((string)$datain, 'agentpay_') && !in_array($datain, ['agentpay_card', 'agentpay_cancel', 'agentpay_receipt'], true)) {
-    $baseAmount = (int)($user['Processing_value'] ?? 0);
-    if ($baseAmount < 1 || ($user['step'] ?? '') !== 'agent_payment_method') {
-        sendmessage($from_id, "❌ درخواست پرداخت منقضی شده است. دوباره افزایش موجودی را آغاز کن.", $keyboard, 'HTML');
-        step('home', $from_id);
-        return;
-    }
-    $gateway = substr($datain, 9);
-    $gatewayAllowed = [
-        'zarinpal' => getPaySettingValue('zarinpalstatus', 'offzarinpal') === 'onzarinpal' && trim((string)getPaySettingValue('merchant_zarinpal', '0')) !== '0',
-        'aqayepardakht' => getPaySettingValue('statusaqayepardakht', 'offaqayepardakht') === 'onaqayepardakht' && trim((string)getPaySettingValue('merchant_id_aqayepardakht', '0')) !== '0',
-        'variza' => getPaySettingValue('variza_status', 'offvariza') === 'onvariza' && trim((string)getPaySettingValue('variza_api_token', '0')) !== '0' && trim((string)getPaySettingValue('variza_webhook_secret', '0')) !== '0',
-        'iranpay4' => getPaySettingValue('statusiranpay4', 'offiranpay4') === 'oniranpay4' && trim((string)getPaySettingValue('apiiranpay4', '0')) !== '0' && function_exists('abangatewayEndpoint') && abangatewayEndpoint() !== null,
-        'iranpay2' => getPaySettingValue('statustarnado', 'offternado') === 'onternado' && trim((string)getPaySettingValue('apiternado', '0')) !== '0',
-        'iranpay1' => getPaySettingValue('statusSwapWallet', 'offnSolutions') === 'onSwapinoBot' && trim((string)getPaySettingValue('marchent_floypay', '0')) !== '0',
-        'nowpayment' => (string)getPaySettingValue('statusnowpayment', '0') === '1' && trim((string)getPaySettingValue('marchent_tronseller', '0')) !== '0',
-        'plisio' => getPaySettingValue('nowpaymentstatus', 'offnowpayment') === 'onnowpayment' && trim((string)getPaySettingValue('apinowpayment', '0')) !== '0',
-    ];
-    if (empty($gatewayAllowed[$gateway])) {
-        sendmessage($from_id, "❌ این درگاه در حال حاضر فعال نیست.", $keyboard, 'HTML');
-        step('home', $from_id);
-        return;
-    }
-    $gatewayRanges = [
-        'zarinpal' => ['minbalancezarinpal', 'maxbalancezarinpal'],
-        'aqayepardakht' => ['minbalanceaqayepardakht', 'maxbalanceaqayepardakht'],
-        'variza' => ['minbalancevariza', 'maxbalancevariza'],
-        'iranpay4' => ['minbalanceiranpay4', 'maxbalanceiranpay4'],
-        'iranpay2' => ['minbalanceiranpay2', 'maxbalanceiranpay2'],
-        'iranpay1' => ['minbalanceiranpay1', 'maxbalanceiranpay1'],
-        'nowpayment' => ['minbalancenowpayment', 'maxbalancenowpayment'],
-        'plisio' => ['minbalanceplisio', 'maxbalanceplisio'],
-    ];
-    if (isset($gatewayRanges[$gateway])) {
-        [$minKey, $maxKey] = $gatewayRanges[$gateway];
-        $minimum = (int)getPaySettingValue($minKey, '0');
-        $maximum = (int)getPaySettingValue($maxKey, '0');
-        if (($minimum > 0 && $baseAmount < $minimum) || ($maximum > 0 && $baseAmount > $maximum)) {
-            $rangeText = "❌ مبلغ واردشده خارج از محدوده این درگاه است.\nحداقل: " . number_format($minimum) . " تومان\nحداکثر: " . ($maximum > 0 ? number_format($maximum) : 'بدون محدودیت') . " تومان";
-            sendmessage($from_id, $rangeText, $keyboard, 'HTML');
-            step('home', $from_id);
-            return;
-        }
-    }
-    $randomString = generatePaymentOrderId();
-    $dateacc = date('Y/m/d H:i:s');
-    $pay = [];
-    $method = '';
-    $paymentUrl = '';
-    if ($gateway === 'zarinpal') {
-        if ($baseAmount < 5000) { sendmessage($from_id, "حداقل مبلغ زرین‌پال ۵٬۰۰۰ تومان است.", null, 'HTML'); return; }
-        $pay = createPayZarinpal($baseAmount, $randomString);
-        if ((int)($pay['data']['code'] ?? 0) !== 100) { sendmessage($from_id, "❌ ساخت لینک زرین‌پال ناموفق بود. بعداً دوباره تلاش کن.", $keyboard, 'HTML'); step('home', $from_id); return; }
-        $method = 'zarinpal'; $paymentUrl = 'https://www.zarinpal.com/pg/StartPay/' . rawurlencode((string)$pay['data']['authority']); $dec = (string)$pay['data']['authority'];
-    } elseif ($gateway === 'aqayepardakht') {
-        if ($baseAmount < 5000) { sendmessage($from_id, "حداقل مبلغ آقای پرداخت ۵٬۰۰۰ تومان است.", null, 'HTML'); return; }
-        $pay = createPayaqayepardakht($baseAmount, $randomString);
-        if (empty($pay['transid']) || !in_array((string)($pay['code'] ?? $pay['status'] ?? ''), ['1', 'success'], true)) { sendmessage($from_id, "❌ ساخت لینک آقای پرداخت ناموفق بود.", $keyboard, 'HTML'); step('home', $from_id); return; }
-        $method = 'aqayepardakht'; $paymentUrl = 'https://panel.aqayepardakht.ir/startpay/' . rawurlencode((string)$pay['transid']); $dec = (string)$pay['transid'];
-    } elseif ($gateway === 'variza') {
-        $pay = createPayVariza($baseAmount, $randomString);
-        if (empty($pay['pay_url']) || empty($pay['slug'])) { sendmessage($from_id, "❌ ساخت لینک واریزا ناموفق بود.", $keyboard, 'HTML'); step('home', $from_id); return; }
-        $method = 'variza'; $paymentUrl = (string)$pay['pay_url']; $dec = (string)$pay['slug'];
-    } elseif ($gateway === 'iranpay4') {
-        $pay = createPayiranpay4($baseAmount, $randomString, $from_id);
-        if (empty($pay['success']) || empty($pay['payment_link'])) { sendmessage($from_id, "❌ ساخت لینک آبان‌گیت‌وی ناموفق بود.", $keyboard, 'HTML'); step('home', $from_id); return; }
-        $method = 'AbanGateway'; $paymentUrl = (string)$pay['payment_link']; $dec = '';
-    } elseif ($gateway === 'iranpay2') {
-        $pay = cubepay($randomString, $baseAmount, $from_id);
-        if (empty($pay['success']) || empty($pay['payment_link'])) { sendmessage($from_id, "❌ ساخت لینک پرداخت ناموفق بود.", $keyboard, 'HTML'); step('home', $from_id); return; }
-        $method = 'Currency Rial 2'; $paymentUrl = (string)$pay['payment_link']; $dec = '';
-    } elseif ($gateway === 'iranpay1') {
-        $pay = createInvoiceiranpay1($baseAmount, $randomString);
-        if ((string)($pay['status'] ?? '') !== '100' || empty($pay['payment_url_bot'])) { sendmessage($from_id, "❌ ساخت لینک درگاه ریالی ۱ ناموفق بود.", $keyboard, 'HTML'); step('home', $from_id); return; }
-        $method = 'Currency Rial 1'; $paymentUrl = (string)$pay['payment_url_bot']; $dec = (string)($pay['Authority'] ?? '');
-    } elseif ($gateway === 'nowpayment') {
-        $rates = rate_arze();
-        if ($rates === null || empty($rates['USD'])) { sendmessage($from_id, "❌ دریافت نرخ ارز ناموفق بود.", $keyboard, 'HTML'); step('home', $from_id); return; }
-        $pay = nowPayments('invoice', $baseAmount / (float)$rates['USD'], $randomString, 'YAZID TopUp - ' . $from_id);
-        if (empty($pay['id']) || empty($pay['invoice_url'])) { sendmessage($from_id, "❌ ساخت فاکتور NOWPayments ناموفق بود.", $keyboard, 'HTML'); step('home', $from_id); return; }
-        $method = 'nowpayment'; $paymentUrl = (string)$pay['invoice_url']; $dec = (string)$pay['id'];
-    } elseif ($gateway === 'plisio') {
-        $rates = rate_arze();
-        if ($rates === null || empty($rates['USD'])) { sendmessage($from_id, "❌ دریافت نرخ ارز ناموفق بود.", $keyboard, 'HTML'); step('home', $from_id); return; }
-        $pay = plisio($randomString, $baseAmount / (float)$rates['USD'], $from_id);
-        if (empty($pay['txn_id']) || empty($pay['invoice_url'])) { sendmessage($from_id, "❌ ساخت فاکتور Plisio ناموفق بود.", $keyboard, 'HTML'); step('home', $from_id); return; }
-        $method = 'plisio'; $paymentUrl = (string)$pay['invoice_url']; $dec = (string)$pay['txn_id'];
-    } else {
-        sendmessage($from_id, "❌ روش پرداخت معتبر نیست.", $keyboard, 'HTML');
-        return;
-    }
-    $stmt = $pdo->prepare("INSERT INTO payment_report (id_user,id_order,time,price,payment_Status,Payment_Method,dec_not_confirmed,bottype) VALUES (?,?,?,?,?,?,?,?)");
-    $stmt->execute([$from_id, $randomString, $dateacc, $baseAmount, 'Unpaid', $method, $dec, $ApiToken]);
-    $paymentKeyboard = json_encode(['inline_keyboard' => [[['text' => 'پرداخت آنلاین', 'url' => $paymentUrl]]]], JSON_UNESCAPED_UNICODE);
-    sendmessage($from_id, "✅ فاکتور پرداخت ساخته شد.\n🧾 کد پیگیری: <code>{$randomString}</code>\n💰 مبلغ: <b>" . number_format($baseAmount) . " تومان</b>\n\nپس از پرداخت، کیف پول به‌صورت خودکار شارژ می‌شود.", $paymentKeyboard, 'HTML');
-    step('home', $from_id);
-} elseif ($datain === "agentpay_receipt") {
-    // step() may reset Processing_value when switching the user's state.
-    // Resolve the current invoice from payment_report instead of user session data.
-    $receiptOrderStmt = $pdo->prepare("SELECT id_order, payment_Status, time FROM payment_report WHERE id_user = ? AND bottype = ? AND Payment_Method = 'cart to cart' AND payment_Status = 'Unpaid' ORDER BY time DESC LIMIT 1");
-    $receiptOrderStmt->execute([$from_id, $ApiToken]);
-    $receiptOrder = $receiptOrderStmt->fetch(PDO::FETCH_ASSOC);
-    $orderId = $receiptOrder ? (string)$receiptOrder['id_order'] : '';
-    $createdAt = $receiptOrder ? strtotime((string)$receiptOrder['time']) : false;
-    $isExpired = !$receiptOrder || ($createdAt !== false && (time() - $createdAt) > 3600);
-    if ($isExpired) {
-        if ($receiptOrder && $receiptOrder['payment_Status'] === 'Unpaid') update('payment_report', 'payment_Status', 'expired', 'id_order', $orderId);
-        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'مهلت یک‌ساعته فاکتور تمام شده است.', 'show_alert' => true]);
-        sendmessage($from_id, "⌛️ فاکتور <code>{$orderId}</code> منقضی شده است. مهلت پرداخت یک ساعت بود؛ لطفاً دوباره افزایش موجودی را آغاز کن.", $keyboard, 'HTML');
-        step('home', $from_id);
-        return;
-    }
-    if ($receiptOrder['payment_Status'] !== 'Unpaid') {
-        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'این فاکتور قبلاً بررسی شده است.', 'show_alert' => true]);
-        sendmessage($from_id, "❌ این فاکتور قبلاً بررسی یا پرداخت شده است.", $keyboard, 'HTML');
-        return;
-    }
-    step('getresidcart_waiting', $from_id);
-    if (!empty($callback_query_id)) telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'منتظر تصویر رسید هستیم']);
-    sendmessage($from_id, "📸 حالا تصویر رسید واریز را به‌صورت عکس یا فایل ارسال کن. تا زمان تأیید مدیر، کیف پول شارژ نمی‌شود.", $backuser, 'HTML');
+    yazidAgentCreatePayment($agentPaymentMatch[1], $amount);
 } elseif ($user['step'] == "getresidcart") {
-    sendmessage($from_id, "برای ارسال رسید، ابتدا دکمه «پرداخت کردم | ارسال رسید» را زیر اطلاعات کارت بزن.", null, 'HTML');
-    return;
-} elseif ($user['step'] == "getresidcart_waiting") {
-    if (!$photo && !$document) {
-        sendmessage($from_id, "❌ لطفاً تصویر رسید را به‌صورت عکس یا فایل ارسال کن.", $backuser, 'HTML');
-        return;
-    }
-    // Use the latest unpaid card invoice for this user; do not rely on Processing_value.
-    $pendingInvoiceStmt = $pdo->prepare("SELECT * FROM payment_report WHERE id_user = ? AND bottype = ? AND Payment_Method = 'cart to cart' AND payment_Status = 'Unpaid' ORDER BY time DESC LIMIT 1");
-    $pendingInvoiceStmt->execute([$from_id, $ApiToken]);
-    $PaymentReport = $pendingInvoiceStmt->fetch(PDO::FETCH_ASSOC);
-    $orderId = $PaymentReport ? (string)$PaymentReport['id_order'] : '';
-    $createdAt = $PaymentReport ? strtotime((string)$PaymentReport['time']) : false;
-    if (!$PaymentReport || ($createdAt !== false && (time() - $createdAt) > 3600)) {
-        if ($PaymentReport && $PaymentReport['payment_Status'] === 'Unpaid') update('payment_report', 'payment_Status', 'expired', 'id_order', $orderId);
+    $userdate = json_decode($user['Processing_value'], true);
+    $PaymentReport = select("payment_report", '*', "id_order", $userdate['id_order'], "select");
+    if (!$PaymentReport || ($PaymentReport['bottype'] ?? '') !== $ApiToken) {
+        sendmessage($from_id, '❌ فاکتور پرداخت پیدا نشد.', $keyboard, 'HTML');
         step('home', $from_id);
-        sendmessage($from_id, "⌛️ فاکتور <code>{$orderId}</code> منقضی شده یا معتبر نیست. مهلت پرداخت یک ساعت است؛ دوباره افزایش موجودی را آغاز کن.", $keyboard, 'HTML');
         return;
     }
     $Confirm_pay = json_encode([
         'inline_keyboard' => [
             [
-                ['text' => '✅ تأیید و شارژ خودکار', 'callback_data' => "Confirm_pay_{$orderId}", 'style' => 'success'],
-                ['text' => '❌ رد پرداخت', 'callback_data' => "reject_pay_{$orderId}", 'style' => 'danger'],
+                ['text' => 'تأیید پرداخت', 'callback_data' => "Confirm_pay_{$userdate['id_order']}", 'style' => 'success'],
+                ['text' => 'رد پرداخت', 'callback_data' => "reject_pay_{$userdate['id_order']}", 'style' => 'danger'],
             ],
             [
-                ['text' => '💰 افزایش موجودی دستی', 'callback_data' => "addbalanceuser_{$from_id}"],
-                ['text' => '⛔️ مسدود کردن کاربر', 'callback_data' => "blockagentuser_{$from_id}", 'style' => 'danger'],
-            ]
+                ['text' => '👤 مدیریت کاربر', 'callback_data' => 'manageuser_' . $from_id],
+                ['text' => '🚫 مسدود کردن', 'callback_data' => 'blockuser_' . $from_id, 'style' => 'danger'],
+            ],
         ]
     ], JSON_UNESCAPED_UNICODE);
     $format_price_cart = number_format($PaymentReport['price']);
-    $textsendrasid = "
-⭕️ یک پرداخت جدید انجام شده است .
-افزایش موجودی            
-👤 شناسه کاربر:  <a href = \"tg://user?id=$from_id\">$from_id</a>
-🛒 کد پیگیری پرداخت: {$PaymentReport['id_order']}
-⚜️ نام کاربری: @$username
-💸 مبلغ پرداختی: $format_price_cart تومان
-                
-توضیحات: " . htmlspecialchars("$caption $text") . "
-✍️ در صورت درست بودن رسید پرداخت را تایید نمایید.";
-    $paymentAdmins = array_values(array_unique(array_filter(array_map('strval', array_merge(
-        is_array($admin_ids) ? $admin_ids : [],
-        !empty($dataBase['id_user']) ? [(string) $dataBase['id_user']] : []
-    )))));
-    foreach ($paymentAdmins as $id_admin) {
+    $linkedPaymentOrder = paymentOrder((string) $PaymentReport['id_order']);
+    $paymentPurpose = !empty($linkedPaymentOrder['invoice']) ? 'مبلغ سفارش' : 'اعتبار درخواستی';
+    $rialAmount = (int) ($PaymentReport['dec_not_confirmed'] ?? 0);
+    $rialLine = $rialAmount > 0 ? "\n💵 مبلغ دقیق واریزی: " . number_format($rialAmount) . " ریال" : '';
+    $textsendrasid = "\n⭕️ رسید پرداخت جدید\n👤 شناسه کاربر: <a href=\"tg://user?id=$from_id\">$from_id</a>\n🧾 کد پیگیری: {$PaymentReport['id_order']}\n💸 {$paymentPurpose}: $format_price_cart تومان" . $rialLine . "\nروش: " . htmlspecialchars((string) $PaymentReport['Payment_Method'], ENT_QUOTES, 'UTF-8') . "\nتوضیحات: " . htmlspecialchars("$caption $text", ENT_QUOTES, 'UTF-8');
+    $adminDeliveryOk = true;
+    foreach (array_unique(array_map('strval', $admin_ids)) as $id_admin) {
+        if (isTelegramChatIdEmpty($id_admin)) continue;
         if ($photo) {
-            telegram('sendphoto', ['chat_id' => $id_admin, 'photo' => $photoid, 'caption' => $textsendrasid, 'parse_mode' => 'HTML', 'reply_markup' => $Confirm_pay]);
-        } elseif ($document) {
-            telegram('sendDocument', ['chat_id' => $id_admin, 'document' => $fileid, 'caption' => $textsendrasid, 'parse_mode' => 'HTML', 'reply_markup' => $Confirm_pay]);
+            $adminResult = telegram('sendphoto', [
+                'chat_id' => $id_admin,
+                'photo' => $photoid,
+                'caption' => $textsendrasid,
+                'parse_mode' => 'HTML',
+                'reply_markup' => $Confirm_pay,
+            ]);
         } else {
-            sendmessage($id_admin, $textsendrasid, $Confirm_pay, 'HTML');
+            $adminResult = telegram('sendmessage', [
+                'chat_id' => $id_admin,
+                'text' => $textsendrasid,
+                'parse_mode' => 'HTML',
+                'reply_markup' => $Confirm_pay,
+            ]);
+        }
+        if (!empty($adminResult['ok'])) {
+            yazidAgentStoreReceiptMessage((string) $PaymentReport['id_order'], (string) ($adminResult['result']['chat']['id'] ?? $id_admin), (int) ($adminResult['result']['message_id'] ?? 0), $photo ? 'photo' : 'text', $textsendrasid);
+        }
+        if (empty($adminResult['ok'])) {
+            $adminDeliveryOk = false;
+            error_log('YAZID reseller receipt admin delivery failed: ' . (string) ($adminResult['description'] ?? 'Telegram API error'));
         }
     }
-    // Send the same review request to the reseller's own report group.
-    $agentPaymentGroup = trim((string) ($setting['agent_report_group'] ?? ''));
-    $agentPaymentTopic = (int) ($setting['agent_report_topics']['payments'] ?? 0);
-    if ($agentPaymentGroup !== '') {
-        $groupPayload = [
-            'chat_id' => $agentPaymentGroup,
-            'text' => $textsendrasid,
+
+    $receiptTarget = yazidAgentReceiptReportTarget();
+    $groupResult = ['ok' => false, 'description' => 'No report group configured'];
+    if (!isTelegramChatIdEmpty($receiptTarget['chat_id'])) {
+        $groupReceipt = [
+            'chat_id' => $receiptTarget['chat_id'],
             'parse_mode' => 'HTML',
             'reply_markup' => $Confirm_pay,
         ];
-        if ($agentPaymentTopic > 0) $groupPayload['message_thread_id'] = $agentPaymentTopic;
+        if ((int) $receiptTarget['message_thread_id'] > 0) {
+            $groupReceipt['message_thread_id'] = (int) $receiptTarget['message_thread_id'];
+        }
         if ($photo) {
-            $groupPayload['photo'] = $photoid;
-            $groupPayload['caption'] = $textsendrasid;
-            unset($groupPayload['text']);
-            telegram('sendphoto', $groupPayload);
-        } elseif ($document) {
-            $groupPayload['document'] = $fileid;
-            $groupPayload['caption'] = $textsendrasid;
-            unset($groupPayload['text']);
-            telegram('sendDocument', $groupPayload);
+            $groupReceipt['photo'] = $photoid;
+            $groupReceipt['caption'] = $textsendrasid;
+            $groupResult = telegram('sendphoto', $groupReceipt);
         } else {
-            telegram('sendmessage', $groupPayload);
+            $groupReceipt['text'] = $textsendrasid;
+            $groupResult = telegram('sendmessage', $groupReceipt);
         }
     }
+    if (!empty($groupResult['ok'])) {
+        yazidAgentStoreReceiptMessage((string) $PaymentReport['id_order'], (string) ($groupResult['result']['chat']['id'] ?? $receiptTarget['chat_id']), (int) ($groupResult['result']['message_id'] ?? 0), $photo ? 'photo' : 'text', $textsendrasid);
+    }
+    if (empty($groupResult['ok'])) {
+        error_log('YAZID reseller receipt report delivery failed: ' . (string) ($groupResult['description'] ?? 'Telegram API error'));
+    }
+    if (empty($groupResult['ok']) || !$adminDeliveryOk) {
+        sendmessage($from_id, '⚠️ رسید دریافت شد اما ارسال آن برای مدیر/گروه گزارش کامل نشد. لطفاً رسید را حذف نکن و با پشتیبانی تماس بگیر. کد پیگیری: <code>' . htmlspecialchars((string) $PaymentReport['id_order'], ENT_QUOTES, 'UTF-8') . '</code>', $keyboard, 'HTML');
+        return;
+    }
     step('home', $from_id);
-    sendmessage($from_id, "💎 رسید شما ارسال و پس از بررسی حساب کاربری شما شارژ خواهد شد.", $keyboard, 'HTML');
+    sendmessage($from_id, '💎 رسید شما ارسال شد و پس از بررسی مدیر، حساب شارژ خواهد شد.', $keyboard, 'HTML');
 } elseif (preg_match('/product_(\w+)/', $datain, $dataget)) {
     $username = $dataget[1];
     $sql = "SELECT * FROM invoice WHERE id_invoice = :username AND id_user = :id_user";
@@ -1987,10 +1933,10 @@ $textonebuy
     $output = "";
     $config = "";
     if ($marzban['sublink'] == "onsublink") {
-        $output = $DataUserOut['subscription_url'];
+        $output = (string) ($DataUserOut['subscription_url'] ?? '');
     }
     if ($marzban['config'] == "onconfig") {
-        $config = $DataUserOut['links'][0];
+        $config = (string) ($DataUserOut['links'][0] ?? '');
     }
     #-----------------------------#
     $keyboardsetting = json_encode($keyboardsetting);
@@ -2062,7 +2008,18 @@ $output
 ";
         }
     }
+    if (($marzban['type'] ?? '') === 'vpn_ui') {
+        $textinfo .= "\n\n📎 فایل‌های اتصال OpenVPN پس از این پیام ارسال می‌شوند.";
+    }
     Editmessagetext($from_id, $message_id, $textinfo, $keyboardsetting);
+    if (($marzban['type'] ?? '') === 'vpn_ui') {
+        $openVpnData = is_array($DataUserOut['openvpn'] ?? null) ? $DataUserOut['openvpn'] : [];
+        foreach (['udp', 'tcp'] as $openVpnProtocol) {
+            if (!empty($openVpnData['profiles'][$openVpnProtocol])) {
+                sendOpenVpnFile($from_id, $openVpnData, $openVpnProtocol);
+            }
+        }
+    }
 
 } elseif (preg_match('/^(?:removeauto|confirmremoveauto)-([0-9A-Za-z_]+)$/', $datain, $deleteMatch)) {
     $id_invoice = $deleteMatch[1];
@@ -2401,10 +2358,13 @@ $output
     $stmt->execute([$from_id, $nameloc['username'], $value, $type, $dateacc, $datafactor['price_product'], json_encode($extend)]);
     update("invoice", "Status", "active", "id_invoice", $id_invoice);
     if (intval($datafactor['price_product']) != 0) {
-        $Balance_prim = $user['Balance'] - $datafactor['price_product'];
-        $userbalance = json_decode(file_get_contents("data/$from_id/$from_id.json"), true);
-        $userbalance['Balance'] = $Balance_prim;
-        file_put_contents("data/$from_id/$from_id.json", json_encode($userbalance));
+        try {
+            $Balance_prim = yazid_manual_store_update_json_wallet((string) $from_id, -(int) $datafactor['price_product'], 0);
+        } catch (Throwable $e) {
+            error_log('YAZID reseller VPN purchase wallet debit failed: ' . $e->getMessage());
+            sendmessage($from_id, '❌ کسر موجودی کیف پول ناموفق بود؛ لطفاً با پشتیبانی تماس بگیر.', $keyboard, 'HTML');
+            return;
+        }
     }
     if (intval($userbotbalance['pricediscount']) != 0) {
         $resultper = ($datafactor['price_productMain'] * $userbotbalance['pricediscount']) / 100;

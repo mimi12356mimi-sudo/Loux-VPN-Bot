@@ -1,6 +1,19 @@
 <?php
 declare(strict_types=1);
 
+if (!function_exists('yazidNormalizeReplyMenuLabel')) {
+ function yazidNormalizeReplyMenuLabel($value): string {
+  $value=html_entity_decode((string)$value,ENT_QUOTES|ENT_HTML5,'UTF-8');
+  $value=preg_replace('#<tg-emoji\\b[^>]*>.*?</tg-emoji>#isu',' ',$value)??$value;
+  $value=strip_tags($value);
+  $value=preg_replace('/[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0F}\\x{FE0E}\\x{200D}\\x{1F1E6}-\\x{1F1FF}]/u',' ',$value)??$value;
+  $value=strtr($value,['ي'=>'ی','ى'=>'ی','ك'=>'ک','ۀ'=>'ه','ة'=>'ه','ـ'=>'']);
+  $value=preg_replace('/[\\p{P}\\p{S}]+/u',' ',$value)??$value;
+  $value=preg_replace('/\\s+/u',' ',trim($value))??trim($value);
+  return function_exists('mb_strtolower')?mb_strtolower($value,'UTF-8'):strtolower($value);
+ }
+}
+
 function yazidResellerSalesEnsure(PDO $pdo): void {
  static $ready = false; if ($ready) return; $ready = true;
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_panel (bot_token varchar(191) NOT NULL PRIMARY KEY,panel_type varchar(32) NOT NULL DEFAULT 'vpn_ui',panel_url varchar(500) NOT NULL,panel_username varchar(191) NOT NULL,panel_password text NOT NULL,inbound_ids text NOT NULL,enabled tinyint(1) NOT NULL DEFAULT 0,menu_enabled tinyint(1) NOT NULL DEFAULT 0,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
