@@ -10,7 +10,7 @@ $checks=[
  'admin can save a VPN-UI session connection and reseller packages'=>str_contains($admin,'save_panel')&&str_contains($admin,'add_package')&&str_contains($admin,'quota_gb')&&str_contains($admin,'inbound_ids'),
  'admin can approve or reject receipt orders'=>str_contains($admin,'review_order')&&str_contains($admin,'decision')&&str_contains($admin,'approve')&&str_contains($admin,'reject'),
  'approval provisions through the existing VPN-UI login session'=>str_contains($admin,'yazidVpnUiLogin')&&str_contains($admin,'yazidVpnUiCreateReseller')&&str_contains($admin,'yazidVpnUiLogout'),
- 'customer can choose package and submit username and password'=>str_contains($bot,'reseller_pkg_')&&str_contains("$bot",'status=')&&str_contains($bot,'password'),
+ 'customer can choose package and submit username and password'=>str_contains($bot,'reseller_pkg_')&&str_contains($bot,"status IN ('username','password','receipt')")&&str_contains($bot,'password'),
  'customer receipt is forwarded to admins for review'=>str_contains($bot,'receipt_file_id')&&str_contains($bot,'sendphoto')&&str_contains($bot,'reseller_approve_'),
  'admin approval creates account and delivers panel credentials'=>str_contains($bot,'reseller_approve_')&&str_contains($bot,'yazidVpnUiCreateReseller')&&str_contains($bot,'نماینده ساخته شد'),
  'main menu item is independently controlled by panel setting'=>str_contains($keyboard,'menu_enabled')&&str_contains($keyboard,'text_reseller_sales'),
