@@ -30,7 +30,7 @@ function yazidVpnUiResellerInbounds(array $session): array
 }
 
 /**
- * Create a real VPN-UI reseller using its native /panel/resellers/add route.
+ * Create a real VPN-UI reseller using its native /panel/api/resellers/add route.
  *
  * The panel binds InboundIds from repeated form keys, not PHP's usual indexed
  * array encoding. Keep that wire contract explicit here.
