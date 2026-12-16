@@ -13,14 +13,19 @@ $buttonLabel = static function (string $key, string $fallback) use ($buttonTexts
     // the fallback glyph in the visible button label.
     return $value;
 };
+require_once __DIR__ . '/reseller_sales.php';
+yazidResellerSalesEnsure($pdo);
+$showResellerSales = false;
+try { $rs=$pdo->prepare('SELECT menu_enabled FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1'); $rs->execute([$ApiToken]); $showResellerSales=(int)$rs->fetchColumn()===1; } catch (Throwable $e) {}
 $keyboarddate = [
-    'text_sell' => ['text' => $buttonLabel('buy', '🛍 خرید اشتراک'), 'callback_data' => 'buy', 'style' => 'primary'],
-    'text_usertest' => ['text' => $buttonLabel('test', '🔑 سرویس تست'), 'callback_data' => 'test', 'style' => 'primary'],
+    'text_sell' => ['text' => $buttonLabel('buy', '🛍 خرید اشتراک'), 'callback_data' => 'buy', 'style' => 'success'],
+    'text_usertest' => ['text' => $buttonLabel('test', 'سرویس تست'), 'callback_data' => 'test', 'style' => 'primary'],
     'text_Purchased_services' => ['text' => $buttonLabel('my_service', '🛒 سرویس‌های من'), 'callback_data' => 'backorder', 'style' => 'primary'],
     'accountwallet' => ['text' => $buttonLabel('wallet', '👤 حساب کاربری و کیف پول'), 'callback_data' => 'account', 'style' => 'primary'],
-    'text_support' => ['text' => $buttonLabel('support', '☎️ پشتیبانی'), 'callback_data' => 'support', 'style' => 'primary'],
+    'text_support' => ['text' => $buttonLabel('support', '☎️ پشتیبانی'), 'callback_data' => 'support', 'style' => 'danger'],
     'text_Admin' => ['text' => '🛠 پنل مدیریت', 'callback_data' => 'admin', 'style' => 'primary'],
 ];
+if ($showResellerSales) { $keyboarddate['text_reseller_sales'] = ['text' => '🛍 خرید پنل نمایندگی', 'callback_data' => 'reseller_buy', 'style' => 'success']; }
 $list_admin = select("botsaz", "*", "bot_token", $ApiToken, "select");
 $admin_idsmain = select("admin", "id_admin", "rule", "administrator", "FETCH_COLUMN");
 $admin_ids_decoded = json_decode($list_admin['admin_ids'] ?? '[]', true);
@@ -32,17 +37,24 @@ if (!is_array($admin_idsmain)) {
     $admin_idsmain = [];
 }
 
-if (!in_array((string) $from_id, array_map('strval', $admin_ids_decoded), true)
-    && !in_array((string) $from_id, array_map('strval', $admin_idsmain), true)
-    && (int) $from_id !== (int) ($list_admin['id_user'] ?? 0)) {
+if (!in_array($from_id, $admin_ids_decoded) && !in_array($from_id, $admin_idsmain)) {
     unset($keyboarddate['text_Admin']);
 }
-// The reseller storefront main menu must be a persistent ReplyKeyboard,
-// not inline buttons attached to the welcome message.
-$keyboard = ['keyboard' => [], 'resize_keyboard' => true, 'one_time_keyboard' => true, 'is_persistent' => false];
+try{$menuVisibility=$pdo->prepare('SELECT button_key,enabled FROM yazid_main_menu_visibility WHERE bot_token=?');$menuVisibility->execute([$ApiToken]);foreach($menuVisibility->fetchAll(PDO::FETCH_ASSOC) as $menuItem){if((int)$menuItem['enabled']===0)unset($keyboarddate[$menuItem['button_key']]);}}catch(Throwable $e){error_log('YAZID main menu visibility: '.$e->getMessage());}
+// The reseller storefront uses a persistent ReplyKeyboard so its main
+// buttons stay at the bottom of Telegram instead of being attached inline.
+$keyboard = ['keyboard' => [], 'resize_keyboard' => true, 'one_time_keyboard' => false, 'is_persistent' => true];
 $tempArray = [];
 foreach ($keyboarddate as $button) {
-    $tempArray[] = ['text' => $button['text']];
+    // Preserve Bot API 9.4 button styling and custom emoji icon metadata.
+    // Previously only "text" was copied, silently discarding every style.
+    $buttonPayload = ['text' => (string) ($button['text'] ?? '')];
+    foreach (['style', 'icon_custom_emoji_id'] as $optionalButtonField) {
+        if (isset($button[$optionalButtonField]) && $button[$optionalButtonField] !== '') {
+            $buttonPayload[$optionalButtonField] = $button[$optionalButtonField];
+        }
+    }
+    $tempArray[] = $buttonPayload;
     if (count($tempArray) === 2) {
         $keyboard['keyboard'][] = $tempArray;
         $tempArray = [];
@@ -109,7 +121,10 @@ $keyboardadmin = json_encode([
             ['text' => "📣 جوین اجباری"]
         ],
         [
-            ['text' => "💰 امور مالی"]
+            ['text' => "🧪 محدودیت سرویس تست"]
+        ],
+        [
+            ['text' => "💳 مالی"]
         ],
         [
             ['text' => "🏠 بازگشت به منوی اصلی"]
@@ -141,7 +156,6 @@ $keyboardprice = json_encode([
 $keyboard_change_price = json_encode([
     'keyboard' => [
         [
-            ['text' => "متن کارت"],
             ['text' => "دکمه خرید"]
         ],
         [
