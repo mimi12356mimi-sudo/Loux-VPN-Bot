@@ -2038,7 +2038,7 @@ elseif ($datain == "systemsms") {
     savedata("save", "Location", $text);
     if ((int) $pdo->query("SELECT COUNT(*) FROM category")->fetchColumn() > 0) {
         $productCategoryKeyboard = ['inline_keyboard' => []];
-        $productCategoryRows = $pdo->query("SELECT id, remark FROM category ORDER BY display_order, id")->fetchAll(PDO::FETCH_ASSOC);
+        $productCategoryRows = $pdo->query("SELECT id, remark FROM category ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
         foreach ($productCategoryRows as $productCategoryRow) {
             $productCategoryKeyboard['inline_keyboard'][] = [[
                 'text' => mb_substr(trim(stripCustomEmojiTags((string) $productCategoryRow['remark'])), 0, 60),
