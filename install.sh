@@ -2411,6 +2411,43 @@ sync_all_miniapp_verify_apis() {
 }
 export -f sync_all_miniapp_verify_apis
 
+# Sync Mini App API and frontend into existing bot instances without touching bot data.
+sync_all_miniapp_runtime() {
+    local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child name rel target tmp failed=0 updated=0 src_file
+    [ -n "$source" ] && [ -f "$source/api/miniapp.php" ] && [ -d "$source/app" ] || { echo "Mini App runtime source is incomplete"; return 1; }
+    shopt -s nullglob
+    for child in "$bot_dir"/bots/* "$bot_dir"/vpnbot/*; do
+        [ -d "$child" ] || continue
+        name=$(basename "$child")
+        case "$name" in update|Default) continue ;; esac
+        [ -f "$child/config.php" ] || continue
+        mkdir -p "$child/api" || { failed=1; continue; }
+        for rel in miniapp.php utils.php verify.php; do
+            [ -f "$source/api/$rel" ] || { echo "Missing Mini App API source: $rel"; failed=1; continue; }
+            target="$child/api/$rel"
+            if ! cmp -s "$source/api/$rel" "$target"; then
+                tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
+                if cp -f "$source/api/$rel" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then echo "Updated Mini App API: $name/$rel"; updated=$((updated + 1));
+                else rm -f "$tmp"; echo "Failed Mini App API update: $name/$rel"; failed=1; fi
+            fi
+        done
+        while IFS= read -r -d '' src_file; do
+            rel="${src_file#"$source/app/"}"
+            target="$child/app/$rel"
+            mkdir -p "$(dirname "$target")" || { failed=1; continue; }
+            if ! cmp -s "$src_file" "$target"; then
+                tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
+                if cp -f "$src_file" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then updated=$((updated + 1));
+                else rm -f "$tmp"; echo "Failed Mini App asset update: $name/$rel"; failed=1; fi
+            fi
+        done < <(find "$source/app" -type f -print0)
+    done
+    shopt -u nullglob
+    echo "Mini App runtime sync complete; updated $updated file(s)"
+    return "$failed"
+}
+export -f sync_all_miniapp_runtime
+
 
 
 
@@ -3413,6 +3450,8 @@ function update_bot() {
         || { show_step_error; echo -e "\e[93mWarning: some factory bot keyboard editor files could not be updated.\033[0m"; }
     run_step "Updating Mini App verification for all existing bots" "sync_all_miniapp_verify_apis '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[93mWarning: some bot Mini App verifiers could not be updated.\033[0m"; }
+    run_step "Updating Mini App API and frontend for all existing bots" "sync_all_miniapp_runtime '$BOT_DIR'" \
+        || { show_step_error; echo -e "\e[93mWarning: some existing bot Mini App files could not be updated.\e[0m"; }
     _factory_restored=$(factory_bot_instance_count "$BOT_DIR/bots")
     if [ "$_factory_bak" -gt 0 ] && [ "$_factory_restored" -lt "$_factory_bak" ]; then
         echo -e "\e[91mError: factory bot restore incomplete ($_factory_restored/$_factory_bak). Backup kept at ${FACTORY_BOTS_BACKUP}\033[0m"
