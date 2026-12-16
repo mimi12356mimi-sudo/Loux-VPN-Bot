@@ -9,6 +9,9 @@ $adapter=file_get_contents($root.'/panels/Api/vpn_ui_reseller.php');
 $legacyIndex=file_get_contents($root.'/vpnbot/update/index.php');
 $legacyKeyboard=file_get_contents($root.'/vpnbot/update/keyboard.php');
 $legacyHelper=file_get_contents($root.'/vpnbot/update/reseller_sales.php');
+$rootIndex=file_get_contents($root.'/index.php');
+$rootKeyboard=file_get_contents($root.'/keyboard.php');
+$installer=file_get_contents($root.'/install.sh');
 $pasar=file_get_contents($root.'/panels/Api/pasarguard_reseller.php');
 $checks=[
  'admin can save a VPN-UI session connection and reseller packages'=>str_contains($admin,'save_panel')&&str_contains($admin,'add_package')&&str_contains($admin,'quota_gb')&&str_contains($admin,'inbound_ids'),
@@ -27,6 +30,8 @@ $checks=[
  'PasarGuard max-user package limits are persisted to orders'=>str_contains($admin,'max_users')&&str_contains($bot,'max_users')&&str_contains($pasar,"'max_users'=>$maxUsers"),
  'legacy bot update package carries the complete reseller workflow'=>str_contains($legacyIndex,'yazidResellerSalesHandle()')&&str_contains($legacyKeyboard,'yazid_main_menu_visibility')&&str_contains($legacyHelper,'yazidResellerSalesHandle'),
  'legacy update package and new bot template share version 0.2.13'=>trim(file_get_contents($root.'/vpnbot/update/version'))==='0.2.13'&&trim(file_get_contents($root.'/vpnbot/Default/version'))==='0.2.13',
+ 'standalone factory bots use the reseller storefront and menu visibility'=>str_contains($rootIndex,'yazidResellerSalesHandle()')&&str_contains($rootKeyboard,'text_reseller_sales')&&str_contains($rootKeyboard,'yazid_main_menu_visibility'),
+ 'yazid update synchronizes reseller code to all existing factory and reseller bots'=>str_contains($installer,'panel/reseller_sales.php')&&str_contains($installer,'panels/Api/pasarguard_reseller.php')&&str_contains($installer,'reseller_sales.php support_media.php version'),
 ];
 foreach($checks as $name=>$ok){if(!$ok){fwrite(STDERR,"FAIL: $name\n");exit(1);}}
 echo "OK: reseller sales workflow contract\n";
