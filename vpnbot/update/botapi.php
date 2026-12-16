@@ -57,15 +57,14 @@ function yazidPrepareAgentEmojiPayload(array $datas, bool $fallback = false): ar
                 if (!is_array($button) || !isset($button['text']) || !is_string($button['text'])) {
                     continue;
                 }
-                if ($fallback || $key === 'keyboard') {
-                    // ReplyKeyboardButton does not support icon_custom_emoji_id.
-                    // Keep the Unicode fallback in its label so taps keep working.
+                if ($fallback) {
+                    // Telegram Bot API 9.4 supports custom emoji icons on both
+                    // ReplyKeyboardButton and InlineKeyboardButton.
                     $button['text'] = yazidStripPremiumEmojiTags($button['text']);
                     unset($button['icon_custom_emoji_id']);
                 } elseif (preg_match('#<tg-emoji\\b[^>]*\\bemoji-id="([0-9]{5,30})"[^>]*>.*?</tg-emoji>#isu', $button['text'], $match)) {
-                    // The premium emoji is rendered as the button icon.
-                    // Remove its Unicode fallback from the label to avoid showing
-                    // the premium icon and the ordinary emoji side by side.
+                    // Render the premium emoji as the native button icon for
+                    // both keyboard types; do not duplicate its Unicode fallback.
                     $button['text'] = preg_replace('#<tg-emoji\\b[^>]*>.*?</tg-emoji>#isu', '', $button['text']);
                     $button['text'] = trim($button['text']);
                     $button['icon_custom_emoji_id'] = $match[1];
@@ -75,6 +74,93 @@ function yazidPrepareAgentEmojiPayload(array $datas, bool $fallback = false): ar
         }
     }
     $datas['reply_markup'] = json_encode($markup, JSON_UNESCAPED_UNICODE);
+    return $datas;
+}
+
+function yazidApplyPremiumEmojiMap(array $datas): array
+{
+    if (!function_exists('config_get')) {
+        return $datas;
+    }
+
+    $rawRules = config_get('setting', 'premium_emoji_map', '[]');
+    $rules = is_array($rawRules) ? $rawRules : json_decode((string)$rawRules, true);
+    if (!is_array($rules) || !$rules) {
+        return $datas;
+    }
+
+    $validRules = [];
+    foreach ($rules as $rule) {
+        if (!is_array($rule)) continue;
+        $emoji = (string)($rule['emoji'] ?? '');
+        $id = (string)($rule['id'] ?? '');
+        if ($emoji === '' || !preg_match('/^[0-9]{5,30}$/', $id)) continue;
+        $validRules[] = ['emoji' => $emoji, 'id' => $id];
+    }
+    if (!$validRules) return $datas;
+
+    // Match longer emoji sequences first (for example family/ZWJ emoji).
+    usort($validRules, static fn($a, $b) => mb_strlen($b['emoji'], 'UTF-8') <=> mb_strlen($a['emoji'], 'UTF-8'));
+
+    $replaceText = static function (string $value, bool &$changed) use ($validRules): string {
+        // Keep explicitly-authored Telegram custom emoji tags intact and only
+        // map ordinary text outside those tags.
+        $parts = preg_split('~(<tg-emoji\\b[^>]*>.*?</tg-emoji>)~isu', $value, -1, PREG_SPLIT_DELIM_CAPTURE);
+        if (!is_array($parts)) return $value;
+        foreach ($parts as $index => $part) {
+            if ($index % 2 === 1) continue;
+            foreach ($validRules as $rule) {
+                if (strpos($part, $rule['emoji']) === false) continue;
+                $tag = '<tg-emoji emoji-id="' . $rule['id'] . '">' . htmlspecialchars($rule['emoji'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '</tg-emoji>';
+                $part = str_replace($rule['emoji'], $tag, $part);
+                $changed = true;
+            }
+            $parts[$index] = $part;
+        }
+        return implode('', $parts);
+    };
+
+    $changedText = false;
+    $parseMode = strtolower((string)($datas['parse_mode'] ?? ''));
+    foreach (['text', 'caption'] as $field) {
+        if (!isset($datas[$field]) || !is_string($datas[$field])) continue;
+        if ($parseMode !== '' && $parseMode !== 'html') continue;
+        $datas[$field] = $replaceText($datas[$field], $changedText);
+    }
+    if ($changedText && $parseMode === '') {
+        $datas['parse_mode'] = 'HTML';
+    }
+
+    if (isset($datas['reply_markup']) && is_string($datas['reply_markup'])) {
+        $markup = json_decode($datas['reply_markup'], true);
+        if (is_array($markup)) {
+            $changedMarkup = false;
+            foreach (['keyboard', 'inline_keyboard'] as $keyboardType) {
+                if (!isset($markup[$keyboardType]) || !is_array($markup[$keyboardType])) continue;
+                foreach ($markup[$keyboardType] as $rowIndex => $row) {
+                    if (!is_array($row)) continue;
+                    foreach ($row as $buttonIndex => $button) {
+                        $wasString = is_string($button);
+                        if ($wasString) $button = ['text' => $button];
+                        if (!is_array($button) || !is_string($button['text'] ?? null)) continue;
+                        $buttonChanged = false;
+                        $button['text'] = $replaceText($button['text'], $buttonChanged);
+                        if ($buttonChanged) {
+                            $changedMarkup = true;
+                            $markup[$keyboardType][$rowIndex][$buttonIndex] = $button;
+                        } elseif ($wasString) {
+                            $markup[$keyboardType][$rowIndex][$buttonIndex] = $button;
+                        }
+                    }
+                }
+            }
+            if ($changedMarkup) {
+                $encoded = json_encode($markup, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                if ($encoded !== false) $datas['reply_markup'] = $encoded;
+            }
+        }
+    }
+
     return $datas;
 }
 
@@ -235,9 +321,37 @@ function yazidApplyAgentButtonStyles($replyMarkup)
                     continue;
                 }
                 $callbackData = (string) ($button['callback_data'] ?? '');
-                if (preg_match('/^(?:agentbtn_|agentstyle_|delmsg_)/', $callbackData)) {
+
+                // Only style the reseller bot's own storefront entry points.
+                // Inline buttons inside purchases, service details, payments,
+                // confirmations, pagination and admin workflows must retain
+                // their original appearance and must never enter the catalog.
+                $storefrontCallbacks = ['buy', 'test', 'backorder', 'account', 'support', 'admin'];
+                $isStorefrontButton = $type === 'inline'
+                    ? in_array($callbackData, $storefrontCallbacks, true)
+                    : false;
+
+                // ReplyKeyboard buttons have no callback_data. Match only the
+                // five configured customer-facing main-menu labels; never
+                // collect admin keyboards or text-input navigation buttons.
+                if ($type === 'reply') {
+                    $buttonLabel = yazidStripPremiumEmojiTags($button['text']);
+                    $mainMenuLabels = [];
+                    $buttonTextConfig = is_array($GLOBALS['text_bot_var']['btn_keyboard'] ?? null)
+                        ? $GLOBALS['text_bot_var']['btn_keyboard'] : [];
+                    foreach (['buy', 'test', 'my_service', 'wallet', 'support'] as $mainMenuKey) {
+                        $configuredLabel = (string) ($buttonTextConfig[$mainMenuKey] ?? '');
+                        if ($configuredLabel !== '') {
+                            $mainMenuLabels[] = yazidStripPremiumEmojiTags($configuredLabel);
+                        }
+                    }
+                    $isStorefrontButton = in_array($buttonLabel, $mainMenuLabels, true);
+                }
+
+                if (!$isStorefrontButton) {
                     continue;
                 }
+
                 $identity = yazidAgentButtonIdentity($button, $type);
                 $id = md5($identity);
                 $label = yazidStripPremiumEmojiTags($button['text']);
@@ -245,17 +359,13 @@ function yazidApplyAgentButtonStyles($replyMarkup)
                     $catalog[$id] = ['identity' => $identity, 'text' => $label, 'keyboard' => $type, 'seen_at' => time()];
                     $catalogChanged = true;
                 }
-                // Telegram button style is supported for inline buttons only.
-                // ReplyKeyboardButton rejects this field and Telegram drops the keyboard.
-                if ($key === 'inline_keyboard') {
-                    $style = $styles[$id] ?? 'primary';
-                    if (in_array($style, ['primary', 'success', 'danger'], true)) {
-                        $button['style'] = $style;
-                    } else {
-                        unset($button['style']);
-                    }
+                // Bot API 9.4 supports independent style and custom-emoji
+                // icons on both reply and inline keyboard buttons.
+                $style = $styles[$id] ?? 'primary';
+                if (in_array($style, ['primary', 'success', 'danger'], true)) {
+                    $button['style'] = $style;
                 } else {
-                    unset($button['style'], $button['icon_custom_emoji_id']);
+                    unset($button['style']);
                 }
                 $markup[$key][$rowIndex][$buttonIndex] = $button;
                 $changed = true;
@@ -311,6 +421,7 @@ function telegram($method, $datas = [], $botToken = null)
     $url = "https://api.telegram.org/bot" . $requestToken . "/" . $method;
     if (is_array($datas)) {
         $datas = yazidApplyAgentTextOverrides($datas);
+        $datas = yazidApplyPremiumEmojiMap($datas);
         if (isset($datas['reply_markup'])) {
             $datas['reply_markup'] = yazidApplyAgentButtonStyles($datas['reply_markup']);
         }
@@ -392,15 +503,6 @@ function sendvideo($chat_id,$videoid,$caption){
         'caption'=> $caption,
     ]);
 }
-function Editmessagecaption($chat_id, $message_id, $caption, $keyboard = null, $parse_mode = 'HTML'){
-    return telegram('editMessageCaption', [
-        'chat_id' => $chat_id,
-        'message_id' => $message_id,
-        'caption' => $caption,
-        'reply_markup' => $keyboard,
-        'parse_mode' => $parse_mode,
-    ]);
-}
 function Editmessagetext($chat_id, $message_id, $text, $keyboard,$parse_mode = 'HTML'){
     return telegram('editmessagetext', [
         'chat_id' => $chat_id,
@@ -453,7 +555,6 @@ $text = $update["message"]["text"] ?? '';
 $text = yazidConvertPremiumEmojiEntities((string) $text, $update['message']['entities'] ?? []);
 $text = convertPersianNumbersToEnglish($text);
 $text_inline = $update["callback_query"]["message"]['text'] ?? '';
-$caption_inline = $update["callback_query"]["message"]['caption'] ?? '';
 $message_id = $update["message"]["message_id"] ?? $update["callback_query"]["message"]["message_id"] ?? 0;
 $photo = $update["message"]["photo"] ?? 0;
 $document = $update["message"]["document"] ?? 0;
