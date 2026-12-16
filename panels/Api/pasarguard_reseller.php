@@ -1,15 +1,14 @@
 <?php
 declare(strict_types=1);
 
-/** PasarGuard native reseller provisioning through its documented OAuth password flow. */
+/** PasarGuard native reseller: a scoped admin role limited to selected groups. */
 function yazidPasarGuardRequest(array $session,string $method,string $path,array $data=[]): array {
  $url=rtrim((string)($session['base']??''),'/').'/'.ltrim($path,'/');
  if($method==='GET'&&$data)$url.='?'.http_build_query($data);
  $headers=['Accept: application/json','Authorization: Bearer '.(string)($session['token']??'')];
  $ch=curl_init($url);$opts=[CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>$headers,CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>30,CURLOPT_FOLLOWLOCATION=>false];
- if($method==='POST'||$method==='PUT'){$opts[CURLOPT_CUSTOMREQUEST]=$method;$opts[CURLOPT_POSTFIELDS]=json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);$headers[]='Content-Type: application/json';$opts[CURLOPT_HTTPHEADER]=$headers;}
- curl_setopt_array($ch,$opts);$body=curl_exec($ch);$error=curl_error($ch);$code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);
- $json=is_string($body)?json_decode($body,true):null;
+ if(in_array($method,['POST','PUT','PATCH'],true)){$opts[CURLOPT_CUSTOMREQUEST]=$method;$opts[CURLOPT_POSTFIELDS]=json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);$headers[]='Content-Type: application/json';$opts[CURLOPT_HTTPHEADER]=$headers;}
+ curl_setopt_array($ch,$opts);$body=curl_exec($ch);$error=curl_error($ch);$code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);$json=is_string($body)?json_decode($body,true):null;
  if($body===false||$code<200||$code>=300||!is_array($json))return ['ok'=>false,'msg'=>$error!==''?$error:('PasarGuard HTTP '.$code.': '.(is_array($json)?json_encode($json,JSON_UNESCAPED_UNICODE):(string)$body))];
  return ['ok'=>true,'data'=>$json,'http_code'=>$code];
 }
@@ -22,27 +21,48 @@ function yazidPasarGuardLogin(array $panel): array {
  if($body===false||$code<200||$code>=300||empty($json['access_token']))return ['ok'=>false,'msg'=>$error!==''?$error:(string)($json['detail']??'ورود به PasarGuard ناموفق بود.')];
  return ['ok'=>true,'base'=>$base,'token'=>(string)$json['access_token']];
 }
-function yazidPasarGuardRoles(array $session): array {
- $r=yazidPasarGuardRequest($session,'GET','/api/admin-role/s/simple');
+function yazidPasarGuardLogout(array $session): void { if(isset($session['token']))$session['token']=''; }
+function yazidPasarGuardGroups(array $session): array {
+ $r=yazidPasarGuardRequest($session,'GET','/api/groups',['limit'=>1000]);
  if(empty($r['ok']))return $r;
- $rows=$r['data']['roles']??[];$roles=[];
- foreach($rows as $row){if(!is_array($row)||empty($row['id'])||!isset($row['name']))continue;$roles[]=['id'=>(int)$row['id'],'name'=>(string)$row['name'],'is_owner'=>(bool)($row['is_owner']??false)];}
- return ['ok'=>true,'roles'=>$roles];
+ $rows=$r['data']['groups']??[];$out=[];
+ foreach($rows as $g){if(!is_array($g)||empty($g['id']))continue;$out[]=['id'=>(int)$g['id'],'name'=>(string)($g['name']??('Group '.$g['id'])),'inbound_tags'=>array_values(array_filter((array)($g['inbound_tags']??[]),'is_string')),'is_disabled'=>(bool)($g['is_disabled']??false)];}
+ return ['ok'=>true,'groups'=>$out];
 }
 function yazidPasarGuardCreateReseller(array $session,array $spec): array {
- $username=trim((string)($spec['username']??''));$password=(string)($spec['password']??'');$quotaGb=(int)($spec['allowance_gb']??0);$roleId=(int)($spec['role_id']??0);
+ $username=trim((string)($spec['username']??''));$password=(string)($spec['password']??'');$quotaGb=(int)($spec['allowance_gb']??0);$maxUsers=(int)($spec['max_users']??0);
+ $groupIds=array_values(array_unique(array_filter(array_map('intval',(array)($spec['group_ids']??[])),static fn($id)=>$id>0)));
  if(!preg_match('/^[A-Za-z0-9._-]{3,64}$/',$username))return ['ok'=>false,'msg'=>'نام کاربری نماینده معتبر نیست.'];
  if(strlen($password)<8||strlen($password)>128)return ['ok'=>false,'msg'=>'رمز نماینده باید بین ۸ تا ۱۲۸ کاراکتر باشد.'];
- if($quotaGb<1||$quotaGb>1073741824||$roleId<1)return ['ok'=>false,'msg'=>'سهمیه یا نقش نمایندگی نامعتبر است.'];
- $roles=yazidPasarGuardRoles($session);if(empty($roles['ok']))return $roles;
- $validRole=false;foreach($roles['roles'] as $role){if($role['id']===$roleId&&!$role['is_owner']){$validRole=true;break;}}
- if(!$validRole)return ['ok'=>false,'msg'=>'نقش انتخاب‌شده در PasarGuard وجود ندارد یا نقش مالک است.'];
- $bytes=$quotaGb*1000000000;
- $created=yazidPasarGuardRequest($session,'POST','/api/admin',['username'=>$username,'password'=>$password,'role_id'=>$roleId,'data_limit'=>$bytes,'status'=>'active','note'=>'Created by YAZID reseller sales']);
+ if($quotaGb<1||$quotaGb>1073741824||$maxUsers<1||$maxUsers>1000000||!$groupIds)return ['ok'=>false,'msg'=>'سهمیه، تعداد کاربران و گروه‌های نماینده نامعتبر است.'];
+ $groups=yazidPasarGuardGroups($session);if(empty($groups['ok']))return $groups;
+ $valid=[];foreach($groups['groups'] as $g){if(in_array($g['id'],$groupIds,true)&&!$g['is_disabled'])$valid[]=$g['id'];}
+ if(count($valid)!==count($groupIds))return ['ok'=>false,'msg'=>'یک یا چند گروه انتخاب‌شده وجود ندارد یا غیرفعال است.'];
+ $roleName='yzr_'.substr(hash('sha256',$username.'|'.implode(',',$valid).'|'.$maxUsers.'|'.$quotaGb),0,28);
+ $roleList=yazidPasarGuardRequest($session,'GET','/api/admin-roles',['limit'=>1000]);
+ if(empty($roleList['ok']))return $roleList;
+ $roles=$roleList['data']['roles']??[];$roleId=0;
+ foreach($roles as $role){if(is_array($role)&&($role['name']??'')===$roleName){$roleId=(int)$role['id'];break;}}
+ if($roleId<1){
+  $rolePayload=['name'=>$roleName,'permissions'=>[
+   'users'=>['create'=>true,'read'=>true,'read_simple'=>true,'update'=>true,'delete'=>true,'reset_usage'=>true],
+   'groups'=>['read'=>true,'read_simple'=>true],
+   'templates'=>['read'=>true,'read_simple'=>true],
+   'client_templates'=>['read'=>true,'read_simple'=>true],
+  ],'limits'=>['max_users'=>$maxUsers,'data_limit_min'=>0,'data_limit_max'=>$quotaGb*1000000000],
+  'features'=>['can_use_reset_strategy'=>true,'can_use_next_plan'=>true],
+  'access'=>['require_template'=>false,'allowed_template_ids'=>null,'allowed_group_ids'=>$valid],
+  'hwid'=>[],'disabled_when_limited'=>true,'disconnect_users_when_limited'=>true,'disconnect_users_when_disabled'=>true];
+  $made=yazidPasarGuardRequest($session,'POST','/api/admin-role',$rolePayload);
+  if(empty($made['ok']))return $made;
+  $roleId=(int)($made['data']['id']??0);
+  if($roleId<1)return ['ok'=>false,'msg'=>'نقش محدود نماینده ساخته شد اما شناسه نقش دریافت نشد.'];
+ }
+ $created=yazidPasarGuardRequest($session,'POST','/api/admin',['username'=>$username,'password'=>$password,'role_id'=>$roleId,'data_limit'=>$quotaGb*1000000000,'status'=>'active','note'=>'YAZID reseller sales']);
  if(empty($created['ok']))return $created;
- $check=yazidPasarGuardRequest($session,'GET','/api/admins',['username'=>$username,'limit'=>100]);
- if(empty($check['ok']))return ['ok'=>false,'created'=>true,'msg'=>'PasarGuard درخواست ساخت را پذیرفت، اما تأیید فهرست ادمین‌ها ممکن نشد.'];
- $admins=$check['data']['admins']??[];$found=false;foreach($admins as $admin){if(is_array($admin)&&strcasecmp((string)($admin['username']??''),$username)===0){$found=true;break;}}
- if(!$found)return ['ok'=>false,'created'=>true,'msg'=>'PasarGuard ساخت را پذیرفت اما نماینده در فهرست تأیید نشد.'];
- return ['ok'=>true,'username'=>$username,'password'=>$password,'allowance_gb'=>$quotaGb,'role_id'=>$roleId,'reseller'=>$created['data']];
+ $check=yazidPasarGuardRequest($session,'GET','/api/admins',['limit'=>1000]);
+ if(empty($check['ok']))return ['ok'=>false,'created'=>true,'msg'=>'درخواست ساخت نماینده پذیرفته شد اما تأیید نهایی حساب ممکن نشد؛ قبل از تلاش مجدد پنل را بررسی کن.'];
+ $admins=$check['data']['admins']??[];$found=null;foreach($admins as $a){if(is_array($a)&&strcasecmp((string)($a['username']??''),$username)===0){$found=$a;break;}}
+ if(!$found)return ['ok'=>false,'created'=>true,'msg'=>'نماینده در پاسخ نهایی PasarGuard پیدا نشد؛ پنل را بررسی کن.'];
+ return ['ok'=>true,'username'=>$username,'password'=>$password,'allowance_gb'=>$quotaGb,'max_users'=>$maxUsers,'group_ids'=>$valid,'role_id'=>$roleId,'reseller'=>$found];
 }

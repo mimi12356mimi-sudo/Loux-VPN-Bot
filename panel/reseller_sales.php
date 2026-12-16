@@ -13,7 +13,7 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_panel (
 $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_packages (
  id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY, bot_token varchar(191) NOT NULL,
  title varchar(191) NOT NULL, quota_gb int unsigned NOT NULL, price bigint unsigned NOT NULL,
- inbound_ids text NOT NULL, days_per_gb int unsigned NOT NULL DEFAULT 0,
+ inbound_ids text NOT NULL, max_users int unsigned NOT NULL DEFAULT 0, days_per_gb int unsigned NOT NULL DEFAULT 0,
  min_create_gb int unsigned NOT NULL DEFAULT 1, min_add_gb int unsigned NOT NULL DEFAULT 1,
  enabled tinyint(1) NOT NULL DEFAULT 1, created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
  KEY idx_reseller_pkg_bot (bot_token,enabled)
@@ -21,13 +21,14 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_packages (
 $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_orders (
  id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY, bot_token varchar(191) NOT NULL,
  user_id bigint NOT NULL, package_id bigint unsigned NOT NULL, package_title varchar(191) NOT NULL,
- quota_gb int unsigned NOT NULL, price bigint unsigned NOT NULL, inbound_ids text NOT NULL,
+ quota_gb int unsigned NOT NULL, price bigint unsigned NOT NULL, inbound_ids text NOT NULL, max_users int unsigned NOT NULL DEFAULT 0,
  days_per_gb int unsigned NOT NULL DEFAULT 0, min_create_gb int unsigned NOT NULL DEFAULT 1, min_add_gb int unsigned NOT NULL DEFAULT 1,
  username varchar(64) NOT NULL, password_value varchar(128) NOT NULL,
  receipt_file_id varchar(512) DEFAULT NULL, status varchar(24) NOT NULL DEFAULT 'draft',
  panel_username varchar(64) DEFAULT NULL, created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
  reviewed_at timestamp NULL DEFAULT NULL, KEY idx_reseller_order_bot (bot_token,status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+foreach ([['yazid_reseller_sales_packages','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','max_users','INT UNSIGNED NOT NULL DEFAULT 0']] as [$table,$column,$definition]) { try { $check=$pdo->query("SHOW COLUMNS FROM `$table` LIKE ".$pdo->quote($column)); if(!$check->fetch(PDO::FETCH_ASSOC)) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition"); } catch (Throwable $e) { error_log('YAZID reseller schema migration: '.$e->getMessage()); } }
 
 $botToken = (string)($config['bot_token'] ?? '');
 if ($botToken === '' && isset($dbname)) {
