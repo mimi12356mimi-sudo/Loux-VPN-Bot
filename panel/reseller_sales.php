@@ -39,6 +39,7 @@ $botToken = trim((string)($_GET['bot'] ?? $botToken));
 if ($botToken === '') {
     try { $botToken = (string)$pdo->query("SELECT bot_token FROM botsaz ORDER BY id DESC LIMIT 1")->fetchColumn(); } catch (Throwable $e) {}
 }
+$pdo->exec("CREATE TABLE IF NOT EXISTS yazid_main_menu_visibility (bot_token varchar(191) NOT NULL, button_key varchar(64) NOT NULL, enabled tinyint(1) NOT NULL DEFAULT 1, updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, PRIMARY KEY(bot_token,button_key)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 $notice = '';
 $error = '';
 $panel = $pdo->prepare("SELECT * FROM yazid_reseller_sales_panel WHERE bot_token=?");
@@ -75,6 +76,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
    $stmt=$pdo->prepare("INSERT INTO yazid_reseller_sales_panel (bot_token,panel_type,panel_url,panel_username,panel_password,inbound_ids,enabled,menu_enabled) VALUES (?,?,?,?,?,?,1,?) ON DUPLICATE KEY UPDATE panel_type=VALUES(panel_type),panel_url=VALUES(panel_url),panel_username=VALUES(panel_username),panel_password=VALUES(panel_password),inbound_ids=VALUES(inbound_ids),enabled=1,menu_enabled=VALUES(menu_enabled)");
    $stmt->execute([$botToken,$type,$url,$user,$pass,json_encode($inbounds),!empty($_POST['menu_enabled'])?1:0]);
    $notice=$type==='pasarguard'?'اتصال PasarGuard و گروه‌های نماینده ذخیره شد.':'اتصال VPN-UI و Inboundهای نماینده ذخیره شد.';
+  } elseif ($action === 'save_main_menu') {
+   $allowedKeys=["text_sell","text_usertest","text_Purchased_services","accountwallet","text_support","text_Admin","text_reseller_sales"];
+   $selected=array_values(array_intersect($allowedKeys,array_map('strval',(array)($_POST['menu_buttons']??[]))));
+   $save=$pdo->prepare("INSERT INTO yazid_main_menu_visibility (bot_token,button_key,enabled) VALUES (?,?,?) ON DUPLICATE KEY UPDATE enabled=VALUES(enabled)");
+   foreach($allowedKeys as $key){$save->execute([$botToken,$key,in_array($key,$selected,true)?1:0]);}
+   $notice='نمایش دکمه‌های منوی اصلی ذخیره شد.';
   } elseif ($action === 'toggle_menu') {
    $pdo->prepare("UPDATE yazid_reseller_sales_panel SET menu_enabled=? WHERE bot_token=?")->execute([!empty($_POST['menu_enabled'])?1:0,$botToken]);
    $notice='وضعیت نمایش دکمه ذخیره شد.';
@@ -132,6 +139,12 @@ function yazidResellerSalesH($v){return htmlspecialchars((string)$v,ENT_QUOTES,'
 <label class="field"><span>رمز مدیر (خالی = بدون تغییر)</span><input class="input" type="password" name="panel_password" autocomplete="new-password"></label>
 <div class="field"><span><?=yazidResellerSalesH($scopeLabel)?></span><?php if($availableScopes):?><select class="input" name="inbound_ids[]" multiple size="5" required><?php foreach($availableScopes as $scope):?><option value="<?=(int)$scope['id']?>" <?=in_array((int)$scope['id'],array_map('intval',json_decode((string)$panelRow['inbound_ids'],true)?:[]),true)?'selected':''?>><?=yazidResellerSalesH($scope['remark']??$scope['name']??('ID '.$scope['id']))?> · #<?=(int)$scope['id']?> <?=yazidResellerSalesH(isset($scope['protocol'])?$scope['protocol']:implode(',',(array)($scope['inbound_tags']??[])))?></option><?php endforeach;?></select><small class="field-hint">موارد انتخابی از سطح دسترسی مدیر پنل فراتر نمی‌روند.</small><?php else:?><input class="input" name="inbound_ids" value="<?=yazidResellerSalesH(implode(',',json_decode((string)$panelRow['inbound_ids'],true)?:[]))?>" placeholder="IDها با کاما" required><?php endif;?></div>
 </div><label style="display:block;margin:12px 0"><input type="checkbox" name="menu_enabled" value="1" <?=!empty($panelRow['menu_enabled'])?'checked':''?>> نمایش «خرید پنل نمایندگی» در منوی اصلی</label><button class="btn btn-primary">ذخیره اتصال و تنظیمات</button></form></div></div>
+<div class="card fade-up" style="margin-bottom:16px"><div class="card-body"><h2>مدیریت نمایش دکمه‌های منوی اصلی</h2><p class="field-hint">این تنظیم مستقل از تنظیمات فروشگاه است و فقط نمایش دکمه را کنترل می‌کند؛ مجوزهای امنیتی پنل مدیریت همچنان رعایت می‌شوند.</p><form method="post"><input type="hidden" name="_csrf" value="<?=yazidResellerSalesH(csrf_token())?>"><input type="hidden" name="action" value="save_main_menu"><div class="two-col"><?php
+$menuLabels={"text_sell":"خرید اشتراک","text_usertest":"سرویس تست","text_Purchased_services":"سرویس‌های من","accountwallet":"حساب کاربری و کیف پول","text_support":"پشتیبانی","text_Admin":"پنل مدیریت","text_reseller_sales":"خرید پنل نمایندگی"};
+$menuState=$pdo->prepare("SELECT button_key,enabled FROM yazid_main_menu_visibility WHERE bot_token=?");$menuState->execute([$botToken]);$savedMenu=[];foreach($menuState->fetchAll(PDO::FETCH_ASSOC) as $row)$savedMenu[$row['button_key']]=(int)$row['enabled'];
+foreach($menuLabels as $key=>$label){$checked=($savedMenu[$key]??1)===1;if($key==='text_reseller_sales' && empty($panelRow['enabled']))$checked=false;?>
+<label class="field"><span><input type="checkbox" name="menu_buttons[]" value="<?=yazidResellerSalesH($key)?>" <?=$checked?'checked':''?>> <?=yazidResellerSalesH($label)?></span></label>
+<?php }?></div><button class="btn btn-primary" style="margin-top:12px">ذخیره نمایش منو</button></form></div></div>
 <div class="card fade-up" style="margin-bottom:16px"><div class="card-body"><h2>افزودن بسته نمایندگی</h2>
 <form method="post"><input type="hidden" name="_csrf" value="<?=yazidResellerSalesH(csrf_token())?>"><input type="hidden" name="action" value="add_package"><div class="two-col">
 <label class="field"><span>نام بسته</span><input class="input" name="title" required></label><label class="field"><span>سهمیه (GB)</span><input class="input" type="number" min="1" name="quota_gb" required></label>
