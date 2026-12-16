@@ -2305,6 +2305,33 @@ sync_vpnbot_runtime_files() {
 }
 export -f sync_vpnbot_runtime_files
 
+# The primary bot's webhook uses BOT_DIR/index.php and BOT_DIR/vpnbot/Default.
+# The directory replacement normally refreshes them, but explicitly synchronize
+# these entrypoint files as well so partial/legacy updates cannot leave the
+# primary bot dispatching the reseller setup after another handler.
+sync_main_reseller_sales_runtime() {
+    local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" file target tmp failed=0
+    [ -n "$source" ] && [ -d "$source" ] || { echo "Main runtime source repository is unavailable"; return 1; }
+    local files=(index.php vpnbot/Default/reseller_sales.php)
+    for file in "${files[@]}"; do
+        [ -f "$source/$file" ] || { echo "Missing main runtime template: $file"; failed=1; continue; }
+        target="$bot_dir/$file"
+        [ -d "$(dirname "$target")" ] || { echo "Main runtime target directory missing: $target"; failed=1; continue; }
+        if ! cmp -s "$source/$file" "$target"; then
+            tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
+            if cp -f "$source/$file" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then
+                echo "Updated primary bot runtime: $file"
+            else
+                rm -f "$tmp"
+                echo "Failed to update primary bot runtime: $file"
+                failed=1
+            fi
+        fi
+    done
+    return "$failed"
+}
+export -f sync_main_reseller_sales_runtime
+
 # Factory-created bots live under /bots and must survive the full-directory
 # replacement performed by update_bot, just like vpnbot instances.
 FACTORY_BOTS_BACKUP="/root/yazid_factory_bots_backup"
@@ -3444,6 +3471,8 @@ function update_bot() {
              echo -e "\e[91mError: Failed to restore vpnbots. Backup: ${VPNBOT_BACKUP}\033[0m"; }
     run_step "Updating existing reseller bot runtimes" "sync_vpnbot_runtime_files '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[93mWarning: some existing reseller bot runtime files could not be updated.\033[0m"; }
+    run_step "Synchronizing primary bot reseller setup handler" "sync_main_reseller_sales_runtime '$BOT_DIR'" \
+        || { show_step_error; echo -e "\e[93mWarning: primary bot reseller setup files could not be updated.\033[0m"; }
     run_step "Restoring factory-created bots" "restore_factory_bots '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[91mError: Failed to restore factory bots. Backup: ${FACTORY_BOTS_BACKUP}\033[0m"; }
     run_step "Updating reseller sales and main menu in existing factory bots" "sync_factory_keyboard_editor_files '$BOT_DIR'" \
