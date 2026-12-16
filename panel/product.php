@@ -3,6 +3,9 @@ require_once __DIR__ . '/inc/config.php';
 require_once __DIR__ . '/inc/icons.php';
 require_auth();
 
+// Additive reseller-product metadata; existing product rows remain ordinary products.
+try { $pdo->exec("ALTER TABLE product ADD COLUMN reseller_sale TINYINT(1) NOT NULL DEFAULT 0"); } catch (Throwable $e) { if (stripos($e->getMessage(), 'Duplicate column') === false) error_log('reseller product migration: '.$e->getMessage()); }
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add') {
   csrf_check_post();
   $name = trim($_POST['name_product'] ?? '');
@@ -25,8 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
   try {
     db_query(
       $pdo,
-      "INSERT INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status) VALUES (?,?,?,?,?,?,?,'no_reset',?,?,'{}','0')",
-      [$name, $code, (int) ($_POST['price_product'] ?? 0), (int) ($_POST['volume_product'] ?? 0), (int) ($_POST['time_product'] ?? 0), $_POST['namepanel'] ?? '', $_POST['agent_product'] ?? '', $_POST['note_product'] ?? '', $_POST['category_product'] ?? '']
+      "INSERT INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status,reseller_sale) VALUES (?,?,?,?,?,?,?,'no_reset',?,?,'{}','0',?)",
+      [$name, $code, (int) ($_POST['price_product'] ?? 0), (int) ($_POST['volume_product'] ?? 0), (int) ($_POST['time_product'] ?? 0), $_POST['namepanel'] ?? '', $_POST['agent_product'] ?? '', $_POST['note_product'] ?? '', $_POST['category_product'] ?? '', !empty($_POST['reseller_sale']) ? 1 : 0]
     );
     db_query($pdo, "UPDATE product SET display_order = id, limit_ip = ?, limit_hwid = ? WHERE id = ?", [max(0, (int) ($_POST['limit_ip'] ?? 0)), max(0, (int) ($_POST['limit_hwid'] ?? 0)), $pdo->lastInsertId()]);
     flash('success', $textbotlang['panel']['productAddedPrefix'] . $name . $textbotlang['panel']['productAddedSuffix']);
@@ -51,8 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'edit'
       $pdo->beginTransaction();
       db_query(
         $pdo,
-        "UPDATE product SET name_product=?,price_product=?,Volume_constraint=?,Service_time=?,Location=?,agent=?,note=?,category=?,limit_ip=?,limit_hwid=? WHERE id=?",
-        [$name, (int) ($_POST['price_product'] ?? 0), (int) ($_POST['volume_product'] ?? 0), (int) ($_POST['time_product'] ?? 0), $_POST['namepanel'] ?? '', $_POST['agent_product'] ?? '', $_POST['note_product'] ?? '', $_POST['category_product'] ?? '', max(0, (int) ($_POST['limit_ip'] ?? 0)), max(0, (int) ($_POST['limit_hwid'] ?? 0)), $pid]
+        "UPDATE product SET name_product=?,price_product=?,Volume_constraint=?,Service_time=?,Location=?,agent=?,note=?,category=?,limit_ip=?,limit_hwid=?,reseller_sale=? WHERE id=?",
+        [$name, (int) ($_POST['price_product'] ?? 0), (int) ($_POST['volume_product'] ?? 0), (int) ($_POST['time_product'] ?? 0), $_POST['namepanel'] ?? '', $_POST['agent_product'] ?? '', $_POST['note_product'] ?? '', $_POST['category_product'] ?? '', max(0, (int) ($_POST['limit_ip'] ?? 0)), max(0, (int) ($_POST['limit_hwid'] ?? 0)), !empty($_POST['reseller_sale']) ? 1 : 0, $pid]
       );
       if (isset($_POST['position'])) {
         move_display_order($pdo, 'product', $pid, (int) $_POST['position']);
@@ -239,6 +242,7 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="number" min="0" name="limit_hwid" class="input" value="0">
             <small>۰ یعنی بدون محدودیت؛ تعداد دستگاه مجاز</small>
           </div>
+          <div class="field full"><label><input type="checkbox" name="reseller_sale" value="1"> فروش پنل نمایندگی برای این محصول</label><small>با فعال‌سازی، این محصول در فهرست محصولات قابل فروش نمایندگی قرار می‌گیرد.</small></div>
           <div class="field full">
             <label><?= $textbotlang['panel']['productColDescription'] ?></label>
             <input type="text" name="note_product" class="input" placeholder="<?= htmlspecialchars($textbotlang['panel']['productDescriptionOptional']) ?>">
@@ -324,6 +328,7 @@ include __DIR__ . '/inc/layout_head.php';
             <input type="number" min="0" name="limit_hwid" id="edit_limit_hwid" class="input" value="0">
             <small>۰ یعنی بدون محدودیت؛ تعداد دستگاه مجاز</small>
           </div>
+          <div class="field full"><label><input type="checkbox" name="reseller_sale" id="edit_reseller_sale" value="1"> فروش پنل نمایندگی برای این محصول</label></div>
           <div class="field full">
             <label><?= $textbotlang['panel']['productUnlimitedLabel'] ?></label>
             <input type="text" name="note_product" id="edit_note" class="input">
