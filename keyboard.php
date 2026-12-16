@@ -265,6 +265,28 @@ if ($adminrulecheck['rule'] == "support") {
         'is_persistent' => true
     ]);
 }
+
+// Reseller-panel setup is available to every registered admin role.
+if (!empty($adminrulecheck) && !empty($adminrulecheck['id_admin'])) {
+    $adminKeyboardData = json_decode((string) $keyboardadmin, true);
+    if (!is_array($adminKeyboardData)) $adminKeyboardData = ['keyboard' => []];
+    if (!isset($adminKeyboardData['keyboard']) || !is_array($adminKeyboardData['keyboard'])) {
+        $adminKeyboardData['keyboard'] = [];
+    }
+    $hasResellerSetupButton = false;
+    foreach ($adminKeyboardData['keyboard'] as $adminKeyboardRow) {
+        foreach (is_array($adminKeyboardRow) ? $adminKeyboardRow : [] as $adminKeyboardButton) {
+            if (($adminKeyboardButton['text'] ?? '') === '⚙️ تنظیم فروش نمایندگی') {
+                $hasResellerSetupButton = true;
+                break 2;
+            }
+        }
+    }
+    if (!$hasResellerSetupButton) {
+        $adminKeyboardData['keyboard'][] = [['text' => '⚙️ تنظیم فروش نمایندگی']];
+    }
+    $keyboardadmin = json_encode($adminKeyboardData, JSON_UNESCAPED_UNICODE);
+}
 $CartManage = json_encode([
     'inline_keyboard' => [
         [['text' => $textbotlang['keyboard']['setCardNumber'], 'callback_data' => "paygwopt-setCardNumber"], ['text' => $textbotlang['keyboard']['deleteCardNumber'], 'callback_data' => "paygwopt-deleteCardNumber"]],
