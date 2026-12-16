@@ -44,6 +44,13 @@ $panel = $pdo->prepare("SELECT * FROM yazid_reseller_sales_panel WHERE bot_token
 $panel->execute([$botToken]); $panelRow = $panel->fetch(PDO::FETCH_ASSOC) ?: [
  'panel_type'=>'vpn_ui','panel_url'=>'','panel_username'=>'','panel_password'=>'','inbound_ids'=>'','enabled'=>0,'menu_enabled'=>0
 ];
+$availableInbounds=[]; $connectionError='';
+if (!empty($panelRow['panel_url']) && !empty($panelRow['panel_username']) && !empty($panelRow['panel_password'])) {
+ require_once __DIR__ . '/../panels/Api/vpn_ui.php';
+ $testSession=yazidVpnUiLogin(['url_panel'=>$panelRow['panel_url'],'username_panel'=>$panelRow['panel_username'],'password_panel'=>$panelRow['panel_password']]);
+ if (!empty($testSession['ok'])) { $inboundResult=yazidVpnUiResellerInbounds($testSession); if (!empty($inboundResult['ok'])) $availableInbounds=$inboundResult['inbounds']; else $connectionError=(string)($inboundResult['msg']??'دریافت Inbound ناموفق بود.'); yazidVpnUiLogout($testSession); }
+ else $connectionError=(string)($testSession['msg']??'اتصال به VPN-UI ناموفق بود.');
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
  csrf_check_post();
  try {
@@ -103,18 +110,18 @@ function yazidResellerSalesH($v){return htmlspecialchars((string)$v,ENT_QUOTES,'
 <?php if($notice):?><div class="card" style="margin-bottom:14px"><?=yazidResellerSalesH($notice)?></div><?php endif;?>
 <?php if($error):?><div class="card" style="margin-bottom:14px;border-color:#d45a6b"><?=yazidResellerSalesH($error)?></div><?php endif;?>
 <div class="card fade-up" style="margin-bottom:16px"><div class="card-body">
-<h2>اتصال پنل VPN-UI</h2><p class="field-hint">VPN-UI از نشست ورود خود پنل استفاده می‌کند و API Key لازم ندارد. Inbound IDها را با کاما جدا کن.</p>
+<h2>اتصال پنل VPN-UI</h2><p class="field-hint">اتصال با نشست ورود خود پنل انجام می‌شود و API Key لازم ندارد. پس از ذخیره، Inboundهای مجاز از خود پنل دریافت می‌شوند.</p><?php if($connectionError):?><p class="field-hint" style="color:#d45a6b"><?=yazidResellerSalesH($connectionError)?></p><?php elseif($availableInbounds):?><p class="field-hint">اتصال برقرار است؛ <?=count($availableInbounds)?> Inbound از پنل دریافت شد.</p><?php endif;?>
 <form method="post"><input type="hidden" name="_csrf" value="<?=yazidResellerSalesH(csrf_token())?>"><input type="hidden" name="action" value="save_panel">
 <div class="two-col">
 <label class="field"><span>آدرس پنل</span><input class="input" type="url" name="panel_url" value="<?=yazidResellerSalesH($panelRow['panel_url'])?>" required></label>
 <label class="field"><span>نام کاربری مدیر</span><input class="input" name="panel_username" value="<?=yazidResellerSalesH($panelRow['panel_username'])?>" required></label>
 <label class="field"><span>رمز مدیر (خالی = بدون تغییر)</span><input class="input" type="password" name="panel_password" autocomplete="new-password"></label>
-<label class="field"><span>Inbound IDهای مجاز</span><input class="input" name="inbound_ids" value="<?=yazidResellerSalesH(implode(',',json_decode((string)$panelRow['inbound_ids'],true)?:[]))?>" placeholder="1,2,3" required></label>
+<div class="field"><span>Inboundهای قابل واگذاری</span><?php if($availableInbounds):?><select class="input" name="inbound_ids[]" multiple size="5" required><?php foreach($availableInbounds as $ib):?><option value="<?=(int)$ib['id']?>" <?=in_array((int)$ib['id'],array_map('intval',json_decode((string)$panelRow['inbound_ids'],true)?:[]),true)?'selected':''?>><?=yazidResellerSalesH($ib['remark'])?> · #<?=(int)$ib['id']?> <?=yazidResellerSalesH($ib['protocol'])?></option><?php endforeach;?></select><small class="field-hint">برای انتخاب چند مورد، Ctrl یا لمس چندگانه را نگه دار.</small><?php else:?><input class="input" name="inbound_ids" value="<?=yazidResellerSalesH(implode(',',json_decode((string)$panelRow['inbound_ids'],true)?:[]))?>" placeholder="1,2,3" required><?php endif;?></div>
 </div><label style="display:block;margin:12px 0"><input type="checkbox" name="menu_enabled" value="1" <?=!empty($panelRow['menu_enabled'])?'checked':''?>> نمایش «خرید پنل نمایندگی» در منوی اصلی</label><button class="btn btn-primary">ذخیره اتصال و تنظیمات</button></form></div></div>
 <div class="card fade-up" style="margin-bottom:16px"><div class="card-body"><h2>افزودن بسته نمایندگی</h2>
 <form method="post"><input type="hidden" name="_csrf" value="<?=yazidResellerSalesH(csrf_token())?>"><input type="hidden" name="action" value="add_package"><div class="two-col">
 <label class="field"><span>نام بسته</span><input class="input" name="title" required></label><label class="field"><span>سهمیه (GB)</span><input class="input" type="number" min="1" name="quota_gb" required></label>
-<label class="field"><span>قیمت (تومان)</span><input class="input" type="number" min="1" name="price" required></label><label class="field"><span>Inbound IDهای این بسته</span><input class="input" name="inbound_ids" placeholder="1,2" required></label>
+<label class="field"><span>قیمت (تومان)</span><input class="input" type="number" min="1" name="price" required></label><div class="field"><span>Inboundهای این بسته</span><?php if($availableInbounds):?><select class="input" name="package_inbound_ids[]" multiple size="4" required><?php foreach($availableInbounds as $ib): if(!in_array((int)$ib['id'],array_map('intval',json_decode((string)$panelRow['inbound_ids'],true)?:[]),true)) continue;?><option value="<?=(int)$ib['id']?>"><?=yazidResellerSalesH($ib['remark'])?> · #<?=(int)$ib['id']?></option><?php endforeach;?></select><?php else:?><input class="input" name="package_inbound_ids" placeholder="1,2" required><?php endif;?></div>
 <label class="field"><span>روز به‌ازای هر GB (اختیاری)</span><input class="input" type="number" min="0" name="days_per_gb" value="0"></label><label class="field"><span>حداقل GB ساخت کلاینت</span><input class="input" type="number" min="1" name="min_create_gb" value="1"></label>
 <label class="field"><span>حداقل GB افزایش کلاینت</span><input class="input" type="number" min="1" name="min_add_gb" value="1"></label></div><button class="btn btn-primary" style="margin-top:12px">افزودن بسته</button></form>
 <?php foreach($packages as $p):?><div style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--bd)"><div><b><?=yazidResellerSalesH($p['title'])?></b><div class="field-hint"><?=number_format((int)$p['quota_gb'])?> GB · <?=number_format((int)$p['price'])?> تومان · Inbound <?=yazidResellerSalesH($p['inbound_ids'])?></div></div><form method="post"><input type="hidden" name="_csrf" value="<?=yazidResellerSalesH(csrf_token())?>"><input type="hidden" name="action" value="delete_package"><input type="hidden" name="id" value="<?=(int)$p['id']?>"><button class="btn btn-ghost" onclick="return confirm('حذف بسته؟')">حذف</button></form></div><?php endforeach;?>
