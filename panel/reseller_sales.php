@@ -1,0 +1,135 @@
+<?php
+require_once __DIR__ . '/inc/config.php';
+require_once __DIR__ . '/inc/icons.php';
+require_auth();
+require_once __DIR__ . '/../vpnbot/Default/reseller_sales.php';
+
+$pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_panel (
+ bot_token varchar(191) NOT NULL PRIMARY KEY, panel_type varchar(32) NOT NULL DEFAULT 'vpn_ui',
+ panel_url varchar(500) NOT NULL, panel_username varchar(191) NOT NULL, panel_password text NOT NULL,
+ inbound_ids text NOT NULL, enabled tinyint(1) NOT NULL DEFAULT 0, menu_enabled tinyint(1) NOT NULL DEFAULT 0,
+ updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+$pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_packages (
+ id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY, bot_token varchar(191) NOT NULL,
+ title varchar(191) NOT NULL, quota_gb int unsigned NOT NULL, price bigint unsigned NOT NULL,
+ inbound_ids text NOT NULL, days_per_gb int unsigned NOT NULL DEFAULT 0,
+ min_create_gb int unsigned NOT NULL DEFAULT 1, min_add_gb int unsigned NOT NULL DEFAULT 1,
+ enabled tinyint(1) NOT NULL DEFAULT 1, created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ KEY idx_reseller_pkg_bot (bot_token,enabled)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+$pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_orders (
+ id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY, bot_token varchar(191) NOT NULL,
+ user_id bigint NOT NULL, package_id bigint unsigned NOT NULL, package_title varchar(191) NOT NULL,
+ quota_gb int unsigned NOT NULL, price bigint unsigned NOT NULL, inbound_ids text NOT NULL,
+ days_per_gb int unsigned NOT NULL DEFAULT 0, min_create_gb int unsigned NOT NULL DEFAULT 1, min_add_gb int unsigned NOT NULL DEFAULT 1,
+ username varchar(64) NOT NULL, password_value varchar(128) NOT NULL,
+ receipt_file_id varchar(512) DEFAULT NULL, status varchar(24) NOT NULL DEFAULT 'draft',
+ panel_username varchar(64) DEFAULT NULL, created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ reviewed_at timestamp NULL DEFAULT NULL, KEY idx_reseller_order_bot (bot_token,status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+$botToken = (string)($config['bot_token'] ?? '');
+if ($botToken === '' && isset($dbname)) {
+    // The parent bot token is resolved from the active database's bot registry.
+    try { $botToken = (string)$pdo->query("SELECT bot_token FROM botsaz ORDER BY id DESC LIMIT 1")->fetchColumn(); } catch (Throwable $e) {}
+}
+$botToken = trim((string)($_GET['bot'] ?? $botToken));
+if ($botToken === '') {
+    try { $botToken = (string)$pdo->query("SELECT bot_token FROM botsaz ORDER BY id DESC LIMIT 1")->fetchColumn(); } catch (Throwable $e) {}
+}
+$notice = '';
+$error = '';
+$panel = $pdo->prepare("SELECT * FROM yazid_reseller_sales_panel WHERE bot_token=?");
+$panel->execute([$botToken]); $panelRow = $panel->fetch(PDO::FETCH_ASSOC) ?: [
+ 'panel_type'=>'vpn_ui','panel_url'=>'','panel_username'=>'','panel_password'=>'','inbound_ids'=>'','enabled'=>0,'menu_enabled'=>0
+];
+$availableInbounds=[]; $connectionError='';
+if (!empty($panelRow['panel_url']) && !empty($panelRow['panel_username']) && !empty($panelRow['panel_password'])) {
+ require_once __DIR__ . '/../panels/Api/vpn_ui.php';
+ $testSession=yazidVpnUiLogin(['url_panel'=>$panelRow['panel_url'],'username_panel'=>$panelRow['panel_username'],'password_panel'=>$panelRow['panel_password']]);
+ if (!empty($testSession['ok'])) { $inboundResult=yazidVpnUiResellerInbounds($testSession); if (!empty($inboundResult['ok'])) $availableInbounds=$inboundResult['inbounds']; else $connectionError=(string)($inboundResult['msg']??'دریافت Inbound ناموفق بود.'); yazidVpnUiLogout($testSession); }
+ else $connectionError=(string)($testSession['msg']??'اتصال به VPN-UI ناموفق بود.');
+}
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+ csrf_check_post();
+ try {
+  $action = (string)($_POST['action'] ?? '');
+  if ($action === 'save_panel') {
+   $url = rtrim(trim((string)($_POST['panel_url'] ?? '')), '/');
+   $user = trim((string)($_POST['panel_username'] ?? ''));
+   $pass = (string)($_POST['panel_password'] ?? '');
+   $rawInboundInput = $_POST['inbound_ids'] ?? []; $rawInboundInput = is_array($rawInboundInput) ? $rawInboundInput : preg_split('/[,\\s]+/', (string)$rawInboundInput); $inbounds = array_values(array_unique(array_filter(array_map('intval', $rawInboundInput), static fn($v)=>$v>0)));
+   if (!filter_var($url, FILTER_VALIDATE_URL) || !in_array(parse_url($url, PHP_URL_SCHEME), ['http','https'], true) || $user==='' || ($pass==='' && empty($panelRow['panel_password'])) || !$inbounds) throw new RuntimeException('آدرس، نام کاربری، رمز و حداقل یک Inbound معتبر الزامی است.');
+   $pass = $pass !== '' ? $pass : (string)$panelRow['panel_password'];
+   $stmt=$pdo->prepare("INSERT INTO yazid_reseller_sales_panel (bot_token,panel_type,panel_url,panel_username,panel_password,inbound_ids,enabled,menu_enabled) VALUES (?,'vpn_ui',?,?,?,?,1,?) ON DUPLICATE KEY UPDATE panel_url=VALUES(panel_url),panel_username=VALUES(panel_username),panel_password=VALUES(panel_password),inbound_ids=VALUES(inbound_ids),enabled=1,menu_enabled=VALUES(menu_enabled)");
+   $stmt->execute([$botToken,$url,$user,$pass,json_encode($inbounds),!empty($_POST['menu_enabled'])?1:0]);
+   $notice='اتصال VPN-UI ذخیره شد.';
+  } elseif ($action === 'toggle_menu') {
+   $pdo->prepare("UPDATE yazid_reseller_sales_panel SET menu_enabled=? WHERE bot_token=?")->execute([!empty($_POST['menu_enabled'])?1:0,$botToken]);
+   $notice='وضعیت نمایش دکمه ذخیره شد.';
+  } elseif ($action === 'add_package') {
+   $title=trim((string)($_POST['title']??'')); $quota=max(1,(int)($_POST['quota_gb']??0)); $price=max(0,(int)($_POST['price']??0));
+   $rawPackageInbounds = $_POST['package_inbound_ids'] ?? []; $rawPackageInbounds = is_array($rawPackageInbounds) ? $rawPackageInbounds : preg_split('/[,\\s]+/', (string)$rawPackageInbounds); $inbounds = array_values(array_intersect(array_map('intval', json_decode((string)$panelRow['inbound_ids'],true)?:[]), array_map('intval', $rawPackageInbounds)));
+   if($title===''||$price<1||!$inbounds) throw new RuntimeException('نام، قیمت و Inboundهای مجاز بسته را مشخص کن.');
+   $pdo->prepare("INSERT INTO yazid_reseller_sales_packages (bot_token,title,quota_gb,price,inbound_ids,days_per_gb,min_create_gb,min_add_gb) VALUES (?,?,?,?,?,?,?,?)")->execute([$botToken,$title,$quota,$price,json_encode($inbounds),max(0,(int)($_POST['days_per_gb']??0)),max(1,(int)($_POST['min_create_gb']??1)),max(1,(int)($_POST['min_add_gb']??1))]);
+   $notice='بسته نمایندگی اضافه شد.';
+  } elseif ($action === 'delete_package') {
+   $pdo->prepare("DELETE FROM yazid_reseller_sales_packages WHERE id=? AND bot_token=?")->execute([(int)$_POST['id'],$botToken]); $notice='بسته حذف شد.';
+  } elseif ($action === 'review_order') {
+   $orderId=(int)($_POST['id']??0); $decision=(string)($_POST['decision']??'');
+   $q=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND status='pending'"); $q->execute([$orderId,$botToken]); $order=$q->fetch(PDO::FETCH_ASSOC);
+   if(!$order) throw new RuntimeException('سفارش در انتظار بررسی پیدا نشد.');
+   if($decision==='reject') {
+    $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='rejected',reviewed_at=NOW() WHERE id=?")->execute([$orderId]);
+    yazidResellerSalesNotify($botToken,(int)$order['user_id'],"❌ رسید سفارش نمایندگی شما تأیید نشد. برای پیگیری با پشتیبانی تماس بگیرید.");
+    $notice='سفارش رد شد.';
+   } elseif($decision==='approve') {
+    require_once __DIR__ . '/../panels/Api/vpn_ui.php';
+    $session=yazidVpnUiLogin(['url_panel'=>$panelRow['panel_url'],'username_panel'=>$panelRow['panel_username'],'password_panel'=>$panelRow['panel_password']]);
+    if(empty($session['ok'])) throw new RuntimeException('ورود به VPN-UI ناموفق بود: '.($session['msg']??''));
+    try {
+     $created=yazidVpnUiCreateReseller($session,['username'=>$order['username'],'password'=>$order['password_value'],'nickname'=>$order['username'],'allowance_gb'=>(int)$order['quota_gb'],'inbound_ids'=>json_decode($order['inbound_ids'],true)?:[],'days_per_gb'=>(int)$order['days_per_gb'],'min_create_gb'=>(int)$order['min_create_gb'],'min_add_gb'=>(int)$order['min_add_gb']]);
+    } finally { yazidVpnUiLogout($session); }
+    if(empty($created['ok'])) throw new RuntimeException((string)($created['msg']??'ساخت نماینده در پنل ناموفق بود.'));
+    $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='approved',panel_username=?,password_value='',reviewed_at=NOW() WHERE id=?")->execute([$order['username'],$orderId]);
+    $url=htmlspecialchars($panelRow['panel_url'],ENT_QUOTES,'UTF-8');
+    $msg="✅ <b>سفارش نمایندگی تأیید شد</b>\n\nآدرس پنل: {$url}\nنام کاربری: <code>".htmlspecialchars($order['username'],ENT_QUOTES,'UTF-8')."</code>\nرمز عبور: <code>".htmlspecialchars($order['password_value'],ENT_QUOTES,'UTF-8')."</code>\nسهمیه اولیه: <b>".(int)$order['quota_gb']." GB</b>\n\nبا تشکر از خرید شما.";
+    yazidResellerSalesNotify($botToken,(int)$order['user_id'],$msg);
+    $notice='نماینده در VPN-UI ساخته و اطلاعات ارسال شد.';
+   } else throw new RuntimeException('عملیات نامعتبر است.');
+  }
+ } catch(Throwable $e) { $error=$e->getMessage(); }
+ $panel->execute([$botToken]); $panelRow=$panel->fetch(PDO::FETCH_ASSOC) ?: $panelRow;
+}
+$packagesQ=$pdo->prepare("SELECT * FROM yazid_reseller_sales_packages WHERE bot_token=? ORDER BY id DESC");$packagesQ->execute([$botToken]);$packages=$packagesQ->fetchAll(PDO::FETCH_ASSOC);
+$ordersQ=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE bot_token=? ORDER BY id DESC LIMIT 50");$ordersQ->execute([$botToken]);$orders=$ordersQ->fetchAll(PDO::FETCH_ASSOC);
+$pageTitle='فروش پنل نمایندگی';$pageLede='اتصال VPN-UI، تعریف بسته‌ها و بررسی سفارش‌های نمایندگی';$activeNav='reseller_sales';include __DIR__.'/inc/layout_head.php';
+function yazidResellerSalesH($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+?>
+<?php if($notice):?><div class="card" style="margin-bottom:14px"><?=yazidResellerSalesH($notice)?></div><?php endif;?>
+<?php if($error):?><div class="card" style="margin-bottom:14px;border-color:#d45a6b"><?=yazidResellerSalesH($error)?></div><?php endif;?>
+<div class="card fade-up" style="margin-bottom:16px"><div class="card-body">
+<h2>اتصال پنل VPN-UI</h2><p class="field-hint">اتصال با نشست ورود خود پنل انجام می‌شود و API Key لازم ندارد. پس از ذخیره، Inboundهای مجاز از خود پنل دریافت می‌شوند.</p><?php if($connectionError):?><p class="field-hint" style="color:#d45a6b"><?=yazidResellerSalesH($connectionError)?></p><?php elseif($availableInbounds):?><p class="field-hint">اتصال برقرار است؛ <?=count($availableInbounds)?> Inbound از پنل دریافت شد.</p><?php endif;?>
+<form method="post"><input type="hidden" name="_csrf" value="<?=yazidResellerSalesH(csrf_token())?>"><input type="hidden" name="action" value="save_panel">
+<div class="two-col">
+<label class="field"><span>آدرس پنل</span><input class="input" type="url" name="panel_url" value="<?=yazidResellerSalesH($panelRow['panel_url'])?>" required></label>
+<label class="field"><span>نام کاربری مدیر</span><input class="input" name="panel_username" value="<?=yazidResellerSalesH($panelRow['panel_username'])?>" required></label>
+<label class="field"><span>رمز مدیر (خالی = بدون تغییر)</span><input class="input" type="password" name="panel_password" autocomplete="new-password"></label>
+<div class="field"><span>Inboundهای قابل واگذاری</span><?php if($availableInbounds):?><select class="input" name="inbound_ids[]" multiple size="5" required><?php foreach($availableInbounds as $ib):?><option value="<?=(int)$ib['id']?>" <?=in_array((int)$ib['id'],array_map('intval',json_decode((string)$panelRow['inbound_ids'],true)?:[]),true)?'selected':''?>><?=yazidResellerSalesH($ib['remark'])?> · #<?=(int)$ib['id']?> <?=yazidResellerSalesH($ib['protocol'])?></option><?php endforeach;?></select><small class="field-hint">برای انتخاب چند مورد، Ctrl یا لمس چندگانه را نگه دار.</small><?php else:?><input class="input" name="inbound_ids" value="<?=yazidResellerSalesH(implode(',',json_decode((string)$panelRow['inbound_ids'],true)?:[]))?>" placeholder="1,2,3" required><?php endif;?></div>
+</div><label style="display:block;margin:12px 0"><input type="checkbox" name="menu_enabled" value="1" <?=!empty($panelRow['menu_enabled'])?'checked':''?>> نمایش «خرید پنل نمایندگی» در منوی اصلی</label><button class="btn btn-primary">ذخیره اتصال و تنظیمات</button></form></div></div>
+<div class="card fade-up" style="margin-bottom:16px"><div class="card-body"><h2>افزودن بسته نمایندگی</h2>
+<form method="post"><input type="hidden" name="_csrf" value="<?=yazidResellerSalesH(csrf_token())?>"><input type="hidden" name="action" value="add_package"><div class="two-col">
+<label class="field"><span>نام بسته</span><input class="input" name="title" required></label><label class="field"><span>سهمیه (GB)</span><input class="input" type="number" min="1" name="quota_gb" required></label>
+<label class="field"><span>قیمت (تومان)</span><input class="input" type="number" min="1" name="price" required></label><div class="field"><span>Inboundهای این بسته</span><?php if($availableInbounds):?><select class="input" name="package_inbound_ids[]" multiple size="4" required><?php foreach($availableInbounds as $ib): if(!in_array((int)$ib['id'],array_map('intval',json_decode((string)$panelRow['inbound_ids'],true)?:[]),true)) continue;?><option value="<?=(int)$ib['id']?>"><?=yazidResellerSalesH($ib['remark'])?> · #<?=(int)$ib['id']?></option><?php endforeach;?></select><?php else:?><input class="input" name="package_inbound_ids" placeholder="1,2" required><?php endif;?></div>
+<label class="field"><span>روز به‌ازای هر GB (اختیاری)</span><input class="input" type="number" min="0" name="days_per_gb" value="0"></label><label class="field"><span>حداقل GB ساخت کلاینت</span><input class="input" type="number" min="1" name="min_create_gb" value="1"></label>
+<label class="field"><span>حداقل GB افزایش کلاینت</span><input class="input" type="number" min="1" name="min_add_gb" value="1"></label></div><button class="btn btn-primary" style="margin-top:12px">افزودن بسته</button></form>
+<?php foreach($packages as $p):?><div style="display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--bd)"><div><b><?=yazidResellerSalesH($p['title'])?></b><div class="field-hint"><?=number_format((int)$p['quota_gb'])?> GB · <?=number_format((int)$p['price'])?> تومان · Inbound <?=yazidResellerSalesH($p['inbound_ids'])?></div></div><form method="post"><input type="hidden" name="_csrf" value="<?=yazidResellerSalesH(csrf_token())?>"><input type="hidden" name="action" value="delete_package"><input type="hidden" name="id" value="<?=(int)$p['id']?>"><button class="btn btn-ghost" onclick="return confirm('حذف بسته؟')">حذف</button></form></div><?php endforeach;?>
+</div></div>
+<div class="card fade-up"><div class="card-body"><h2>سفارش‌های نمایندگی</h2>
+<?php if(!$orders):?><p class="field-hint">سفارشی ثبت نشده است.</p><?php endif;?>
+<?php foreach($orders as $o):?><div style="padding:14px 0;border-bottom:1px solid var(--bd)"><b>#<?=(int)$o['id']?> · <?=yazidResellerSalesH($o['package_title'])?></b><div class="field-hint">کاربر <?=(int)$o['user_id']?> · <?=yazidResellerSalesH($o['username'])?> · <?=number_format((int)$o['price'])?> تومان · وضعیت: <?=yazidResellerSalesH($o['status'])?></div>
+<?php if($o['receipt_file_id']):?><div class="field-hint">شناسه رسید تلگرام: <?=yazidResellerSalesH($o['receipt_file_id'])?></div><?php endif;?>
+<?php if($o['status']==='pending'):?><form method="post" style="display:flex;gap:8px;margin-top:8px"><input type="hidden" name="_csrf" value="<?=yazidResellerSalesH(csrf_token())?>"><input type="hidden" name="action" value="review_order"><input type="hidden" name="id" value="<?=(int)$o['id']?>"><button class="btn btn-primary" name="decision" value="approve">تأیید و ساخت نماینده</button><button class="btn btn-ghost" name="decision" value="reject">رد رسید</button></form><?php endif;?></div><?php endforeach;?>
+</div></div>
+<?php include __DIR__.'/inc/layout_foot.php'; ?>

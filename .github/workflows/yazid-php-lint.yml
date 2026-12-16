@@ -36,6 +36,8 @@ jobs:
         run: php tests/factory_bridge_contract_test.php
       - name: Verify standalone provisioning retry reconciliation
         run: php tests/factory_standalone_retry_test.php
+      - name: Verify reseller sales and native VPN-UI provisioning workflow
+        run: php tests/reseller_sales_workflow_contract_test.php
       - name: Verify product IP and HWID limit contract
         run: php tests/product_limits_contract_test.php
       - name: Verify durable Telegram message queue contract
