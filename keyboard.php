@@ -191,7 +191,7 @@ if ($adminrulecheck['rule'] == "administrator") {
         [['text' => $textbotlang['keyboard']['adminMenuSettings']]],
         [['text' => $textbotlang['keyboard']['adminMenuSupport']]],
         [['text' => $textbotlang['keyboard']['adminMenuTools']]],
-        [['text' => '⚙️ تنظیم فروش نمایندگی']],
+        [['text' => '⚙️ تنظیم فروش پنل نماینده']],
         [['text' => $textbotlang['Admin']['backAdminBtn']]],
     ];
     $keyboardadmin = json_encode([
@@ -276,14 +276,14 @@ if (!empty($adminrulecheck) && !empty($adminrulecheck['id_admin'])) {
     $hasResellerSetupButton = false;
     foreach ($adminKeyboardData['keyboard'] as $adminKeyboardRow) {
         foreach (is_array($adminKeyboardRow) ? $adminKeyboardRow : [] as $adminKeyboardButton) {
-            if (($adminKeyboardButton['text'] ?? '') === '⚙️ تنظیم فروش نمایندگی') {
+            if (($adminKeyboardButton['text'] ?? '') === '⚙️ تنظیم فروش پنل نماینده') {
                 $hasResellerSetupButton = true;
                 break 2;
             }
         }
     }
     if (!$hasResellerSetupButton) {
-        $adminKeyboardData['keyboard'][] = [['text' => '⚙️ تنظیم فروش نمایندگی']];
+        $adminKeyboardData['keyboard'][] = [['text' => '⚙️ تنظیم فروش پنل نماینده']];
     }
     $keyboardadmin = json_encode($adminKeyboardData, JSON_UNESCAPED_UNICODE);
 }
