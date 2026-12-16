@@ -2186,24 +2186,39 @@ elseif ($datain == "systemsms") {
     try {
         $randomString = bin2hex(random_bytes(8));
         $category = $userdata['category'] ?? null;
-        $limitIp = max(0, (int) ($userdata['limit_ip'] ?? 0));
-        $limitHwid = max(0, (int) ($userdata['limit_hwid'] ?? 0));
-        $sql = "INSERT INTO product (name_product,code_product,price_product,Volume_constraint,Service_time,Location,agent,data_limit_reset,note,category,hide_panel,one_buy_status,limit_ip,limit_hwid) VALUES (:name_product,:code_product,:price_product,:Volume_constraint,:Service_time,:Location,:agent,:data_limit_reset,:note,:category,:hide_panel,'0',:limit_ip,:limit_hwid)";
+        // Customer bot databases may not yet have every optional product column.
+        $productValues = [
+            'name_product' => (string) $userdata['name_product'],
+            'code_product' => $randomString,
+            'price_product' => (string) $userdata['price_product'],
+            'Volume_constraint' => (string) $userdata['Volume_constraint'],
+            'Service_time' => (string) $userdata['Service_time'],
+            'Location' => (string) $userdata['Location'],
+            'agent' => (string) $userdata['agent'],
+            'data_limit_reset' => (string) $userdata['data_limit_reset'],
+            'note' => $productNote,
+            'category' => $category,
+            'hide_panel' => '{}',
+            'one_buy_status' => '0',
+            'limit_ip' => max(0, (int) ($userdata['limit_ip'] ?? 0)),
+            'limit_hwid' => max(0, (int) ($userdata['limit_hwid'] ?? 0)),
+        ];
+        $existingProductColumns = $pdo->query("SHOW COLUMNS FROM product")->fetchAll(PDO::FETCH_COLUMN);
+        $productValues = array_intersect_key($productValues, array_flip($existingProductColumns));
+        foreach (['name_product', 'price_product', 'Location', 'agent', 'note'] as $requiredProductColumn) {
+            if (!array_key_exists($requiredProductColumn, $productValues)) {
+                throw new RuntimeException('Product table is missing required column: ' . $requiredProductColumn);
+            }
+        }
+        $insertColumns = array_keys($productValues);
+        $insertPlaceholders = array_map(static fn($column) => ':' . $column, $insertColumns);
+        $sql = 'INSERT INTO product (' . implode(',', $insertColumns) . ') VALUES (' . implode(',', $insertPlaceholders) . ')';
         $stmt = $pdo->prepare($sql);
-        $stmt->bindValue(':name_product', (string) ($userdata['name_product'] ?? ''), PDO::PARAM_STR);
-        $stmt->bindValue(':code_product', $randomString, PDO::PARAM_STR);
-        $stmt->bindValue(':price_product', (string) ($userdata['price_product'] ?? '0'), PDO::PARAM_STR);
-        $stmt->bindValue(':Volume_constraint', (string) ($userdata['Volume_constraint'] ?? ''), PDO::PARAM_STR);
-        $stmt->bindValue(':Service_time', (string) ($userdata['Service_time'] ?? ''), PDO::PARAM_STR);
-        $stmt->bindValue(':Location', (string) ($userdata['Location'] ?? ''), PDO::PARAM_STR);
-        $stmt->bindValue(':agent', (string) ($userdata['agent'] ?? ''), PDO::PARAM_STR);
-        $stmt->bindValue(':data_limit_reset', (string) ($userdata['data_limit_reset'] ?? 'no_reset'), PDO::PARAM_STR);
-        $stmt->bindValue(':note', $productNote, PDO::PARAM_STR);
-        $stmt->bindValue(':category', $category, $category === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
-        $stmt->bindValue(':hide_panel', '{}', PDO::PARAM_STR);
-        $stmt->bindValue(':limit_ip', $limitIp, PDO::PARAM_INT);
-        $stmt->bindValue(':limit_hwid', $limitHwid, PDO::PARAM_INT);
-        $stmt->execute();
+        $insertParams = [];
+        foreach ($productValues as $column => $value) {
+            $insertParams[':' . $column] = $value;
+        }
+        $stmt->execute($insertParams);
         $productId = (int) $pdo->lastInsertId();
         if ($productId > 0) {
             try {
@@ -2481,7 +2496,7 @@ elseif ($datain == "systemsms") {
         $deleteProductSql .= " AND category = ?";
         $deleteProductParams[] = $deleteCategoryName;
     }
-    $deleteProductSql .= " ORDER BY display_order, id";
+    $deleteProductSql .= " ORDER BY id";
     $deleteProductQuery = $pdo->prepare($deleteProductSql);
     $deleteProductQuery->execute($deleteProductParams);
     $deleteProductKeyboard = ['inline_keyboard' => []];
@@ -3015,7 +3030,7 @@ elseif ($datain == "systemsms") {
     $manageBalanceStmt = $pdo->prepare("SELECT Balance FROM user WHERE id = ? LIMIT 1");
     $manageBalanceStmt->execute([(int) $id_user]);
     $manageBalanceValue = $manageBalanceStmt->fetchColumn();
-    $user['Balance'] = number_format((float) ($manageBalanceValue === false ? ($user['Balance'] ?? 0) : $manageBalanceValue));
+    $displayUserBalance = number_format((float) ($manageBalanceValue === false ? ($user['Balance'] ?? 0) : $manageBalanceValue));
     if ($user['register'] != "none") {
         if ($user['register'] == null)
             return;
@@ -3060,7 +3075,7 @@ elseif ($datain == "systemsms") {
         $text_expie_agent = "";
     }
     $user['limit_usertest'] = $user['test_limit_override'] ?? $user['limit_usertest'];
-    $textinfouser = sprintf($textbotlang['Admin']['manageUser']['infoSummary'], $user['User_Status'], $user['username'], $id_user, $id_user, $user['codeInvitation'], $userjoin, $lastmessage, $user['limit_usertest'], $roll_Status, $user['number'], $user['agent'], $user['affiliatescount'], $user['affiliates'], $userverify, $showcart, $user['score'], $sumvolume['SUM(Volume)'], $text_expie_agent, $user['Balance'], $dayListSell['COUNT(*)'], $balanceall['SUM(price)'], $subbuyuser['SUM(price_product)'], $user['pricediscount'], $listhours, $suminvoicehours, $listmonth, $suminvoicemonth);
+    $textinfouser = sprintf($textbotlang['Admin']['manageUser']['infoSummary'], $user['User_Status'], $user['username'], $id_user, $id_user, $user['codeInvitation'], $userjoin, $lastmessage, $user['limit_usertest'], $roll_Status, $user['number'], $user['agent'], $user['affiliatescount'], $user['affiliates'], $userverify, $showcart, $user['score'], $sumvolume['SUM(Volume)'], $text_expie_agent, $displayUserBalance, $dayListSell['COUNT(*)'], $balanceall['SUM(price)'], $subbuyuser['SUM(price_product)'], $user['pricediscount'], $listhours, $suminvoicehours, $listmonth, $suminvoicemonth);
     if (isset($datain[0]) && $datain[0] == "u") {
         telegram('answerCallbackQuery', array(
             'callback_query_id' => $callback_query_id,
@@ -10635,15 +10650,64 @@ if ($datain == "settimecornday" && $adminrulecheck['rule'] == "administrator") {
     $stmt->bindParam(1, $text);
     $stmt->execute();
     $pdo->prepare("UPDATE category SET display_order = id WHERE id = ?")->execute([$pdo->lastInsertId()]);
-} elseif ($text == $textbotlang['keyboard']['deleteCategory']) {
-    sendmessage($from_id, $textbotlang['Admin']['category']['selectDelete'], KeyboardCategoryadmin(), 'HTML');
-    step("removecategory", $from_id);
-} elseif ($user['step'] == "removecategory") {
-    sendmessage($from_id, $textbotlang['Admin']['category']['deleted'], $shopkeyboard, 'HTML');
-    step("home", $from_id);
-    $stmt = $pdo->prepare("DELETE FROM category WHERE remark = :remark ");
-    $stmt->bindParam(':remark', $text);
-    $stmt->execute();
+} elseif ($text == $textbotlang['keyboard']['deleteCategory'] && $adminrulecheck['rule'] == "administrator") {
+    $categoryRows = $pdo->query("SELECT id, remark FROM category ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    $categoryKeyboard = ['inline_keyboard' => []];
+    foreach ($categoryRows as $categoryRow) {
+        $categoryKeyboard['inline_keyboard'][] = [[['text' => (string) $categoryRow['remark'], 'callback_data' => 'admin_delete_category_confirm_' . (int) $categoryRow['id']]]];
+    }
+    $categoryKeyboard['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['backToPreviousMenu'], 'callback_data' => 'backproductadmin']];
+    if ($categoryRows === []) {
+        sendmessage($from_id, 'دسته‌بندی‌ای برای حذف وجود ندارد.', $keyboard_Category_manage, 'HTML');
+    } else {
+        sendmessage($from_id, 'دسته‌بندی موردنظر برای حذف را انتخاب کن:', json_encode($categoryKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
+    }
+} elseif (preg_match('/^admin_delete_category_confirm_([1-9][0-9]*)$/', (string) $datain, $deleteCategoryConfirmMatch) && $adminrulecheck['rule'] == "administrator") {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    $categoryId = (int) $deleteCategoryConfirmMatch[1];
+    $categoryLookup = $pdo->prepare("SELECT remark FROM category WHERE id = ? LIMIT 1");
+    $categoryLookup->execute([$categoryId]);
+    $categoryRemark = $categoryLookup->fetchColumn();
+    if (!is_string($categoryRemark)) {
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'دسته‌بندی پیدا نشد.', 'show_alert' => true]);
+        return;
+    }
+    $categoryProductCount = $pdo->prepare("SELECT COUNT(*) FROM product WHERE category = ?");
+    $categoryProductCount->execute([$categoryRemark]);
+    $countInCategory = (int) $categoryProductCount->fetchColumn();
+    $confirmKeyboard = json_encode(['inline_keyboard' => [
+        [['text' => '🗑 حذف دسته و انتقال محصولات به بدون دسته‌بندی', 'callback_data' => 'admin_delete_category_apply_' . $categoryId]],
+        [['text' => '↩️ بازگشت', 'callback_data' => 'admin_delete_category_back']],
+    ]], JSON_UNESCAPED_UNICODE);
+    Editmessagetext($from_id, $message_id, "دسته‌بندی: {$categoryRemark}\nتعداد محصولات: {$countInCategory}\n\nبا حذف دسته، محصولات باقی می‌مانند و بدون دسته‌بندی می‌شوند. تأیید می‌کنی؟", $confirmKeyboard);
+} elseif (preg_match('/^admin_delete_category_apply_([1-9][0-9]*)$/', (string) $datain, $deleteCategoryApplyMatch) && $adminrulecheck['rule'] == "administrator") {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    $categoryId = (int) $deleteCategoryApplyMatch[1];
+    $pdo->beginTransaction();
+    try {
+        $categoryLookup = $pdo->prepare("SELECT remark FROM category WHERE id = ? LIMIT 1");
+        $categoryLookup->execute([$categoryId]);
+        $categoryRemark = $categoryLookup->fetchColumn();
+        if (!is_string($categoryRemark)) {
+            throw new RuntimeException('Category not found');
+        }
+        $pdo->prepare("UPDATE product SET category = NULL WHERE category = ?")->execute([$categoryRemark]);
+        $pdo->prepare("DELETE FROM category WHERE id = ?")->execute([$categoryId]);
+        $pdo->commit();
+        Editmessagetext($from_id, $message_id, '✅ دسته‌بندی حذف شد؛ محصولات آن حفظ شدند و بدون دسته‌بندی قرار گرفتند.', $keyboard_Category_manage);
+    } catch (Throwable $categoryDeleteError) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        error_log('YAZID category deletion failed: ' . $categoryDeleteError->getMessage());
+        Editmessagetext($from_id, $message_id, '❌ حذف دسته‌بندی انجام نشد؛ اطلاعات محصولات حفظ شد.', $keyboard_Category_manage);
+    }
+} elseif ($datain === 'admin_delete_category_back' && $adminrulecheck['rule'] == "administrator") {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    $categoryRows = $pdo->query("SELECT id, remark FROM category ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    $categoryKeyboard = ['inline_keyboard' => []];
+    foreach ($categoryRows as $categoryRow) {
+        $categoryKeyboard['inline_keyboard'][] = [[['text' => (string) $categoryRow['remark'], 'callback_data' => 'admin_delete_category_confirm_' . (int) $categoryRow['id']]]];
+    }
+    Editmessagetext($from_id, $message_id, 'دسته‌بندی موردنظر را انتخاب کن:', json_encode($categoryKeyboard, JSON_UNESCAPED_UNICODE));
 } elseif ($text == $textbotlang['keyboard']['hidePanel'] && $adminrulecheck['rule'] == "administrator") {
     if ($user['Processing_value_one'] != "/all") {
         sendmessage($from_id, $textbotlang['Admin']['managepanel']['hidePanelAllOnly'], null, 'HTML');
