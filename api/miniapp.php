@@ -918,7 +918,10 @@ function mini_charge_start(array $data, string $method): void
 
 function mini_charge_receipt(array $data, string $method): void
 {
-    global $pdo, $usercheck, $admin_ids;
+    global $pdo, $usercheck;
+    // miniapp.php is an independent API entry point; unlike the Telegram
+    // webhook it does not initialize $admin_ids globally.
+    $admin_ids = select('admin', 'id_admin', null, null, 'FETCH_COLUMN');
     if ($method !== 'POST') {
         http_response_code(405);
         echo json_encode(['status' => false, 'msg' => 'Method invalid']);
