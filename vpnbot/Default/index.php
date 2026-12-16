@@ -243,7 +243,6 @@ if (empty($datain) && strtolower((string) $Chat_type) === 'private' && in_array(
     $replyMenuActions = [];
     $defaultReplyActions = [
         'خرید اشتراک' => 'buy',
-        'خرید پنل نمایندگی' => 'reseller_buy',
         'سرویس تست' => 'test',
         'سرویس های من' => 'backorder',
         'سرویس‌های من' => 'backorder',
@@ -304,9 +303,6 @@ if (empty($datain) && strtolower((string) $Chat_type) === 'private' && in_array(
         }
     }
 }
-
-require_once __DIR__ . '/reseller_sales.php';
-if (yazidResellerSalesHandle()) return;
 
 $user['Balance'] = json_decode(file_get_contents("data/$from_id/$from_id.json"), true)['Balance'];
 $usernameinvoice = select("invoice", "username", null, null, "FETCH_COLUMN");

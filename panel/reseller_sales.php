@@ -22,6 +22,7 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_orders (
  id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY, bot_token varchar(191) NOT NULL,
  user_id bigint NOT NULL, package_id bigint unsigned NOT NULL, package_title varchar(191) NOT NULL,
  quota_gb int unsigned NOT NULL, price bigint unsigned NOT NULL, inbound_ids text NOT NULL,
+ days_per_gb int unsigned NOT NULL DEFAULT 0, min_create_gb int unsigned NOT NULL DEFAULT 1, min_add_gb int unsigned NOT NULL DEFAULT 1,
  username varchar(64) NOT NULL, password_value varchar(128) NOT NULL,
  receipt_file_id varchar(512) DEFAULT NULL, status varchar(24) NOT NULL DEFAULT 'draft',
  panel_username varchar(64) DEFAULT NULL, created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -81,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $session=yazidVpnUiLogin(['url_panel'=>$panelRow['panel_url'],'username_panel'=>$panelRow['panel_username'],'password_panel'=>$panelRow['panel_password']]);
     if(empty($session['ok'])) throw new RuntimeException('ورود به VPN-UI ناموفق بود: '.($session['msg']??''));
     try {
-     $created=yazidVpnUiCreateReseller($session,['username'=>$order['username'],'password'=>$order['password_value'],'nickname'=>$order['username'],'allowance_gb'=>(int)$order['quota_gb'],'inbound_ids'=>json_decode($order['inbound_ids'],true)?:[],'days_per_gb'=>0,'min_create_gb'=>1,'min_add_gb'=>1]);
+     $created=yazidVpnUiCreateReseller($session,['username'=>$order['username'],'password'=>$order['password_value'],'nickname'=>$order['username'],'allowance_gb'=>(int)$order['quota_gb'],'inbound_ids'=>json_decode($order['inbound_ids'],true)?:[],'days_per_gb'=>(int)$order['days_per_gb'],'min_create_gb'=>(int)$order['min_create_gb'],'min_add_gb'=>(int)$order['min_add_gb']]);
     } finally { yazidVpnUiLogout($session); }
     if(empty($created['ok'])) throw new RuntimeException((string)($created['msg']??'ساخت نماینده در پنل ناموفق بود.'));
     $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='approved',panel_username=?,password_value='',reviewed_at=NOW() WHERE id=?")->execute([$order['username'],$orderId]);
