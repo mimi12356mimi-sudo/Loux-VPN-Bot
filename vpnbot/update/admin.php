@@ -10,6 +10,13 @@ use Endroid\QrCode\Writer\PngWriter;
 #----------------[  admin section  ]------------------#
 
 $textadmin = ["panel", "/panel", "پنل مدیریت", "ادمین", "👨‍💼 پنل مدیریت", "🛠 پنل مدیریت"];
+
+// Handle reseller panel setup and storefront messages before the legacy admin dispatcher.
+require_once __DIR__ . '/reseller_sales.php';
+if (yazidResellerSalesHandle()) {
+    return;
+}
+
 $callbackChatId = (int) ($update['callback_query']['message']['chat']['id'] ?? $from_id);
 $manageUserMatch = [];
 $editReceiptStatus = static function (string $statusText) use ($callbackChatId, $message_id, $update, $APIKEY): void {
