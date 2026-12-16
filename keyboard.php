@@ -191,6 +191,7 @@ if ($adminrulecheck['rule'] == "administrator") {
         [['text' => $textbotlang['keyboard']['adminMenuSettings']]],
         [['text' => $textbotlang['keyboard']['adminMenuSupport']]],
         [['text' => $textbotlang['keyboard']['adminMenuTools']]],
+        [['text' => '⚙️ تنظیم فروش نمایندگی']],
         [['text' => $textbotlang['Admin']['backAdminBtn']]],
     ];
     $keyboardadmin = json_encode([
