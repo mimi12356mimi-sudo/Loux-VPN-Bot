@@ -3081,12 +3081,12 @@ elseif ($datain == "systemsms") {
     // this line at the end can hide it when Telegram rejects an overlong message.
     $textinfouser = preg_replace('/^.*موجودی کاربر.*(?:\\R|$)/mu', '', $textinfouser);
     $balanceLine = '🔰 موجودی کاربر : ' . $displayUserBalance . ' تومان';
-    $firstLineEnd = strpos($textinfouser, "\\n");
+    $firstLineEnd = strpos($textinfouser, "\n");
     if ($firstLineEnd === false) {
-        $textinfouser = $textinfouser . "\\n" . $balanceLine;
+        $textinfouser = $textinfouser . "\n" . $balanceLine;
     } else {
         $textinfouser = substr($textinfouser, 0, $firstLineEnd + 1)
-            . $balanceLine . "\\n"
+            . $balanceLine . "\n"
             . substr($textinfouser, $firstLineEnd + 1);
     }
     if (isset($datain[0]) && $datain[0] == "u") {
