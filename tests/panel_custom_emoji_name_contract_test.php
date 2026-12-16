@@ -6,7 +6,7 @@ $keyboard = file_get_contents($root . '/keyboard.php');
 $api = file_get_contents($root . '/api/panels.php');
 $checks = [
     'function.php' => [$function, 'function containsUnsafeHtmlMarkup', '<tg-emoji'],
-    'admin.php' => [$admin, "admin_product_panel_select_", "SELECT id, name_panel FROM marzban_panel WHERE id = :id LIMIT 1", "Continue with the exact row selected by callback ID, never by display name.", "admin_product_category_select_", "SELECT id, remark FROM category WHERE id = :id LIMIT 1", "SELECT id, remark FROM category ORDER BY display_order, id"],
+    'admin.php' => [$admin, "admin_product_panel_select_", "SELECT id, name_panel FROM marzban_panel WHERE id = :id LIMIT 1", "Continue with the exact row selected by callback ID, never by display name.", "admin_product_category_select_", "SELECT id, remark FROM category WHERE id = :id LIMIT 1", "SELECT id, remark FROM category ORDER BY id"],
     'keyboard.php' => [$keyboard, '$json_list_marzban_panel = json_encode($list_marzban_panel);'],
     'api/panels.php' => [$api, 'htmlspecialchars_decode((string) $data[\'name\'], ENT_QUOTES)', 'containsUnsafeHtmlMarkup($data[\'name\'])'],
 ];
