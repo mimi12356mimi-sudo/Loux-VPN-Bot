@@ -10,7 +10,7 @@ declare(strict_types=1);
 
 function yazidVpnUiResellerInbounds(array $session): array
 {
-    $result = yazidVpnUiRequest($session, 'GET', '/panel/api/resellers/inbounds');
+    $result = yazidVpnUiRequest($session, 'GET', '/panel/resellers/inbounds');
     if (empty($result['ok'])) {
         return ['ok' => false, 'msg' => $result['msg'] ?? 'دریافت Inboundهای قابل واگذاری از VPN-UI ناموفق بود.'];
     }
@@ -30,7 +30,7 @@ function yazidVpnUiResellerInbounds(array $session): array
 }
 
 /**
- * Create a real VPN-UI reseller using its native /panel/api/resellers/add route.
+ * Create a real VPN-UI reseller using its native /panel/resellers/add route.
  *
  * The panel binds InboundIds from repeated form keys, not PHP's usual indexed
  * array encoding. Keep that wire contract explicit here.
@@ -88,7 +88,7 @@ function yazidVpnUiCreateReseller(array $session, array $spec): array
         $body .= '&inboundIds=' . rawurlencode((string) $id);
     }
 
-    $url = rtrim((string) ($session['base'] ?? ''), '/') . '/panel/api/resellers/add';
+    $url = rtrim((string) ($session['base'] ?? ''), '/') . '/panel/resellers/add';
     $cookie = (string) ($session['cookie'] ?? '');
     if ($url === '/panel/resellers/add' || $cookie === '' || !is_file($cookie)) {
         return ['ok' => false, 'msg' => 'نشست ورود VPN-UI معتبر نیست.'];
@@ -120,7 +120,7 @@ function yazidVpnUiCreateReseller(array $session, array $spec): array
     }
 
     // Verify that the native panel now lists the reseller and the same grants.
-    $listed = yazidVpnUiRequest($session, 'GET', '/panel/api/resellers/list');
+    $listed = yazidVpnUiRequest($session, 'GET', '/panel/resellers/list');
     if (empty($listed['ok']) || !is_array($listed['data'])) {
         return ['ok' => false, 'created' => true, 'msg' => 'VPN-UI درخواست ساخت را پذیرفت، اما تأیید نهایی حساب نماینده از فهرست پنل ممکن نشد. حساب را در پنل بررسی کن.'];
     }

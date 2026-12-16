@@ -6,9 +6,9 @@ $api = file_get_contents($root . '/panels/Api/vpn_ui_reseller.php');
 $baseApi = file_get_contents($root . '/panels/Api/vpn_ui.php');
 
 $checks = [
-    'native VPN-UI reseller endpoints are used' => str_contains($api, '/panel/api/resellers/inbounds')
-        && str_contains($api, '/panel/api/resellers/add')
-        && str_contains($api, '/panel/api/resellers/list'),
+    'native VPN-UI reseller endpoints are used' => str_contains($api, '/panel/resellers/inbounds')
+        && str_contains($api, '/panel/resellers/add')
+        && str_contains($api, '/panel/resellers/list'),
     'reseller adapter is loaded by the existing VPN-UI API module' => str_contains($baseApi, 'vpn_ui_reseller.php'),
     'reseller creation uses the existing authenticated VPN-UI session' => str_contains($api, 'yazidVpnUiRequest')
         && str_contains($api, 'CURLOPT_COOKIEFILE')
@@ -20,7 +20,7 @@ $checks = [
     'quota and credentials are validated before provisioning' => str_contains($api, '$allowanceGb < 1')
         && str_contains($api, 'strlen($password) < 8')
         && str_contains($api, 'preg_match'),
-    'created reseller is verified from native reseller listing' => str_contains($api, "'/panel/api/resellers/list'")
+    'created reseller is verified from native reseller listing' => str_contains($api, "'/panel/resellers/list'")
         && str_contains($api, 'strcasecmp('),
     'no external reseller sidecar is introduced' => !str_contains($api, 'shell_exec(')
         && !str_contains($api, 'exec(')
