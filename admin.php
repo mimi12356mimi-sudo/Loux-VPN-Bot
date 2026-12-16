@@ -2079,8 +2079,21 @@ elseif ($datain == "systemsms") {
         sendmessage($from_id, $textbotlang['Admin']['category']['notFoundAddFirst'], KeyboardCategoryadmin(), 'HTML');
         return;
     }
-    savedata("save", "category", $categoryName);
-    $userdata = json_decode($user['Processing_value'], true);
+    // Persist the selected category into the latest product draft directly.
+    // Avoid select-cache/stale $user snapshots dropping the category before INSERT.
+    $categoryDraftQuery = $pdo->prepare('SELECT Processing_value FROM user WHERE id = ? LIMIT 1');
+    $categoryDraftQuery->execute([(int) $from_id]);
+    $categoryDraftRaw = $categoryDraftQuery->fetchColumn();
+    $categoryDraft = json_decode((string) ($categoryDraftRaw === false ? '' : $categoryDraftRaw), true);
+    if (!is_array($categoryDraft)) {
+        $categoryDraft = [];
+    }
+    $categoryDraft['category'] = $categoryName;
+    $categoryDraft['category_id'] = $selectedCategoryId > 0 ? $selectedCategoryId : (int) ($categoryDraft['category_id'] ?? 0);
+    $saveCategoryDraft = $pdo->prepare('UPDATE user SET Processing_value = ? WHERE id = ?');
+    $saveCategoryDraft->execute([json_encode($categoryDraft, JSON_UNESCAPED_UNICODE), (int) $from_id]);
+    clearSelectCache('user');
+    $userdata = $categoryDraft;
     $panel = select("marzban_panel", "*", "name_panel", $userdata['Location'], "select");
     if ($panel['type'] == "Manualsale") {
         savedata("save", "Service_time", "0");
@@ -2513,14 +2526,11 @@ elseif ($datain == "systemsms") {
     $deleteProductId = (int) $deleteProductMatch[1];
     $deletePanelName = (string) ($user['Processing_value'] ?? '');
     $deleteCategoryName = (string) ($user['Processing_value_one'] ?? '');
+    // The product ID came from the selected panel/category list. Delete by
+    // immutable product ID and panel scope only; legacy rows may have a stale,
+    // NULL, or differently-cased category value that must not block deletion.
     $deleteProductSql = "DELETE FROM product WHERE id = ? AND (? = '__ALL__' OR Location = ? OR Location = '/all')";
     $deleteProductParams = [$deleteProductId, $deletePanelName, $deletePanelName];
-    if ($deleteCategoryName === '__NONE__') {
-        $deleteProductSql .= " AND (category IS NULL OR category = '')";
-    } else {
-        $deleteProductSql .= " AND category = ?";
-        $deleteProductParams[] = $deleteCategoryName;
-    }
     $deleteProductQuery = $pdo->prepare($deleteProductSql);
     $deleteProductQuery->execute($deleteProductParams);
     if ($deleteProductQuery->rowCount() < 1) {
