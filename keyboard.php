@@ -157,7 +157,7 @@ if ($useInlineMain && $inlineMainReady && !empty($keyboardRows)) {
     $keyboard['inline_keyboard'] = $keyboardcustom;
     $keyboard = json_encode($keyboard);
 } else {
-    if ($admin_idss != 0) {
+    if ($admin_idss != 0 && !isset($menuDisabled['text_Admin'])) {
         $temp_addtional_key[] = ['text' => $textbotlang['Admin']['panelAdmin']];
     }
     $keyboard = ['keyboard' => [], 'resize_keyboard' => true];
