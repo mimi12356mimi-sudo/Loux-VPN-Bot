@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
    $url = rtrim(trim((string)($_POST['panel_url'] ?? '')), '/');
    $user = trim((string)($_POST['panel_username'] ?? ''));
    $pass = (string)($_POST['panel_password'] ?? '');
-   $inbounds = array_values(array_unique(array_filter(array_map('intval', preg_split('/[,\s]+/', (string)($_POST['inbound_ids'] ?? ''))), static fn($v)=>$v>0)));
+   $rawInboundInput = $_POST['inbound_ids'] ?? []; $rawInboundInput = is_array($rawInboundInput) ? $rawInboundInput : preg_split('/[,\\s]+/', (string)$rawInboundInput); $inbounds = array_values(array_unique(array_filter(array_map('intval', $rawInboundInput), static fn($v)=>$v>0)));
    if (!filter_var($url, FILTER_VALIDATE_URL) || !in_array(parse_url($url, PHP_URL_SCHEME), ['http','https'], true) || $user==='' || ($pass==='' && empty($panelRow['panel_password'])) || !$inbounds) throw new RuntimeException('آدرس، نام کاربری، رمز و حداقل یک Inbound معتبر الزامی است.');
    $pass = $pass !== '' ? $pass : (string)$panelRow['panel_password'];
    $stmt=$pdo->prepare("INSERT INTO yazid_reseller_sales_panel (bot_token,panel_type,panel_url,panel_username,panel_password,inbound_ids,enabled,menu_enabled) VALUES (?,'vpn_ui',?,?,?,?,1,?) ON DUPLICATE KEY UPDATE panel_url=VALUES(panel_url),panel_username=VALUES(panel_username),panel_password=VALUES(panel_password),inbound_ids=VALUES(inbound_ids),enabled=1,menu_enabled=VALUES(menu_enabled)");
@@ -70,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
    $notice='وضعیت نمایش دکمه ذخیره شد.';
   } elseif ($action === 'add_package') {
    $title=trim((string)($_POST['title']??'')); $quota=max(1,(int)($_POST['quota_gb']??0)); $price=max(0,(int)($_POST['price']??0));
-   $inbounds=array_values(array_intersect(array_map('intval',json_decode((string)$panelRow['inbound_ids'],true)?:[]),array_map('intval',preg_split('/[,\s]+/',(string)($_POST['inbound_ids']??'')))));
+   $rawPackageInbounds = $_POST['package_inbound_ids'] ?? []; $rawPackageInbounds = is_array($rawPackageInbounds) ? $rawPackageInbounds : preg_split('/[,\\s]+/', (string)$rawPackageInbounds); $inbounds = array_values(array_intersect(array_map('intval', json_decode((string)$panelRow['inbound_ids'],true)?:[]), array_map('intval', $rawPackageInbounds)));
    if($title===''||$price<1||!$inbounds) throw new RuntimeException('نام، قیمت و Inboundهای مجاز بسته را مشخص کن.');
    $pdo->prepare("INSERT INTO yazid_reseller_sales_packages (bot_token,title,quota_gb,price,inbound_ids,days_per_gb,min_create_gb,min_add_gb) VALUES (?,?,?,?,?,?,?,?)")->execute([$botToken,$title,$quota,$price,json_encode($inbounds),max(0,(int)($_POST['days_per_gb']??0)),max(1,(int)($_POST['min_create_gb']??1)),max(1,(int)($_POST['min_add_gb']??1))]);
    $notice='بسته نمایندگی اضافه شد.';
