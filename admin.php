@@ -2206,7 +2206,13 @@ elseif ($datain == "systemsms") {
         $stmt->execute();
         $productId = (int) $pdo->lastInsertId();
         if ($productId > 0) {
-            $pdo->prepare("UPDATE product SET display_order = id WHERE id = ?")->execute([$productId]);
+            try {
+                $pdo->prepare("UPDATE product SET display_order = id WHERE id = ?")->execute([$productId]);
+            } catch (Throwable $displayOrderError) {
+                // Product creation must not be reported as failed only because
+                // an older customer database has not received display_order yet.
+                error_log('YAZID product display_order update skipped for product ' . $productId . ': ' . $displayOrderError->getMessage());
+            }
         }
 
         step('home', $from_id);
