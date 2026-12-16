@@ -2408,23 +2408,135 @@ elseif ($datain == "systemsms") {
         ]);
     }
 } elseif ($text == $textbotlang['keyboard']['deleteProduct'] && $adminrulecheck['rule'] == "administrator") {
-    sendmessage($from_id, $textbotlang['Admin']['Product']['removeLocation'], $json_list_marzban_panel, 'HTML');
-    step('selectloc', $from_id);
-} elseif ($user['step'] == "selectloc") {
-    update("user", "Processing_value", $text, "id", $from_id);
-    step('remove-product', $from_id);
-    sendmessage($from_id, $textbotlang['Admin']['Product']['selectRemoveProduct'], $json_list_product_list_admin, 'HTML');
-} elseif ($user['step'] == "remove-product") {
-    if (!rowExists("product", "name_product", $text)) {
-        sendmessage($from_id, $textbotlang['users']['sell']['errorProduct'], null, 'HTML');
+    $deletePanelRows = $pdo->query("SELECT id, name_panel FROM marzban_panel ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    $deletePanelKeyboard = ['inline_keyboard' => []];
+    foreach ($deletePanelRows as $deletePanelRow) {
+        $deletePanelKeyboard['inline_keyboard'][] = [[
+            'text' => (string) $deletePanelRow['name_panel'],
+            'callback_data' => 'admin_delete_panel_' . (int) $deletePanelRow['id'],
+        ]];
+    }
+    $deletePanelKeyboard['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['allPanels'], 'callback_data' => 'admin_delete_panel_all']];
+    $deletePanelKeyboard['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['backToPreviousMenu'], 'callback_data' => 'admin']];
+    step('remove-product-panel', $from_id);
+    sendmessage($from_id, 'ابتدا پنل محصول را انتخاب کن:', json_encode($deletePanelKeyboard, JSON_UNESCAPED_UNICODE), 'HTML');
+} elseif (preg_match('/^admin_delete_panel_(all|[1-9][0-9]*)$/', (string) $datain, $deletePanelMatch) && $adminrulecheck['rule'] == "administrator") {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    if ($deletePanelMatch[1] === 'all') {
+        $deletePanelName = '__ALL__';
+    } else {
+        $deletePanelLookup = $pdo->prepare("SELECT name_panel FROM marzban_panel WHERE id = ? LIMIT 1");
+        $deletePanelLookup->execute([(int) $deletePanelMatch[1]]);
+        $deletePanelName = $deletePanelLookup->fetchColumn();
+        if (!is_string($deletePanelName) || $deletePanelName === '') {
+            telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'پنل پیدا نشد؛ دوباره تلاش کن.', 'show_alert' => true]);
+            return;
+        }
+    }
+    update('user', 'Processing_value', $deletePanelName, 'id', $from_id);
+    step('remove-product-category', $from_id);
+    $deleteCategorySql = "SELECT DISTINCT c.id, c.remark FROM category c INNER JOIN product p ON p.category = c.remark WHERE (? = '__ALL__' OR p.Location = ? OR p.Location = '/all') ORDER BY c.id";
+    $deleteCategoryQuery = $pdo->prepare($deleteCategorySql);
+    $deleteCategoryQuery->execute([$deletePanelName, $deletePanelName]);
+    $deleteCategoryRows = $deleteCategoryQuery->fetchAll(PDO::FETCH_ASSOC);
+    $deleteCategoryKeyboard = ['inline_keyboard' => []];
+    foreach ($deleteCategoryRows as $deleteCategoryRow) {
+        $deleteCategoryKeyboard['inline_keyboard'][] = [[
+            'text' => (string) $deleteCategoryRow['remark'],
+            'callback_data' => 'admin_delete_category_' . (int) $deleteCategoryRow['id'],
+        ]];
+    }
+    $deleteUncategorizedQuery = $pdo->prepare("SELECT COUNT(*) FROM product WHERE category IS NULL OR category = ''");
+    $deleteUncategorizedQuery->execute();
+    if ((int) $deleteUncategorizedQuery->fetchColumn() > 0) {
+        $deleteCategoryKeyboard['inline_keyboard'][] = [['text' => 'بدون دسته‌بندی', 'callback_data' => 'admin_delete_category_none']];
+    }
+    if ($deleteCategoryKeyboard['inline_keyboard'] === []) {
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'برای این پنل محصولی پیدا نشد.', 'show_alert' => true]);
         return;
     }
-    $stmt = $pdo->prepare("DELETE FROM product WHERE name_product =:name_product AND (Location= :Location or Location= '/all')");
-    $stmt->bindParam(':name_product', $text, PDO::PARAM_STR);
-    $stmt->bindParam(':Location', $user['Processing_value'], PDO::PARAM_STR);
-    $stmt->execute();
-    sendmessage($from_id, $textbotlang['Admin']['Product']['removedProduct'], $shopkeyboard, 'HTML');
+    $deleteCategoryKeyboard['inline_keyboard'][] = [['text' => '↩️ بازگشت به انتخاب پنل', 'callback_data' => 'admin_delete_back_panels']];
+    Editmessagetext($from_id, $message_id, 'حالا دسته‌بندی محصول را انتخاب کن:', json_encode($deleteCategoryKeyboard, JSON_UNESCAPED_UNICODE));
+} elseif (preg_match('/^admin_delete_category_([1-9][0-9]*|none)$/', (string) $datain, $deleteCategoryMatch) && $adminrulecheck['rule'] == "administrator") {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    $deletePanelName = (string) ($user['Processing_value'] ?? '');
+    if ($deleteCategoryMatch[1] === 'none') {
+        $deleteCategoryName = '__NONE__';
+    } else {
+        $deleteCategoryLookup = $pdo->prepare("SELECT remark FROM category WHERE id = ? LIMIT 1");
+        $deleteCategoryLookup->execute([(int) $deleteCategoryMatch[1]]);
+        $deleteCategoryName = $deleteCategoryLookup->fetchColumn();
+        if (!is_string($deleteCategoryName)) {
+            telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'دسته‌بندی پیدا نشد.', 'show_alert' => true]);
+            return;
+        }
+    }
+    update('user', 'Processing_value_one', $deleteCategoryName, 'id', $from_id);
+    step('remove-product-list', $from_id);
+    $deleteProductSql = "SELECT id, name_product FROM product WHERE (? = '__ALL__' OR Location = ? OR Location = '/all')";
+    $deleteProductParams = [$deletePanelName, $deletePanelName];
+    if ($deleteCategoryName === '__NONE__') {
+        $deleteProductSql .= " AND (category IS NULL OR category = '')";
+    } else {
+        $deleteProductSql .= " AND category = ?";
+        $deleteProductParams[] = $deleteCategoryName;
+    }
+    $deleteProductSql .= " ORDER BY display_order, id";
+    $deleteProductQuery = $pdo->prepare($deleteProductSql);
+    $deleteProductQuery->execute($deleteProductParams);
+    $deleteProductKeyboard = ['inline_keyboard' => []];
+    while ($deleteProductRow = $deleteProductQuery->fetch(PDO::FETCH_ASSOC)) {
+        $deleteProductKeyboard['inline_keyboard'][] = [[
+            'text' => (string) $deleteProductRow['name_product'],
+            'callback_data' => 'admin_delete_product_' . (int) $deleteProductRow['id'],
+        ]];
+    }
+    $deleteProductKeyboard['inline_keyboard'][] = [['text' => '↩️ بازگشت به دسته‌بندی‌ها', 'callback_data' => 'admin_delete_back_categories']];
+    Editmessagetext($from_id, $message_id, 'پلن موردنظر برای حذف را انتخاب کن:', json_encode($deleteProductKeyboard, JSON_UNESCAPED_UNICODE));
+} elseif (preg_match('/^admin_delete_product_([1-9][0-9]*)$/', (string) $datain, $deleteProductMatch) && $adminrulecheck['rule'] == "administrator") {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    $deleteProductId = (int) $deleteProductMatch[1];
+    $deletePanelName = (string) ($user['Processing_value'] ?? '');
+    $deleteCategoryName = (string) ($user['Processing_value_one'] ?? '');
+    $deleteProductSql = "DELETE FROM product WHERE id = ? AND (? = '__ALL__' OR Location = ? OR Location = '/all')";
+    $deleteProductParams = [$deleteProductId, $deletePanelName, $deletePanelName];
+    if ($deleteCategoryName === '__NONE__') {
+        $deleteProductSql .= " AND (category IS NULL OR category = '')";
+    } else {
+        $deleteProductSql .= " AND category = ?";
+        $deleteProductParams[] = $deleteCategoryName;
+    }
+    $deleteProductQuery = $pdo->prepare($deleteProductSql);
+    $deleteProductQuery->execute($deleteProductParams);
+    if ($deleteProductQuery->rowCount() < 1) {
+        telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id, 'text' => 'این پلن پیدا نشد یا قبلاً حذف شده است.', 'show_alert' => true]);
+        return;
+    }
     step('home', $from_id);
+    update('user', 'Processing_value', '0', 'id', $from_id);
+    update('user', 'Processing_value_one', '0', 'id', $from_id);
+    Editmessagetext($from_id, $message_id, '✅ محصول انتخاب‌شده حذف شد.', $shopkeyboard);
+} elseif ($datain === 'admin_delete_back_panels' && $adminrulecheck['rule'] == "administrator") {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    $deletePanelRows = $pdo->query("SELECT id, name_panel FROM marzban_panel ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+    $deletePanelKeyboard = ['inline_keyboard' => []];
+    foreach ($deletePanelRows as $deletePanelRow) {
+        $deletePanelKeyboard['inline_keyboard'][] = [[['text' => (string) $deletePanelRow['name_panel'], 'callback_data' => 'admin_delete_panel_' . (int) $deletePanelRow['id']]]];
+    }
+    $deletePanelKeyboard['inline_keyboard'][] = [['text' => $textbotlang['keyboard']['allPanels'], 'callback_data' => 'admin_delete_panel_all']];
+    Editmessagetext($from_id, $message_id, 'ابتدا پنل محصول را انتخاب کن:', json_encode($deletePanelKeyboard, JSON_UNESCAPED_UNICODE));
+} elseif ($datain === 'admin_delete_back_categories' && $adminrulecheck['rule'] == "administrator") {
+    telegram('answerCallbackQuery', ['callback_query_id' => $callback_query_id]);
+    // Re-enter the category screen by selecting the saved panel again.
+    $deletePanelName = (string) ($user['Processing_value'] ?? '');
+    $deleteCategoryQuery = $pdo->prepare("SELECT DISTINCT c.id, c.remark FROM category c INNER JOIN product p ON p.category = c.remark WHERE (? = '__ALL__' OR p.Location = ? OR p.Location = '/all') ORDER BY c.id");
+    $deleteCategoryQuery->execute([$deletePanelName, $deletePanelName]);
+    $deleteCategoryKeyboard = ['inline_keyboard' => []];
+    foreach ($deleteCategoryQuery->fetchAll(PDO::FETCH_ASSOC) as $deleteCategoryRow) {
+        $deleteCategoryKeyboard['inline_keyboard'][] = [[['text' => (string) $deleteCategoryRow['remark'], 'callback_data' => 'admin_delete_category_' . (int) $deleteCategoryRow['id']]]];
+    }
+    $deleteCategoryKeyboard['inline_keyboard'][] = [['text' => '↩️ بازگشت به انتخاب پنل', 'callback_data' => 'admin_delete_back_panels']];
+    Editmessagetext($from_id, $message_id, 'دسته‌بندی محصول را انتخاب کن:', json_encode($deleteCategoryKeyboard, JSON_UNESCAPED_UNICODE));
 } elseif ($text == $textbotlang['keyboard']['editProduct'] && $adminrulecheck['rule'] == "administrator") {
     sendmessage($from_id, $textbotlang['Admin']['Product']['removeLocation'], $list_marzban_panel_edit_product, 'HTML');
 } elseif (preg_match('/locationedit_(\w+)/', $datain, $dataget)) {
