@@ -2354,7 +2354,7 @@ sync_factory_keyboard_editor_files() {
     local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child file target tmp failed=0
     [ -n "$source" ] && [ -d "$source" ] || { echo "Factory runtime source repository is unavailable"; return 1; }
     [ -d "$bot_dir/bots" ] || return 0
-    local files=(admin.php index.php keyboard.php panel/reseller_sales.php panel/inc/layout_head.php vpnbot/Default/reseller_sales.php panels/Api/vpn_ui.php panels/Api/vpn_ui_reseller.php panels/Api/pasarguard_reseller.php panel/keyboard.php panel/js/sort_keyboard.js app/assets/index-C-2a0Dur.js)
+    local files=(admin.php index.php keyboard.php panel/reseller_sales.php panel/product.php panel/js/product.js panel/inc/layout_head.php vpnbot/Default/reseller_sales.php panels/Api/vpn_ui.php panels/Api/vpn_ui_reseller.php panels/Api/pasarguard_reseller.php panel/keyboard.php panel/js/sort_keyboard.js app/assets/index-C-2a0Dur.js)
     shopt -s nullglob
     for child in "$bot_dir"/bots/*; do
         [ -f "$child/config.php" ] || continue
