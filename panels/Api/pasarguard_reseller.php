@@ -60,7 +60,7 @@ function yazidPasarGuardCreateReseller(array $session,array $spec): array {
  }
  $created=yazidPasarGuardRequest($session,'POST','/api/admin',['username'=>$username,'password'=>$password,'role_id'=>$roleId,'data_limit'=>$quotaGb*1000000000,'status'=>'active','note'=>'YAZID reseller sales']);
  if(empty($created['ok']))return $created;
- $check=yazidPasarGuardRequest($session,'GET','/api/admins',['limit'=>1000]);
+ $check=yazidPasarGuardRequest($session,'GET','/api/admins',['search'=>$username,'limit'=>1000]);
  if(empty($check['ok']))return ['ok'=>false,'created'=>true,'msg'=>'درخواست ساخت نماینده پذیرفته شد اما تأیید نهایی حساب ممکن نشد؛ قبل از تلاش مجدد پنل را بررسی کن.'];
  $admins=$check['data']['admins']??[];$found=null;foreach($admins as $a){if(is_array($a)&&strcasecmp((string)($a['username']??''),$username)===0){$found=$a;break;}}
  if(!$found)return ['ok'=>false,'created'=>true,'msg'=>'نماینده در پاسخ نهایی PasarGuard پیدا نشد؛ پنل را بررسی کن.'];
