@@ -2061,8 +2061,8 @@ elseif ($datain == "systemsms") {
         step('gettimereset', $from_id);
         return;
     }
-    sendmessage($from_id, "حداکثر تعداد دستگاه مجاز (HWID) را وارد کن.\n0 یعنی نامحدود.", $backadmin, 'HTML');
-    step('get_product_hwid_limit', $from_id);
+    sendmessage($from_id, "حداکثر تعداد IP همزمان مجاز را وارد کن.\n0 یعنی نامحدود.", $backadmin, 'HTML');
+    step('get_product_ip_limit', $from_id);
 } elseif ($user['step'] == "getcategory") {
     $selectedCategoryId = (int) ($selectedProductCategoryId ?? 0);
     if ($selectedCategoryId > 0) {
@@ -2102,6 +2102,15 @@ elseif ($datain == "systemsms") {
         step('gettimereset', $from_id);
         return;
     }
+    sendmessage($from_id, "حداکثر تعداد IP همزمان مجاز را وارد کن.\n0 یعنی نامحدود.", $backadmin, 'HTML');
+    step('get_product_ip_limit', $from_id);
+} elseif ($user['step'] == "get_product_ip_limit") {
+    $text = strtr(trim($text), ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']);
+    if (!ctype_digit($text) || (int) $text > 1000) {
+        sendmessage($from_id, "عدد معتبر بین ۰ تا ۱۰۰۰ وارد کن. برای نامحدود بودن 0 بفرست.", $backadmin, 'HTML');
+        return;
+    }
+    savedata("save", "limit_ip", (int) $text);
     sendmessage($from_id, "حداکثر تعداد دستگاه مجاز (HWID) را وارد کن.\n0 یعنی نامحدود.", $backadmin, 'HTML');
     step('get_product_hwid_limit', $from_id);
 } elseif ($user['step'] == "get_product_hwid_limit") {
@@ -2204,6 +2213,7 @@ elseif ($datain == "systemsms") {
             'category' => $category,
             'hide_panel' => '{}',
             'one_buy_status' => '0',
+            'limit_ip' => max(0, (int) ($userdata['limit_ip'] ?? 0)),
             'limit_hwid' => max(0, (int) ($userdata['limit_hwid'] ?? 0)),
         ];
         $existingProductColumns = $pdo->query("SHOW COLUMNS FROM product")->fetchAll(PDO::FETCH_COLUMN);
