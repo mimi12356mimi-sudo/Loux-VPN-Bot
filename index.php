@@ -244,12 +244,14 @@ if ($from_id != 0) {
     }
 }
 $user = select("user", "*", "id", $from_id, "select");
+// Route reseller panel setup before the manual-store handler. The latter can
+// consume ReplyKeyboard messages and prevent reseller setup from ever running.
+require_once __DIR__ . '/vpnbot/Default/reseller_sales.php';
+if (yazidResellerSalesHandle()) return;
+
 if (yazid_manual_store_handle_customer($pdo, (string) $APIKEY, (int) $from_id, (string) $from_id, (string) $text, (string) $datain, (int) $message_id, is_array($update) ? $update : [], true)) {
     return;
 }
-
-require_once __DIR__ . '/vpnbot/Default/reseller_sales.php';
-if (yazidResellerSalesHandle()) return;
 
 // Dispatch reseller-bot management callbacks before the storefront's long
 // message/callback chain. Loading admin.php at the end is too late: an earlier
