@@ -2446,8 +2446,8 @@ elseif ($datain == "systemsms") {
             'callback_data' => 'admin_delete_category_' . (int) $deleteCategoryRow['id'],
         ]];
     }
-    $deleteUncategorizedQuery = $pdo->prepare("SELECT COUNT(*) FROM product WHERE category IS NULL OR category = ''");
-    $deleteUncategorizedQuery->execute();
+    $deleteUncategorizedQuery = $pdo->prepare("SELECT COUNT(*) FROM product WHERE (category IS NULL OR category = '') AND (? = '__ALL__' OR Location = ? OR Location = '/all')");
+    $deleteUncategorizedQuery->execute([$deletePanelName, $deletePanelName]);
     if ((int) $deleteUncategorizedQuery->fetchColumn() > 0) {
         $deleteCategoryKeyboard['inline_keyboard'][] = [['text' => 'بدون دسته‌بندی', 'callback_data' => 'admin_delete_category_none']];
     }
