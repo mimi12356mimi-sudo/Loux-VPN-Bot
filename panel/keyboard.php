@@ -202,7 +202,6 @@ if ($method == "POST" && is_array($keyboard)) {
             const index = rows[r].findIndex(button => button.text === key);
             if (index !== -1) { moving = rows[r].splice(index, 1)[0]; break; }
           }
-          rows.forEach((row, index) => { if (!row.length) rows.splice(index, 1); });
           if (!moving) moving = {text:key};
           const targetIndex = rowNumber - 1;
           if (targetIndex > rows.length) throw new Error('برای ایجاد ردیف جدید، شماره ردیف باید حداکثر یک واحد بعد از آخرین ردیف باشد.');
@@ -210,11 +209,12 @@ if ($method == "POST" && is_array($keyboard)) {
           if (position > rows[targetIndex].length + 1) throw new Error('جایگاه باید پیوسته باشد؛ ابتدا جایگاه‌های قبل را پر کن.');
           if (rows[targetIndex].length >= 3) throw new Error('هر ردیف حداکثر می‌تواند ۳ دکمه داشته باشد.');
           rows[targetIndex].splice(position - 1, 0, moving);
+          const finalRows = rows.filter(row => row.length > 0);
           const xsrf = document.cookie.split('; ').find(item => item.startsWith('XSRF-TOKEN='))?.split('=').slice(1).join('=') || '';
           const response = await fetch(api, {
             method:'POST', credentials:'same-origin',
             headers:{'Content-Type':'application/json','Accept':'application/json','X-XSRF-TOKEN':decodeURIComponent(xsrf)},
-            body:JSON.stringify(rows)
+            body:JSON.stringify(finalRows)
           });
           const result = await response.json().catch(() => ({}));
           if (!response.ok || result.ok !== true) throw new Error('ذخیره ترتیب ناموفق بود؛ تغییرات اعمال نشد.');
