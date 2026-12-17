@@ -16,6 +16,7 @@ $pasar=file_get_contents($root.'/panels/Api/pasarguard_reseller.php');
 $checks=[
  'admin can save a VPN-UI session connection and reseller packages'=>str_contains($admin,'save_panel')&&str_contains($admin,'add_package')&&str_contains($admin,'quota_gb')&&str_contains($admin,'inbound_ids'),
  'admin can approve or reject receipt orders'=>str_contains($admin,'review_order')&&str_contains($admin,'decision')&&str_contains($admin,'approve')&&str_contains($admin,'reject'),
+ 'reseller package duration input means total package days and converts to native per-GB days'=>str_contains($bot,'مدت کل بسته را به روز بفرست')&&str_contains($bot,'$daysPerGb=$totalDays>0?intdiv($totalDays,$quotaGb):0')&&str_contains($bot,'$totalDays%$quotaGb!==0')&&str_contains($bot,'$daysPerGb,1,1'),
  'approval provisions through the existing VPN-UI login session'=>str_contains($admin,'yazidVpnUiLogin')&&str_contains($admin,'yazidVpnUiCreateReseller')&&str_contains($admin,'yazidVpnUiLogout'),
  'customer can choose package and submit username and password'=>str_contains($bot,'reseller_pkg_')&&str_contains($bot,"status IN ('username','password','receipt')")&&str_contains($bot,'password'),
  'customer receipt is forwarded to admins for review'=>str_contains($bot,'receipt_file_id')&&str_contains($bot,'sendphoto')&&str_contains($bot,'reseller_approve_'),
