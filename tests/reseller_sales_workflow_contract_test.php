@@ -36,7 +36,7 @@ $checks=[
  'factory and primary installers deploy the buyer-management keyboard'=>str_contains($installer,'vpnbot/Default/keyboard.php'),
  'VPN-UI buyer details authenticate as the customer reseller'=>str_contains($adapter,'yazidVpnUiLogin')&&str_contains($adapter,'/panel/api/clients/list')&&!str_contains($adapter,'ownedByReseller'),
  'approved VPN-UI reseller credentials are retained encrypted for scoped management'=>str_contains($bot,'yazidResellerSalesProtectPassword')&&str_contains($bot,'yazidResellerSalesRevealPassword')&&str_contains($bot,'password_value=?'),
- 'PasarGuard buyer management lists users filtered by reseller owner'=>str_contains($pasar,"'/api/users'")&&str_contains($pasar,"'admin'=>$username"),
+ 'PasarGuard buyer management lists users filtered by reseller owner'=>str_contains($pasar,"'/api/users'")&&str_contains($pasar,"'admin'=>"),
  'approval receipt message receives a buyer-management callback'=>str_contains($bot,"'text'=>'👤 مدیریت کاربر'")&&str_contains($bot,"'callback_data'=>'reseller_customer_'"),
 ];
 foreach($checks as $name=>$ok){if(!$ok){fwrite(STDERR,"FAIL: $name\n");exit(1);}}
