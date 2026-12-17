@@ -351,8 +351,19 @@ function yazidResellerSalesHandle(): bool {
     $credentialCheck=yazidVpnUiVerifyResellerCredentials($panelConfig,(string)$order['username'],(string)$order['password_value']);
    }
    if(empty($credentialCheck['ok'])){
+    // Roll back the just-created reseller so a failed credential check cannot leave
+    // an inaccessible account behind or make the next approval collide by username.
+    try {
+     if(($panel['panel_type']??'vpn_ui')==='pasarguard'){
+      $rollbackSession=yazidPasarGuardLogin($panelConfig);
+      if(!empty($rollbackSession['ok'])){try{yazidPasarGuardDeleteReseller($rollbackSession,(string)$order['username']);}finally{yazidPasarGuardLogout($rollbackSession);}}
+     }else{
+      $rollbackSession=yazidVpnUiLogin($panelConfig);
+      if(!empty($rollbackSession['ok'])){try{$rollbackList=yazidVpnUiRequest($rollbackSession,'GET','/panel/resellers/list');$rollbackTarget=null;foreach(($rollbackList['data']??[]) as $rollbackRow){if(is_array($rollbackRow)&&strcasecmp((string)($rollbackRow['username']??''),(string)$order['username'])===0){$rollbackTarget=$rollbackRow;break;}}if($rollbackTarget)yazidVpnUiDeleteReseller($rollbackSession,(int)($rollbackTarget['id']??0),true);}finally{yazidVpnUiLogout($rollbackSession);}}
+     }
+    } catch(Throwable $rollbackError) { error_log('YAZID reseller rollback failed order='.$order['id'].': '.$rollbackError->getMessage()); }
     error_log('YAZID reseller credential verification failed order='.$order['id'].' panel_type='.$panel['panel_type']);
-    sendmessage($from_id,'⚠️ نماینده در پنل ساخته شد، اما ورود با رمز مشتری تأیید نشد. سفارش را تأیید نکن؛ رمز و دسترسی حساب را در پنل بررسی کن. جزئیات: '.htmlspecialchars((string)($credentialCheck['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');
+    sendmessage($from_id,'⚠️ ورود با اطلاعات مشتری تأیید نشد. تلاش برای پاک‌سازی حساب ناموفق/ایجادشده انجام شد؛ سفارش همچنان در انتظار بررسی است. جزئیات: '.htmlspecialchars((string)($credentialCheck['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');
     return true;
    }
    $customerPassword=(string)$order['password_value'];
