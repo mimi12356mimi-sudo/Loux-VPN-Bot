@@ -21,12 +21,26 @@ function yazidResellerSalesEnsure(PDO $pdo): void {
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_main_menu_visibility (bot_token varchar(191) NOT NULL,button_key varchar(64) NOT NULL,enabled tinyint(1) NOT NULL DEFAULT 1,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(bot_token,button_key)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_setup_state (bot_token varchar(191) NOT NULL,admin_id bigint NOT NULL,step varchar(32) NOT NULL,data_json longtext NOT NULL,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(bot_token,admin_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_orders (id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,bot_token varchar(191) NOT NULL,user_id bigint NOT NULL,package_id bigint unsigned NOT NULL,package_title varchar(191) NOT NULL,quota_gb int unsigned NOT NULL,price bigint unsigned NOT NULL,inbound_ids text NOT NULL,max_users int unsigned NOT NULL DEFAULT 0,days_per_gb int unsigned NOT NULL DEFAULT 0,min_create_gb int unsigned NOT NULL DEFAULT 1,min_add_gb int unsigned NOT NULL DEFAULT 1,username varchar(64) NOT NULL,password_value varchar(128) NOT NULL,receipt_file_id varchar(512) DEFAULT NULL,status varchar(24) NOT NULL DEFAULT 'draft',panel_username varchar(64) DEFAULT NULL,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,reviewed_at timestamp NULL DEFAULT NULL,KEY idx_reseller_order_bot(bot_token,status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
- foreach ([['yazid_reseller_sales_packages','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','payment_amount_rial','BIGINT UNSIGNED NOT NULL DEFAULT 0']] as [$table,$column,$definition]) { try { $check=$pdo->query("SHOW COLUMNS FROM `$table` LIKE ".$pdo->quote($column)); if(!$check->fetch(PDO::FETCH_ASSOC)) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition"); } catch (Throwable $e) { error_log('YAZID reseller schema migration: '.$e->getMessage()); } }
+ foreach ([['yazid_reseller_sales_packages','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','payment_amount_rial','BIGINT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','expires_at','DATETIME NULL DEFAULT NULL']] as [$table,$column,$definition]) { try { $check=$pdo->query("SHOW COLUMNS FROM `$table` LIKE ".$pdo->quote($column)); if(!$check->fetch(PDO::FETCH_ASSOC)) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition"); } catch (Throwable $e) { error_log('YAZID reseller schema migration: '.$e->getMessage()); } }
 }
 function yazidResellerSalesNotify(string $token,int $chatId,string $message): void {
  $ch=curl_init('https://api.telegram.org/bot'.$token.'/sendMessage');
  curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>['chat_id'=>$chatId,'text'=>$message,'parse_mode'=>'HTML'],CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>20]);
  curl_exec($ch);curl_close($ch);
+}
+function yazidResellerSalesShowProducts(PDO $pdo,string $token,int $chatId): void {
+ $q=$pdo->prepare("SELECT MIN(id) AS id,title FROM yazid_reseller_sales_packages WHERE bot_token=? AND enabled=1 GROUP BY title ORDER BY MIN(id)");
+ $q->execute([$token]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);$kb=['inline_keyboard'=>[]];
+ foreach($rows as $row)$kb['inline_keyboard'][]=[['text'=>(string)$row['title'],'callback_data'=>'reseller_product_'.$row['id']]];
+ $kb['inline_keyboard'][]=[['text'=>'بازگشت به منوی اصلی','callback_data'=>'backuser']];
+ sendmessage($chatId,$rows?"📦 <b>محصولات پنل نمایندگی</b>\n\nابتدا نام محصول موردنظرت را انتخاب کن:":'فعلاً محصولی برای فروش ثبت نشده است.',json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');
+}
+function yazidResellerSalesSendInvoice(int $chatId,array $order): void {
+ $days=(int)$order['quota_gb']*(int)$order['days_per_gb'];$rial=(int)($order['payment_amount_rial']??0);
+ $title=htmlspecialchars((string)$order['package_title'],ENT_QUOTES,'UTF-8');
+ $message="🧾 <b>پیش‌فاکتور خرید پنل نمایندگی</b>\n\nمحصول: <b>{$title}</b>\nحجم انتخابی: <b>".(int)$order['quota_gb']." گیگابایت</b>\nمدت: <b>".($days>0?$days.' روز':'بدون محدودیت زمانی')."</b>\nقیمت پایه: <b>".number_format((int)$order['price'])." تومان</b>\nمبلغ دقیق پرداخت: <b>".number_format($rial)." ریال</b>\n\n⏳ اعتبار پیش‌فاکتور: <b>۱ ساعت از همین لحظه</b>\nپس از تأیید، مشخصات نمایندگی را ثبت کن و پرداخت را انجام بده.";
+ $kb=['inline_keyboard'=>[[['text'=>'✅ تأیید پیش‌فاکتور و ادامه','callback_data'=>'reseller_invoice_confirm_'.$order['id']]],[['text'=>'↩️ انتخاب محصول دیگر','callback_data'=>'reseller_back_packages']],[['text'=>'لغو سفارش','callback_data'=>'reseller_cancel_'.$order['id']]]]];
+ sendmessage($chatId,$message,json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');
 }
 function yazidResellerSalesSendPayment(int $chatId, array $order, array $card): void {
  $payableRial=(int)($order['payment_amount_rial']??0);
