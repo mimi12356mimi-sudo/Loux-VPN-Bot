@@ -438,6 +438,23 @@ function applyDefaultButtonStyleToMarkup($replyMarkup)
                 if ($isMainMenuButton) {
                     // Main-menu colors are controlled from the web panel.
                     $style = $styles[$identity] ?? ($legacyIdentity !== '' ? ($styles[$legacyIdentity] ?? null) : null);
+
+                    // Older layouts and labels whose callback payload changed can
+                    // have a different identity while keeping the same visible text.
+                    // Fall back to the catalog identity for this exact keyboard type
+                    // and label so a saved color is not silently lost.
+                    if ($style === null) {
+                        foreach ($catalog as $catalogIdentity => $catalogButton) {
+                            if (!is_array($catalogButton)
+                                || ($catalogButton['keyboard'] ?? '') !== $keyboardType
+                                || (string) ($catalogButton['text'] ?? '') !== $label
+                                || !array_key_exists($catalogIdentity, $styles)) {
+                                continue;
+                            }
+                            $style = $styles[$catalogIdentity];
+                            break;
+                        }
+                    }
                     if ($style === null) $style = $button['style'] ?? 'primary';
                 } else {
                     // All internal flows, admin menus, product/payment buttons,
