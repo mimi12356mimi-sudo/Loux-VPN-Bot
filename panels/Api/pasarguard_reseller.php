@@ -82,3 +82,30 @@ function yazidPasarGuardVerifyResellerCredentials(array $panel, string $username
     yazidPasarGuardLogout($probe);
     return ['ok'=>true];
 }
+
+/** Read one reseller admin and aggregate traffic/user totals from PasarGuard. */
+function yazidPasarGuardResellerDetails(array $session, string $username): array
+{
+    $r = yazidPasarGuardRequest($session, 'GET', '/api/admins', ['username'=>$username,'limit'=>1000]);
+    if (empty($r['ok'])) return $r;
+    $rows = $r['data']['admins'] ?? [];
+    $admin = null;
+    foreach ($rows as $row) {
+        if (is_array($row) && strcasecmp((string)($row['username'] ?? ''), $username) === 0) { $admin=$row; break; }
+    }
+    if (!$admin) return ['ok'=>false,'msg'=>'نماینده در PasarGuard پیدا نشد.'];
+    $usage = yazidPasarGuardRequest($session, 'GET', '/api/admin/'.rawurlencode($username).'/usage');
+    if (empty($usage['ok'])) return ['ok'=>false,'msg'=>$usage['msg'] ?? 'دریافت آمار مصرف نماینده ناموفق بود.'];
+    return ['ok'=>true,'admin'=>$admin,'usage'=>$usage['data']];
+}
+
+/** Remove only the selected PasarGuard reseller and the users owned by that admin. */
+function yazidPasarGuardDeleteReseller(array $session, string $username): array
+{
+    if ($username === '') return ['ok'=>false,'msg'=>'نام کاربری نماینده خالی است.'];
+    $users = yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($username).'/users');
+    if (empty($users['ok'])) return ['ok'=>false,'msg'=>'حذف کاربران نماینده ناموفق بود؛ خود نماینده حذف نشد. '.$users['msg']];
+    $admin = yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($username));
+    if (empty($admin['ok'])) return ['ok'=>false,'msg'=>'کاربران حذف شدند اما حذف حساب نماینده ناموفق بود: '.$admin['msg']];
+    return ['ok'=>true];
+}
