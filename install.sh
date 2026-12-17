@@ -2299,6 +2299,20 @@ sync_vpnbot_runtime_files() {
                 fi
             fi
         done
+        for file in panels/Api/vpn_ui.php panels/Api/vpn_ui_reseller.php panels/Api/pasarguard_reseller.php; do
+            [ -f "$bot_dir/$file" ] || { echo "Missing reseller API adapter: $file"; failed=1; continue; }
+            mkdir -p "$child/$(dirname "$file")" || { failed=1; continue; }
+            if ! cmp -s "$bot_dir/$file" "$child/$file"; then
+                tmp="$child/.$(basename "$file").tmp.${BASHPID}.${RANDOM}"
+                if cp -f "$bot_dir/$file" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$child/$file"; then
+                    echo "Updated $name/$file"
+                else
+                    rm -f "$tmp"
+                    echo "Failed to update $name/$file"
+                    failed=1
+                fi
+            fi
+        done
     done
     shopt -u nullglob
     return "$failed"

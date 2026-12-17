@@ -20,6 +20,7 @@ function yazidResellerSalesEnsure(PDO $pdo): void {
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_packages (id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,bot_token varchar(191) NOT NULL,title varchar(191) NOT NULL,quota_gb int unsigned NOT NULL,price bigint unsigned NOT NULL,inbound_ids text NOT NULL,max_users int unsigned NOT NULL DEFAULT 0,days_per_gb int unsigned NOT NULL DEFAULT 0,min_create_gb int unsigned NOT NULL DEFAULT 1,min_add_gb int unsigned NOT NULL DEFAULT 1,enabled tinyint(1) NOT NULL DEFAULT 1,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,KEY idx_reseller_pkg_bot(bot_token,enabled)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_main_menu_visibility (bot_token varchar(191) NOT NULL,button_key varchar(64) NOT NULL,enabled tinyint(1) NOT NULL DEFAULT 1,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(bot_token,button_key)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_setup_state (bot_token varchar(191) NOT NULL,admin_id bigint NOT NULL,step varchar(32) NOT NULL,data_json longtext NOT NULL,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(bot_token,admin_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+ $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_credential_state (bot_token varchar(191) NOT NULL,user_id bigint NOT NULL,order_id bigint unsigned NOT NULL,step varchar(24) NOT NULL,data_json longtext NOT NULL,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(bot_token,user_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_orders (id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,bot_token varchar(191) NOT NULL,user_id bigint NOT NULL,package_id bigint unsigned NOT NULL,package_title varchar(191) NOT NULL,quota_gb int unsigned NOT NULL,price bigint unsigned NOT NULL,inbound_ids text NOT NULL,max_users int unsigned NOT NULL DEFAULT 0,days_per_gb int unsigned NOT NULL DEFAULT 0,min_create_gb int unsigned NOT NULL DEFAULT 1,min_add_gb int unsigned NOT NULL DEFAULT 1,username varchar(64) NOT NULL,password_value varchar(128) NOT NULL,receipt_file_id varchar(512) DEFAULT NULL,status varchar(24) NOT NULL DEFAULT 'draft',panel_username varchar(64) DEFAULT NULL,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,reviewed_at timestamp NULL DEFAULT NULL,KEY idx_reseller_order_bot(bot_token,status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  foreach ([['yazid_reseller_sales_packages','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','payment_amount_rial','BIGINT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','expires_at','DATETIME NULL DEFAULT NULL']] as [$table,$column,$definition]) { try { $check=$pdo->query("SHOW COLUMNS FROM `$table` LIKE ".$pdo->quote($column)); if(!$check->fetch(PDO::FETCH_ASSOC)) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition"); } catch (Throwable $e) { error_log('YAZID reseller schema migration: '.$e->getMessage()); } }
  try {
@@ -104,6 +105,61 @@ function yazidResellerSalesHandle(): bool {
  $cb=(string)($datain??''); $incoming=(string)($text??'');
 
  $normalizedIncoming=$incoming!==''?yazidNormalizeReplyMenuLabel($incoming):'';
+ $credentialStateQ=$pdo->prepare('SELECT * FROM yazid_reseller_sales_credential_state WHERE bot_token=? AND user_id=? LIMIT 1');
+ $credentialStateQ->execute([$resellerBotToken,(int)$from_id]);$credentialState=$credentialStateQ->fetch(PDO::FETCH_ASSOC);
+ if($credentialState && $incoming!==''){
+  $credentialData=json_decode((string)$credentialState['data_json'],true)?:[];$credentialOrderId=(int)$credentialState['order_id'];
+  if($incoming==='/cancel'){
+   $pdo->prepare('DELETE FROM yazid_reseller_sales_credential_state WHERE bot_token=? AND user_id=?')->execute([$resellerBotToken,(int)$from_id]);
+   sendmessage($from_id,'تغییر اطلاعات ورود لغو شد.',null,'HTML');return true;
+  }
+  $orderQ=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND user_id=? AND status='approved' LIMIT 1");
+  $orderQ->execute([$credentialOrderId,$resellerBotToken,(int)$from_id]);$credentialOrder=$orderQ->fetch(PDO::FETCH_ASSOC);
+  if(!$credentialOrder){$pdo->prepare('DELETE FROM yazid_reseller_sales_credential_state WHERE bot_token=? AND user_id=?')->execute([$resellerBotToken,(int)$from_id]);sendmessage($from_id,'این پنل دیگر برای حساب شما فعال نیست.',null,'HTML');return true;}
+  if($credentialState['step']==='username'){
+   $newUsername=trim($incoming);
+   if($newUsername==='-')$newUsername=(string)$credentialOrder['panel_username'];
+   if(!preg_match('/^[A-Za-z0-9._-]{3,64}$/',$newUsername)){sendmessage($from_id,'نام کاربری باید ۳ تا ۶۴ کاراکتر و فقط شامل حروف انگلیسی، عدد، نقطه، خط تیره یا زیرخط باشد. دوباره بفرست یا برای حفظ نام فعلی - بفرست.',null,'HTML');return true;}
+   $credentialData['new_username']=$newUsername;
+   $pdo->prepare("UPDATE yazid_reseller_sales_credential_state SET step='password',data_json=? WHERE bot_token=? AND user_id=?")->execute([json_encode($credentialData,JSON_UNESCAPED_UNICODE),$resellerBotToken,(int)$from_id]);
+   sendmessage($from_id,'حالا رمز عبور جدید پنلت را بفرست (حداقل ۸ و حداکثر ۱۲۸ کاراکتر). برای لغو /cancel بفرست.',null,'HTML');return true;
+  }
+  if($credentialState['step']==='password'){
+   $newPassword=$incoming;
+   if(strlen($newPassword)<8||strlen($newPassword)>128){sendmessage($from_id,'رمز باید بین ۸ تا ۱۲۸ کاراکتر باشد؛ دوباره بفرست.',null,'HTML');return true;}
+   if(!$panel){sendmessage($from_id,'اتصال پنل موقتاً در دسترس نیست؛ بعداً دوباره تلاش کن.',null,'HTML');return true;}
+   $newUsername=(string)($credentialData['new_username']??$credentialOrder['panel_username']);
+   try{
+    if(($panel['panel_type']??'vpn_ui')==='pasarguard'){
+     require_once dirname(__DIR__,2).'/panels/Api/pasarguard_reseller.php';
+     $parentSession=yazidPasarGuardLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
+     if(empty($parentSession['ok']))$change=['ok'=>false,'msg'=>$parentSession['msg']??'اتصال مدیر پنل ناموفق بود.'];
+     else{try{$change=yazidPasarGuardChangeResellerCredentials($parentSession,(string)$credentialOrder['panel_username'],yazidResellerSalesRevealPassword((string)$credentialOrder['password_value'],(string)$resellerBotToken),$newUsername,$newPassword);}finally{yazidPasarGuardLogout($parentSession);}}
+    }else{
+     require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';
+     $parentSession=yazidVpnUiLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
+     if(empty($parentSession['ok']))$change=['ok'=>false,'msg'=>$parentSession['msg']??'اتصال مدیر پنل ناموفق بود.'];
+     else{try{$change=yazidVpnUiChangeResellerCredentials($parentSession,(string)$credentialOrder['panel_username'],yazidResellerSalesRevealPassword((string)$credentialOrder['password_value'],(string)$resellerBotToken),$newUsername,$newPassword);}finally{yazidVpnUiLogout($parentSession);}}
+    }
+   }catch(Throwable $e){error_log('YAZID reseller credential update failed order='.$credentialOrderId.': '.$e->getMessage());$change=['ok'=>false,'msg'=>'خطای داخلی هنگام تغییر اطلاعات ورود.'];}
+   if(empty($change['ok'])){sendmessage($from_id,'❌ تغییر اطلاعات ورود انجام نشد: '.htmlspecialchars((string)($change['msg']??'خطای نامشخص'),ENT_QUOTES,'UTF-8')."\nاطلاعات قبلی حفظ شده است؛ می‌توانی دوباره تلاش کنی یا /cancel بفرستی.",null,'HTML');return true;}
+   $protected=yazidResellerSalesProtectPassword($newPassword,(string)$resellerBotToken);
+   $pdo->prepare("UPDATE yazid_reseller_sales_orders SET panel_username=?,password_value=? WHERE id=? AND bot_token=? AND user_id=? AND status='approved'")->execute([$newUsername,$protected,$credentialOrderId,$resellerBotToken,(int)$from_id]);
+   $pdo->prepare('DELETE FROM yazid_reseller_sales_credential_state WHERE bot_token=? AND user_id=?')->execute([$resellerBotToken,(int)$from_id]);
+   sendmessage($from_id,'✅ نام کاربری و رمز پنل با موفقیت تغییر کرد. از این به بعد با اطلاعات جدید وارد پنل شو.',null,'HTML');return true;
+  }
+ }
+ if($cb==='reseller_my_panel_edit_cancel'){
+  $pdo->prepare('DELETE FROM yazid_reseller_sales_credential_state WHERE bot_token=? AND user_id=?')->execute([$resellerBotToken,(int)$from_id]);
+  sendmessage($from_id,'تغییر اطلاعات ورود لغو شد.',null,'HTML');return true;
+ }
+ if(preg_match('/^reseller_my_panel_edit_(\\d+)$/',$cb,$editMatch)){
+  $editQ=$pdo->prepare("SELECT id FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND user_id=? AND status='approved' LIMIT 1");
+  $editQ->execute([(int)$editMatch[1],$resellerBotToken,(int)$from_id]);
+  if(!$editQ->fetch(PDO::FETCH_ASSOC)){sendmessage($from_id,'این پنل برای حساب شما پیدا نشد.',null,'HTML');return true;}
+  $pdo->prepare("INSERT INTO yazid_reseller_sales_credential_state (bot_token,user_id,order_id,step,data_json) VALUES (?,?,?,'username','{}') ON DUPLICATE KEY UPDATE order_id=VALUES(order_id),step='username',data_json='{}'")->execute([$resellerBotToken,(int)$from_id,(int)$editMatch[1]]);
+  sendmessage($from_id,'نام کاربری جدید پنل را بفرست. اگر می‌خواهی نام فعلی حفظ شود، فقط - بفرست. برای لغو /cancel بفرست.',null,'HTML');return true;
+ }
  if($incoming!=='' && $normalizedIncoming===yazidNormalizeReplyMenuLabel('📂 پنل‌های من')){
   $q=$pdo->prepare("SELECT id,panel_username FROM yazid_reseller_sales_orders WHERE bot_token=? AND user_id=? AND status='approved' ORDER BY id DESC");
   $q->execute([$resellerBotToken,(int)$from_id]);$owned=$q->fetchAll(PDO::FETCH_ASSOC);
@@ -136,7 +192,7 @@ function yazidResellerSalesHandle(): bool {
    else $lines[]='آمار لحظه‌ای در دسترس نیست: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8');
   }
   $lines[]='';$lines[]=$safeUrl!==''?'🔗 <a href="'.$safeUrl.'">ورود به پنل خودم</a>':'آدرس ورود پنل ثبت نشده است.';
-  sendmessage($from_id,implode("\n",$lines),json_encode(['inline_keyboard'=>[[['text'=>'🔄 بروزرسانی آمار','callback_data'=>'reseller_my_panel_'.$order['id']]],[['text'=>'↩️ پنل‌های من','callback_data'=>'reseller_my_panels']]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
+  sendmessage($from_id,implode("\n",$lines),json_encode(['inline_keyboard'=>[[['text'=>'🔄 بروزرسانی آمار','callback_data'=>'reseller_my_panel_'.$order['id']]],[['text'=>'🔐 تغییر یوزرنیم و پسورد','callback_data'=>'reseller_my_panel_edit_'.$order['id']]],[['text'=>'↩️ پنل‌های من','callback_data'=>'reseller_my_panels']]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
  }
  if($cb==='reseller_my_panels'){
   $q=$pdo->prepare("SELECT id,panel_username FROM yazid_reseller_sales_orders WHERE bot_token=? AND user_id=? AND status='approved' ORDER BY id DESC");$q->execute([$resellerBotToken,(int)$from_id]);$owned=$q->fetchAll(PDO::FETCH_ASSOC);

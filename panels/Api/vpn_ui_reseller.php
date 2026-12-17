@@ -252,3 +252,47 @@ function yazidVpnUiDeleteReseller(array $session, int $id, bool $deleteOwnedAcco
     if($raw===false||$code<200||$code>=300||!is_array($json)||empty($json['success']))return ['ok'=>false,'msg'=>(string)($json['msg']??($err?:'حذف نماینده ناموفق بود.'))];
     return ['ok'=>true];
 }
+
+
+/** Change the credentials of one purchased reseller, preserving its grants. */
+function yazidVpnUiChangeResellerCredentials(array $session, string $oldUsername, string $oldPassword, string $newUsername, string $newPassword): array
+{
+    $listed = yazidVpnUiRequest($session, 'GET', '/panel/resellers/list');
+    if (empty($listed['ok']) || !is_array($listed['data'])) return ['ok'=>false,'msg'=>$listed['msg'] ?? 'فهرست نمایندگان VPN-UI دریافت نشد.'];
+    $target = null;
+    foreach ($listed['data'] as $row) {
+        if (is_array($row) && strcasecmp((string)($row['username'] ?? ''), $oldUsername) === 0) { $target = $row; break; }
+    }
+    if (!$target) return ['ok'=>false,'msg'=>'نماینده فعلی در VPN-UI پیدا نشد.'];
+    $rawInbounds = $target['inboundIds'] ?? $target['inbound_ids'] ?? [];
+    if (is_string($rawInbounds)) {
+        $decoded = json_decode($rawInbounds, true);
+        $rawInbounds = is_array($decoded) ? $decoded : preg_split('/[,;\\s]+/', trim($rawInbounds));
+    }
+    if (is_array($rawInbounds) && isset($rawInbounds[0]) && is_array($rawInbounds[0])) {
+        $rawInbounds = array_map(static fn($v)=>(int)($v['id'] ?? $v['inboundId'] ?? 0), $rawInbounds);
+    }
+    $spec = [
+        'username'=>$newUsername,
+        'password'=>$newPassword,
+        'nickname'=>(string)($target['nickname'] ?? $newUsername),
+        'enable'=>filter_var($target['enable'] ?? true, FILTER_VALIDATE_BOOLEAN),
+        'unlimited'=>filter_var($target['unlimited'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        'allowance_gb'=>(int)($target['allowanceGb'] ?? $target['allowance_gb'] ?? 0),
+        'days_per_gb'=>(int)($target['daysPerGb'] ?? $target['days_per_gb'] ?? 0),
+        'min_create_gb'=>(int)($target['minCreateGb'] ?? $target['min_create_gb'] ?? 0),
+        'min_add_gb'=>(int)($target['minAddGb'] ?? $target['min_add_gb'] ?? 0),
+        'allow_external_proxy'=>filter_var($target['allowExternalProxy'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        'inbound_ids'=>array_values(array_filter(array_map('intval', (array)$rawInbounds), static fn($v)=>$v>0)),
+    ];
+    $updated = yazidVpnUiUpdateReseller($session, (int)($target['id'] ?? 0), $spec);
+    if (empty($updated['ok'])) return $updated;
+    $probe = yazidVpnUiLogin(['url_panel'=>$session['base'],'username_panel'=>$newUsername,'password_panel'=>$newPassword]);
+    if (empty($probe['ok'])) {
+        $spec['username']=$oldUsername;$spec['password']=$oldPassword;
+        $rollback=yazidVpnUiUpdateReseller($session,(int)($target['id'] ?? 0),$spec);
+        return ['ok'=>false,'msg'=>'ورود با اطلاعات جدید تأیید نشد؛ '.(!empty($rollback['ok'])?'اطلاعات قبلی به‌صورت خودکار بازگردانده شد.':'بازگردانی خودکار کامل نشد؛ مدیر باید حساب را بررسی کند.')];
+    }
+    yazidVpnUiLogout($probe);
+    return ['ok'=>true,'username'=>$newUsername];
+}
