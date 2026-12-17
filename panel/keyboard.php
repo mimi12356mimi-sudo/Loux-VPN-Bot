@@ -36,9 +36,31 @@ if ($method == "POST" && is_array($keyboard)) {
         echo json_encode(['ok' => false]);
         exit;
     }
-    $keyboardmain = ['keyboard' => $keyboard];
-    config_set('setting', "keyboardmain", json_encode($keyboardmain));
-    echo json_encode(['ok' => true]);
+    $keyboardmain = ['keyboard' => array_values($keyboard)];
+    $encodedKeyboard = json_encode($keyboardmain, JSON_UNESCAPED_UNICODE);
+    if (!is_string($encodedKeyboard)) {
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'encode_failed']);
+        exit;
+    }
+
+    config_set('setting', 'keyboardmain', $encodedKeyboard);
+
+    // Verify the exact layout was committed to this bot's config database.
+    $storedKeyboard = json_decode((string) config_get('setting', 'keyboardmain', ''), true);
+    if (!is_array($storedKeyboard)
+        || !isset($storedKeyboard['keyboard'])
+        || $storedKeyboard['keyboard'] !== $keyboardmain['keyboard']) {
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'save_verification_failed']);
+        exit;
+    }
+
+    echo json_encode([
+        'ok' => true,
+        'saved' => true,
+        'button_count' => array_sum(array_map('count', $keyboardmain['keyboard'])),
+    ], JSON_UNESCAPED_UNICODE);
     exit;
 } else {
     $keyboardmain = '{"keyboard":[[{"text":"text_sell"},{"text":"text_usertest"}],[{"text":"accountwallet"},{"text":"text_Purchased_services"}],[{"text":"text_help"},{"text":"text_support"}],[{"text":"text_requestagent"},{"text":"text_agentpanel"}]]}';
