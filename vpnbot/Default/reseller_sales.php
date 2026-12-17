@@ -102,13 +102,15 @@ function yazidResellerSalesHandle(): bool {
    if(empty($session['ok'])){sendmessage($from_id,'اتصال به PasarGuard ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
    try{$details=yazidPasarGuardResellerDetails($session,(string)$order['panel_username']);}finally{yazidPasarGuardLogout($session);}
    if(empty($details['ok'])){sendmessage($from_id,'دریافت اطلاعات خریدار ناموفق بود: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
-   $a=$details['admin'];$used=max(0,(int)($a['used_traffic']??0));$quota=max(0,(int)($a['data_limit']??0));
-   $lines=['👤 <b>مدیریت نماینده PasarGuard</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.htmlspecialchars((string)($a['status']??'نامشخص'),ENT_QUOTES,'UTF-8'),'تعداد کاربران: '.(int)($a['total_users']??0),'حجم مصرف‌شده: '.number_format($used/$gb,2).' GB','سهمیه کل: '.($quota>0?number_format($quota/$gb,2).' GB':'نامحدود'),'حجم باقی‌مانده: '.($quota>0?number_format(max(0,$quota-$used)/$gb,2).' GB':'نامحدود')];
+   $a=$details['admin'];$usage=$details['usage'];$used=max(0,(int)($usage['used_traffic']??$a['used_traffic']??0));$quota=max(0,(int)($a['data_limit']??$usage['data_limit']??0));$users=$details['users']??[];
+   $lines=['👤 <b>مدیریت نماینده PasarGuard</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.htmlspecialchars((string)($a['status']??'نامشخص'),ENT_QUOTES,'UTF-8'),'تعداد کاربران: '.(int)($usage['total_users']??$a['total_users']??count($users)),'حجم مصرف‌شده: '.number_format($used/$gb,2).' GB','سهمیه کل: '.($quota>0?number_format($quota/$gb,2).' GB':'نامحدود'),'حجم باقی‌مانده: '.($quota>0?number_format(max(0,$quota-$used)/$gb,2).' GB':'نامحدود'),'','📋 <b>کانفیگ‌های این نماینده</b>'];
+   foreach(array_slice($users,0,25) as $a){$uUsed=max(0,(int)($a['used_traffic']??0));$uQuota=max(0,(int)($a['data_limit']??0));$lines[]='• '.htmlspecialchars((string)($a['username']??''),ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)($a['status']??'نامشخص'),ENT_QUOTES,'UTF-8').' — مصرف '.number_format($uUsed/$gb,2).' از '.($uQuota>0?number_format($uQuota/$gb,2).' GB':'نامحدود');}
+   if(!$users)$lines[]='هنوز کانفیگی برای این نماینده ثبت نشده است.';
   }else{
    require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';
    $session=yazidVpnUiLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
    if(empty($session['ok'])){sendmessage($from_id,'اتصال به VPN-UI ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
-   try{$details=yazidVpnUiResellerDetails($session,(string)$order['panel_username']);}finally{yazidVpnUiLogout($session);}
+   try{$details=yazidVpnUiResellerDetails($session,(string)$order['panel_username'],(string)($order['password_value']??''));}finally{yazidVpnUiLogout($session);}
    if(empty($details['ok'])){sendmessage($from_id,'دریافت اطلاعات خریدار ناموفق بود: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
    $u=$details['usage'];$lines=['👤 <b>مدیریت نماینده VPN-UI</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.(!empty($details['reseller']['enable'])?'فعال':'غیرفعال'),'تعداد کانفیگ‌ها: '.(int)$u['clients'],'حجم مصرف‌شده: '.number_format($u['used_bytes']/$gb,2).' GB','حجم کل کانفیگ‌ها: '.number_format($u['quota_bytes']/$gb,2).' GB','حجم باقی‌مانده: '.number_format($u['remaining_bytes']/$gb,2).' GB',''];
    foreach($details['accounts'] as $a){$used=max(0,(int)($a['up']??0))+max(0,(int)($a['down']??0));$total=max(0,(int)($a['totalGB']??0));$lines[]='• '.htmlspecialchars((string)($a['email']??''),ENT_QUOTES,'UTF-8').' — مصرف '.number_format($used/$gb,2).' از '.number_format($total/$gb,2).' GB — '.(!empty($a['enable'])?'فعال':'غیرفعال');}
@@ -367,7 +369,9 @@ function yazidResellerSalesHandle(): bool {
     return true;
    }
    $customerPassword=(string)$order['password_value'];
-   $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='approved',panel_username=?,password_value='',reviewed_at=NOW() WHERE id=?")->execute([$order['username'],$order['id']]);
+   // Keep the verified customer credential so management can authenticate as this
+   // reseller and read only the accounts VPN-UI scopes to that reseller.
+   $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='approved',panel_username=?,reviewed_at=NOW() WHERE id=?")->execute([$order['username'],$order['id']]);
    sendmessage($order['user_id'],"✅ <b>نماینده ساخته شد</b>\nآدرس پنل: ".htmlspecialchars(($panel['public_url']??'')?:$panel['panel_url'],ENT_QUOTES,'UTF-8')."\nنام کاربری: <code>".htmlspecialchars($order['username'],ENT_QUOTES,'UTF-8')."</code>\nرمز: <code>".htmlspecialchars($customerPassword,ENT_QUOTES,'UTF-8')."</code>\nسهمیه: ".(int)$order['quota_gb']." GB\nبا تشکر از خرید شما.",null,'HTML');
   }
   telegram('answerCallbackQuery',['callback_query_id'=>$update['callback_query']['id']??'','text'=>'ثبت شد.'],$APIKEY);if(!empty($message_id)){ $approvalKb=($m[1]==='approve')?['inline_keyboard'=>[[['text'=>'👤 مدیریت کاربر','callback_data'=>'reseller_customer_'.$order['id']]]]]:['inline_keyboard'=>[]]; telegram('editMessageReplyMarkup',['chat_id'=>$from_id,'message_id'=>$message_id,'reply_markup'=>json_encode($approvalKb,JSON_UNESCAPED_UNICODE)],$APIKEY);}return true;
