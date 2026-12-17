@@ -96,15 +96,23 @@ function yazidResellerSalesHandle(): bool {
  if($isAdmin && preg_match('/^reseller_customer_(\\d+)$/',$cb,$cm)){
   $q=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND status='approved' LIMIT 1");$q->execute([(int)$cm[1],$resellerBotToken]);$order=$q->fetch(PDO::FETCH_ASSOC);
   if(!$order||!$panel){sendmessage($from_id,'سفارش یا اتصال پنل پیدا نشد.',null,'HTML');return true;}
-  if(($panel['panel_type']??'vpn_ui')!=='vpn_ui'){sendmessage($from_id,'مدیریت جزئیات و حذف آبشاری خریداران فعلاً برای VPN-UI فعال است؛ برای PasarGuard باید مسیر حذف امن کاربران جداگانه اضافه شود.',null,'HTML');return true;}
-  require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';
-  $session=yazidVpnUiLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
-  if(empty($session['ok'])){sendmessage($from_id,'اتصال به VPN-UI ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
-  try{$details=yazidVpnUiResellerDetails($session,(string)$order['panel_username']);}finally{yazidVpnUiLogout($session);}
-  if(empty($details['ok'])){sendmessage($from_id,'دریافت اطلاعات خریدار ناموفق بود: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
-  $u=$details['usage'];$gb=1073741824;
-  $lines=['👤 <b>مدیریت نماینده</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.(!empty($details['reseller']['enable'])?'فعال':'غیرفعال'),'تعداد کانفیگ‌ها: '.(int)$u['clients'],'حجم مصرف‌شده: '.number_format($u['used_bytes']/$gb,2).' GB','حجم کل کانفیگ‌ها: '.number_format($u['quota_bytes']/$gb,2).' GB','حجم باقی‌مانده: '.number_format($u['remaining_bytes']/$gb,2).' GB',''];
-  foreach($details['accounts'] as $a){$used=max(0,(int)($a['up']??0))+max(0,(int)($a['down']??0));$total=max(0,(int)($a['totalGB']??0));$lines[]='• '.htmlspecialchars((string)($a['email']??''),ENT_QUOTES,'UTF-8').' — مصرف '.number_format($used/$gb,2).' از '.number_format($total/$gb,2).' GB — '.(!empty($a['enable'])?'فعال':'غیرفعال');}
+  $gb=1073741824;
+  if(($panel['panel_type']??'vpn_ui')==='pasarguard'){
+   require_once dirname(__DIR__,2).'/panels/Api/pasarguard_reseller.php';$session=yazidPasarGuardLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
+   if(empty($session['ok'])){sendmessage($from_id,'اتصال به PasarGuard ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
+   try{$details=yazidPasarGuardResellerDetails($session,(string)$order['panel_username']);}finally{yazidPasarGuardLogout($session);}
+   if(empty($details['ok'])){sendmessage($from_id,'دریافت اطلاعات خریدار ناموفق بود: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
+   $a=$details['admin'];$used=max(0,(int)($a['used_traffic']??0));$quota=max(0,(int)($a['data_limit']??0));
+   $lines=['👤 <b>مدیریت نماینده PasarGuard</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.htmlspecialchars((string)($a['status']??'نامشخص'),ENT_QUOTES,'UTF-8'),'تعداد کاربران: '.(int)($a['total_users']??0),'حجم مصرف‌شده: '.number_format($used/$gb,2).' GB','سهمیه کل: '.($quota>0?number_format($quota/$gb,2).' GB':'نامحدود'),'حجم باقی‌مانده: '.($quota>0?number_format(max(0,$quota-$used)/$gb,2).' GB':'نامحدود')];
+  }else{
+   require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';
+   $session=yazidVpnUiLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
+   if(empty($session['ok'])){sendmessage($from_id,'اتصال به VPN-UI ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
+   try{$details=yazidVpnUiResellerDetails($session,(string)$order['panel_username']);}finally{yazidVpnUiLogout($session);}
+   if(empty($details['ok'])){sendmessage($from_id,'دریافت اطلاعات خریدار ناموفق بود: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
+   $u=$details['usage'];$lines=['👤 <b>مدیریت نماینده VPN-UI</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.(!empty($details['reseller']['enable'])?'فعال':'غیرفعال'),'تعداد کانفیگ‌ها: '.(int)$u['clients'],'حجم مصرف‌شده: '.number_format($u['used_bytes']/$gb,2).' GB','حجم کل کانفیگ‌ها: '.number_format($u['quota_bytes']/$gb,2).' GB','حجم باقی‌مانده: '.number_format($u['remaining_bytes']/$gb,2).' GB',''];
+   foreach($details['accounts'] as $a){$used=max(0,(int)($a['up']??0))+max(0,(int)($a['down']??0));$total=max(0,(int)($a['totalGB']??0));$lines[]='• '.htmlspecialchars((string)($a['email']??''),ENT_QUOTES,'UTF-8').' — مصرف '.number_format($used/$gb,2).' از '.number_format($total/$gb,2).' GB — '.(!empty($a['enable'])?'فعال':'غیرفعال');}
+  }
   $kb=['inline_keyboard'=>[[['text'=>'🗑 حذف نماینده و تمام کانفیگ‌های خودش','callback_data'=>'reseller_customer_delete_'.$order['id']]],[['text'=>'↩️ فهرست خریداران','callback_data'=>'reseller_customer_list']]]];
   sendmessage($from_id,implode("\n",$lines),json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
  }
@@ -124,11 +132,16 @@ function yazidResellerSalesHandle(): bool {
  if($isAdmin && preg_match('/^reseller_customer_delete_confirm_(\\d+)$/',$cb,$dm)){
   $q=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND status='approved'");$q->execute([(int)$dm[1],$resellerBotToken]);$o=$q->fetch(PDO::FETCH_ASSOC);
   if(!$o||!$panel){sendmessage($from_id,'سفارش یا اتصال پنل پیدا نشد.',null,'HTML');return true;}
-  if(($panel['panel_type']??'vpn_ui')!=='vpn_ui'){sendmessage($from_id,'حذف امن آبشاری برای این نوع پنل هنوز فعال نشده؛ هیچ اطلاعاتی حذف نشد.',null,'HTML');return true;}
-  require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';
-  $session=yazidVpnUiLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
-  if(empty($session['ok'])){sendmessage($from_id,'ورود به VPN-UI ناموفق بود؛ چیزی حذف نشد.',null,'HTML');return true;}
-  try{$list=yazidVpnUiRequest($session,'GET','/panel/resellers/list');$target=null;foreach(($list['data']??[]) as $row){if(is_array($row)&&strcasecmp((string)($row['username']??''),(string)$o['panel_username'])===0){$target=$row;break;}}$deleted=$target?yazidVpnUiDeleteReseller($session,(int)($target['id']??0),true):['ok'=>false,'msg'=>'نماینده در پنل پیدا نشد.'];}finally{yazidVpnUiLogout($session);}
+  if(($panel['panel_type']??'vpn_ui')==='pasarguard'){
+   require_once dirname(__DIR__,2).'/panels/Api/pasarguard_reseller.php';$session=yazidPasarGuardLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
+   if(empty($session['ok'])){sendmessage($from_id,'ورود به PasarGuard ناموفق بود؛ چیزی حذف نشد.',null,'HTML');return true;}
+   try{$deleted=yazidPasarGuardDeleteReseller($session,(string)$o['panel_username']);}finally{yazidPasarGuardLogout($session);}
+  }else{
+   require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';
+   $session=yazidVpnUiLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
+   if(empty($session['ok'])){sendmessage($from_id,'ورود به VPN-UI ناموفق بود؛ چیزی حذف نشد.',null,'HTML');return true;}
+   try{$list=yazidVpnUiRequest($session,'GET','/panel/resellers/list');$target=null;foreach(($list['data']??[]) as $row){if(is_array($row)&&strcasecmp((string)($row['username']??''),(string)$o['panel_username'])===0){$target=$row;break;}}$deleted=$target?yazidVpnUiDeleteReseller($session,(int)($target['id']??0),true):['ok'=>false,'msg'=>'نماینده در پنل پیدا نشد.'];}finally{yazidVpnUiLogout($session);}
+  }
   if(empty($deleted['ok'])){sendmessage($from_id,'حذف انجام نشد: '.htmlspecialchars((string)($deleted['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
   $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='removed',panel_username=NULL WHERE id=? AND bot_token=?")->execute([$o['id'],$resellerBotToken]);
   sendmessage($from_id,'✅ نماینده و کانفیگ‌های متعلق به خودش از VPN-UI حذف شدند.',null,'HTML');return true;
