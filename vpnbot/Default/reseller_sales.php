@@ -28,6 +28,23 @@ function yazidResellerSalesNotify(string $token,int $chatId,string $message): vo
  curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>['chat_id'=>$chatId,'text'=>$message,'parse_mode'=>'HTML'],CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>20]);
  curl_exec($ch);curl_close($ch);
 }
+function yazidResellerSalesProtectPassword(string $password, string $token): string {
+ if(!function_exists('openssl_encrypt')) return $password;
+ $key=hash('sha256','YAZID-RESELLER-CREDENTIAL|'.$token,true);
+ $iv=random_bytes(12);$tag='';
+ $cipher=openssl_encrypt($password,'aes-256-gcm',$key,OPENSSL_RAW_DATA,$iv,$tag,'',16);
+ if($cipher===false) throw new RuntimeException('Could not protect reseller credential');
+ return 'enc:v1:'.base64_encode($iv.$tag.$cipher);
+}
+function yazidResellerSalesRevealPassword(string $stored, string $token): string {
+ if(!str_starts_with($stored,'enc:v1:')) return $stored; // legacy pending/plain records
+ if(!function_exists('openssl_decrypt')) return '';
+ $raw=base64_decode(substr($stored,7),true);
+ if(!is_string($raw)||strlen($raw)<29) return '';
+ $key=hash('sha256','YAZID-RESELLER-CREDENTIAL|'.$token,true);
+ $plain=openssl_decrypt(substr($raw,28),'aes-256-gcm',$key,OPENSSL_RAW_DATA,substr($raw,0,12),substr($raw,12,16));
+ return is_string($plain)?$plain:'';
+}
 function yazidResellerSalesShowProducts(PDO $pdo,string $token,int $chatId): void {
  $q=$pdo->prepare("SELECT MIN(id) AS id,title FROM yazid_reseller_sales_packages WHERE bot_token=? AND enabled=1 GROUP BY title ORDER BY MIN(id)");
  $q->execute([$token]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);$kb=['inline_keyboard'=>[]];
@@ -110,7 +127,7 @@ function yazidResellerSalesHandle(): bool {
    require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';
    $session=yazidVpnUiLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
    if(empty($session['ok'])){sendmessage($from_id,'اتصال به VPN-UI ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
-   try{$details=yazidVpnUiResellerDetails($session,(string)$order['panel_username'],(string)($order['password_value']??''));}finally{yazidVpnUiLogout($session);}
+   try{$details=yazidVpnUiResellerDetails($session,(string)$order['panel_username'],yazidResellerSalesRevealPassword((string)($order['password_value']??''),(string)$resellerBotToken));}finally{yazidVpnUiLogout($session);}
    if(empty($details['ok'])){sendmessage($from_id,'دریافت اطلاعات خریدار ناموفق بود: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
    $u=$details['usage'];$lines=['👤 <b>مدیریت نماینده VPN-UI</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.(!empty($details['reseller']['enable'])?'فعال':'غیرفعال'),'تعداد کانفیگ‌ها: '.(int)$u['clients'],'حجم مصرف‌شده: '.number_format($u['used_bytes']/$gb,2).' GB','حجم کل کانفیگ‌ها: '.number_format($u['quota_bytes']/$gb,2).' GB','حجم باقی‌مانده: '.number_format($u['remaining_bytes']/$gb,2).' GB',''];
    foreach($details['accounts'] as $a){$used=max(0,(int)($a['up']??0))+max(0,(int)($a['down']??0));$total=max(0,(int)($a['totalGB']??0));$lines[]='• '.htmlspecialchars((string)($a['email']??''),ENT_QUOTES,'UTF-8').' — مصرف '.number_format($used/$gb,2).' از '.number_format($total/$gb,2).' GB — '.(!empty($a['enable'])?'فعال':'غیرفعال');}
@@ -369,9 +386,10 @@ function yazidResellerSalesHandle(): bool {
     return true;
    }
    $customerPassword=(string)$order['password_value'];
-   // Keep the verified customer credential so management can authenticate as this
-   // reseller and read only the accounts VPN-UI scopes to that reseller.
-   $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='approved',panel_username=?,reviewed_at=NOW() WHERE id=?")->execute([$order['username'],$order['id']]);
+   // Keep the verified customer credential encrypted so management can
+   // authenticate as this reseller without storing its password in plain text.
+   $protectedPassword=yazidResellerSalesProtectPassword($customerPassword,(string)$resellerBotToken);
+   $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='approved',panel_username=?,password_value=?,reviewed_at=NOW() WHERE id=?")->execute([$order['username'],$protectedPassword,$order['id']]);
    sendmessage($order['user_id'],"✅ <b>نماینده ساخته شد</b>\nآدرس پنل: ".htmlspecialchars(($panel['public_url']??'')?:$panel['panel_url'],ENT_QUOTES,'UTF-8')."\nنام کاربری: <code>".htmlspecialchars($order['username'],ENT_QUOTES,'UTF-8')."</code>\nرمز: <code>".htmlspecialchars($customerPassword,ENT_QUOTES,'UTF-8')."</code>\nسهمیه: ".(int)$order['quota_gb']." GB\nبا تشکر از خرید شما.",null,'HTML');
   }
   telegram('answerCallbackQuery',['callback_query_id'=>$update['callback_query']['id']??'','text'=>'ثبت شد.'],$APIKEY);if(!empty($message_id)){ $approvalKb=($m[1]==='approve')?['inline_keyboard'=>[[['text'=>'👤 مدیریت کاربر','callback_data'=>'reseller_customer_'.$order['id']]]]]:['inline_keyboard'=>[]]; telegram('editMessageReplyMarkup',['chat_id'=>$from_id,'message_id'=>$message_id,'reply_markup'=>json_encode($approvalKb,JSON_UNESCAPED_UNICODE)],$APIKEY);}return true;
