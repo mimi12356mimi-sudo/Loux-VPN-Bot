@@ -374,10 +374,18 @@ function applyDefaultButtonStyleToMarkup($replyMarkup)
     $catalog = is_array($catalogRaw) ? $catalogRaw : json_decode((string) $catalogRaw, true);
     if (!is_array($catalog)) $catalog = [];
 
+    // Only the customer-facing main-menu buttons may use custom colors.
+    // Every other bot button stays Telegram blue, regardless of old saved styles.
     $mainMenuActions = [
         'buy', 'account', 'Tariff_list', 'wheel_luck', 'affiliatesbtn',
         'extendbtn', 'supportbtns', 'backorder', 'helpbtns', 'usertestbtn',
-        'agentpanel', 'requestagent'
+        'agentpanel', 'requestagent', 'reseller_buy'
+    ];
+    $mainMenuLabels = [
+        'text_sell', 'accountwallet', 'text_Tariff_list', 'text_wheel_luck',
+        'text_affiliates', 'text_extend', 'text_support', 'text_Purchased_services',
+        'text_help', 'text_usertest', 'text_agentpanel', 'text_requestagent',
+        'text_reseller_sales'
     ];
     $changed = false;
     $catalogChanged = false;
@@ -408,10 +416,18 @@ function applyDefaultButtonStyleToMarkup($replyMarkup)
 
                 $callback = isset($button['callback_data']) && is_scalar($button['callback_data'])
                     ? (string) $button['callback_data'] : '';
-                // Explicit per-button style from the keyboard editor is honored.
-                // The separate Button Colors page may override it by identity.
-                $style = $styles[$identity] ?? ($legacyIdentity !== '' ? ($styles[$legacyIdentity] ?? null) : null);
-                if ($style === null) $style = $button['style'] ?? 'primary';
+                $isMainMenuButton = in_array($callback, $mainMenuActions, true)
+                    || in_array($label, $mainMenuLabels, true)
+                    || (isset($button['callback_data']) && in_array('callback:' . $callback, $mainMenuActions, true));
+                if ($isMainMenuButton) {
+                    // Main-menu colors are controlled from the web panel.
+                    $style = $styles[$identity] ?? ($legacyIdentity !== '' ? ($styles[$legacyIdentity] ?? null) : null);
+                    if ($style === null) $style = $button['style'] ?? 'primary';
+                } else {
+                    // All internal flows, admin menus, product/payment buttons,
+                    // and other bot keyboards remain blue by default.
+                    $style = 'primary';
+                }
                 if (in_array($style, ['primary', 'success', 'danger'], true)) {
                     $button['style'] = $style;
                 } else {
