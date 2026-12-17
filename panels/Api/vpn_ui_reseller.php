@@ -255,7 +255,7 @@ function yazidVpnUiDeleteReseller(array $session, int $id, bool $deleteOwnedAcco
 
 
 /** Change the credentials of one purchased reseller, preserving its grants. */
-function yazidVpnUiChangeResellerCredentials(array $session, string $oldUsername, string $newUsername, string $newPassword): array
+function yazidVpnUiChangeResellerCredentials(array $session, string $oldUsername, string $oldPassword, string $newUsername, string $newPassword): array
 {
     $listed = yazidVpnUiRequest($session, 'GET', '/panel/resellers/list');
     if (empty($listed['ok']) || !is_array($listed['data'])) return ['ok'=>false,'msg'=>$listed['msg'] ?? 'فهرست نمایندگان VPN-UI دریافت نشد.'];
@@ -288,7 +288,11 @@ function yazidVpnUiChangeResellerCredentials(array $session, string $oldUsername
     $updated = yazidVpnUiUpdateReseller($session, (int)($target['id'] ?? 0), $spec);
     if (empty($updated['ok'])) return $updated;
     $probe = yazidVpnUiLogin(['url_panel'=>$session['base'],'username_panel'=>$newUsername,'password_panel'=>$newPassword]);
-    if (empty($probe['ok'])) return ['ok'=>false,'msg'=>'VPN-UI تغییر را پذیرفت اما ورود با اطلاعات جدید تأیید نشد: '.(string)($probe['msg'] ?? '')];
+    if (empty($probe['ok'])) {
+        $spec['username']=$oldUsername;$spec['password']=$oldPassword;
+        $rollback=yazidVpnUiUpdateReseller($session,(int)($target['id'] ?? 0),$spec);
+        return ['ok'=>false,'msg'=>'ورود با اطلاعات جدید تأیید نشد؛ '.(!empty($rollback['ok'])?'اطلاعات قبلی به‌صورت خودکار بازگردانده شد.':'بازگردانی خودکار کامل نشد؛ مدیر باید حساب را بررسی کند.')];
+    }
     yazidVpnUiLogout($probe);
     return ['ok'=>true,'username'=>$newUsername];
 }
