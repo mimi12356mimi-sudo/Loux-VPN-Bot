@@ -193,7 +193,8 @@ function yazidResellerSalesHandle(): bool {
   $normalizedMenuLabels=array_map('yazidNormalizeReplyMenuLabel',$mainMenuLabels);
   if(in_array($normalizedIncoming,$normalizedMenuLabels,true)){
    $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE id=?")->execute([$draft['id']]);
-   return false;
+   if($normalizedIncoming!==yazidNormalizeReplyMenuLabel('🛍 خرید پنل نمایندگی')) return false;
+   $draft=false;
   }
  }
  if($cb==='backuser' && $draft){$pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE id=?")->execute([$draft['id']]);return false;}
