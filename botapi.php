@@ -385,8 +385,24 @@ function applyDefaultButtonStyleToMarkup($replyMarkup)
         'text_sell', 'accountwallet', 'text_Tariff_list', 'text_wheel_luck',
         'text_affiliates', 'text_extend', 'text_support', 'text_Purchased_services',
         'text_help', 'text_usertest', 'text_agentpanel', 'text_requestagent',
-        'text_reseller_sales'
+        'text_reseller_sales', '🛍 خرید پنل نمایندگی'
     ];
+    // Reply keyboards contain translated visible labels rather than callback_data.
+    // Include the translated main-menu labels so their saved styles are applied too.
+    $mainMenuTextKeys = [
+        'sell', 'accountWallet', 'tariffList', 'wheelLuck', 'affiliates',
+        'extend', 'support', 'purchasedServices', 'help', 'userTest',
+        'agentPanel', 'requestAgent'
+    ];
+    $textbotlang = $GLOBALS['textbotlang'] ?? [];
+    $translatedMainMenuLabels = [];
+    foreach ($mainMenuTextKeys as $textKey) {
+        $translated = $textbotlang['textbot'][$textKey] ?? '';
+        if (is_string($translated) && trim($translated) !== '') {
+            $translatedMainMenuLabels[] = trim($translated);
+        }
+    }
+    $mainMenuLabels = array_values(array_unique(array_merge($mainMenuLabels, $translatedMainMenuLabels)));
     $changed = false;
     $catalogChanged = false;
     foreach (['keyboard' => 'reply', 'inline_keyboard' => 'inline'] as $markupKey => $keyboardType) {
