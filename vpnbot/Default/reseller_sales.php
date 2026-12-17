@@ -108,7 +108,14 @@ function yazidResellerSalesHandle(): bool {
   $kb=['inline_keyboard'=>[[['text'=>'🗑 حذف نماینده و تمام کانفیگ‌های خودش','callback_data'=>'reseller_customer_delete_'.$order['id']]],[['text'=>'↩️ فهرست خریداران','callback_data'=>'reseller_customer_list']]]];
   sendmessage($from_id,implode("\n",$lines),json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
  }
- if($isAdmin && $cb==='reseller_customer_list'){$text='👥 مدیریت خریداران نمایندگی';$incoming=$text;return yazidResellerSalesHandle();}
+ if($isAdmin && $cb==='reseller_customer_list'){
+  $q=$pdo->prepare("SELECT id,package_title,panel_username,status FROM yazid_reseller_sales_orders WHERE bot_token=? AND status IN ('approved','removed') ORDER BY id DESC LIMIT 50");$q->execute([$resellerBotToken]);$buyers=$q->fetchAll(PDO::FETCH_ASSOC);
+  $kb=['inline_keyboard'=>[]];$lines=['👥 <b>مدیریت خریداران نمایندگی</b>'];
+  foreach($buyers as $b){$lines[]='#'.(int)$b['id'].' — '.htmlspecialchars((string)$b['package_title'],ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)($b['panel_username']??'حذف‌شده'),ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)$b['status'],ENT_QUOTES,'UTF-8');if($b['status']==='approved')$kb['inline_keyboard'][]=[['text'=>'مدیریت '.$b['panel_username'],'callback_data'=>'reseller_customer_'.$b['id']]];}
+  if(!$buyers)$lines[]='هنوز خرید تأییدشده‌ای ثبت نشده است.';
+  $kb['inline_keyboard'][]=[['text'=>'↩️ بازگشت','callback_data'=>'backuser']];
+  sendmessage($from_id,implode("\\n",$lines),json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
+ }
  if($isAdmin && preg_match('/^reseller_customer_delete_(\\d+)$/',$cb,$dm)){
   $q=$pdo->prepare("SELECT id,panel_username FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND status='approved'");$q->execute([(int)$dm[1],$resellerBotToken]);$o=$q->fetch(PDO::FETCH_ASSOC);
   if(!$o){sendmessage($from_id,'این خریدار دیگر فعال نیست.',null,'HTML');return true;}
@@ -129,7 +136,7 @@ function yazidResellerSalesHandle(): bool {
  if($isAdmin && $incoming==='📦 مدیریت بسته‌های نمایندگی'){
   if(!$panel){sendmessage($from_id,'اول اتصال پنل نمایندگی را از بخش تنظیم فروش پنل نماینده کامل کن.',null,'HTML');return true;}
   $pq=$pdo->prepare('SELECT id,title,quota_gb,price,days_per_gb FROM yazid_reseller_sales_packages WHERE bot_token=? ORDER BY id DESC');$pq->execute([$resellerBotToken]);$pkgs=$pq->fetchAll(PDO::FETCH_ASSOC);
-  $buttons=[[['text'=>'➕ افزودن بسته','callback_data'=>'reseller_admin_add']],[['text'=>((int)$panel['menu_enabled']===1?'🙈 مخفی‌کردن دکمه خرید برای کاربران':'👁 نمایش دکمه خرید برای کاربران'),'callback_data'=>'reseller_admin_toggle']]];
+  $buttons=[[['text'=>'➕ افزودن بسته','callback_data'=>'reseller_admin_add']],[['text'=>'👥 مدیریت خریداران نمایندگی','callback_data'=>'reseller_customer_list']],[['text'=>((int)$panel['menu_enabled']===1?'🙈 مخفی‌کردن دکمه خرید برای کاربران':'👁 نمایش دکمه خرید برای کاربران'),'callback_data'=>'reseller_admin_toggle']]];
   $lines=['📦 <b>بسته‌های فروش نمایندگی</b>'];
   foreach($pkgs as $p){$days=(int)$p['quota_gb']*(int)$p['days_per_gb'];$lines[]='• '.htmlspecialchars($p['title'],ENT_QUOTES,'UTF-8').' — '.(int)$p['quota_gb'].' GB — '.number_format((int)$p['price']).' تومان — '.($days>0?$days.' روز':'بدون محدودیت زمانی');$buttons[]=[['text'=>'🗑 حذف '.$p['title'],'callback_data'=>'reseller_admin_delete_'.$p['id']]];}
   $buttons[]=[['text'=>'بازگشت','callback_data'=>'backuser']];
