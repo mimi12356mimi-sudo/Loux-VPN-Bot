@@ -86,7 +86,48 @@ function yazidResellerSalesHandle(): bool {
  $panelStmt=$pdo->prepare("SELECT * FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1");$panelStmt->execute([$resellerBotToken]);$panel=$panelStmt->fetch(PDO::FETCH_ASSOC);
  $registeredAdmin=false; try{$registeredAdmin=select('admin','*','id_admin',$from_id,'select');}catch(Throwable $e){} $mainAdmins=[]; try{$mainAdmins=select('admin','id_admin','rule','administrator','FETCH_COLUMN');}catch(Throwable $e){} $isAdmin=($registeredAdmin!==false && is_array($registeredAdmin) && !empty($registeredAdmin['id_admin'])) || in_array((string)$from_id,array_map('strval',array_merge((array)($admin_ids??[]),(array)($admin_idsmain??[]),(array)$mainAdmins)),true);
  $cb=(string)($datain??''); $incoming=(string)($text??'');
+
  $normalizedIncoming=$incoming!==''?yazidNormalizeReplyMenuLabel($incoming):'';
+ if($incoming!=='' && $normalizedIncoming===yazidNormalizeReplyMenuLabel('📂 پنل‌های من')){
+  $q=$pdo->prepare("SELECT id,panel_username FROM yazid_reseller_sales_orders WHERE bot_token=? AND user_id=? AND status='approved' ORDER BY id DESC");
+  $q->execute([$resellerBotToken,(int)$from_id]);$owned=$q->fetchAll(PDO::FETCH_ASSOC);
+  $kb=['inline_keyboard'=>[]];
+  foreach($owned as $o)$kb['inline_keyboard'][]=[['text'=>'پنل '.(string)$o['panel_username'],'callback_data'=>'reseller_my_panel_'.$o['id']]];
+  $kb['inline_keyboard'][]=[['text'=>'↩️ بازگشت','callback_data'=>'backuser']];
+  sendmessage($from_id,$owned?'📂 <b>پنل‌های من</b>\nپنل موردنظرت را انتخاب کن:':'هنوز پنل نمایندگی تأییدشده‌ای برای حساب شما ثبت نشده است.',json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
+ }
+ if(preg_match('/^reseller_my_panel_(\d+)$/',$cb,$pm)){
+  $q=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND user_id=? AND status='approved' LIMIT 1");
+  $q->execute([(int)$pm[1],$resellerBotToken,(int)$from_id]);$order=$q->fetch(PDO::FETCH_ASSOC);
+  if(!$order||!$panel){sendmessage($from_id,'پنل فعال شما پیدا نشد یا اتصال پنل موقتاً غیرفعال است.',null,'HTML');return true;}
+  $gb=1073741824;$plain=yazidResellerSalesRevealPassword((string)($order['password_value']??''),(string)$resellerBotToken);
+  $url=trim((string)($panel['public_url']??''))?:trim((string)($panel['panel_url']??''));
+  if($url!==''&&!preg_match('#^https?://#i',$url))$url='https://'.$url;
+  $safeUrl=htmlspecialchars($url,ENT_QUOTES,'UTF-8');
+  $lines=['📂 <b>پنل نمایندگی شما</b>','نوع پنل: '.htmlspecialchars(strtoupper((string)($panel['panel_type']??'vpn_ui')),ENT_QUOTES,'UTF-8'),'نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','رمز عبور: <code>'.htmlspecialchars($plain!==''?$plain:'برای این خرید ذخیره نشده',ENT_QUOTES,'UTF-8').'</code>'];
+  if(($panel['panel_type']??'vpn_ui')==='pasarguard'){
+   require_once dirname(__DIR__,2).'/panels/Api/pasarguard_reseller.php';
+   $session=yazidPasarGuardLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
+   if(!empty($session['ok'])){
+    try{$details=yazidPasarGuardResellerDetails($session,(string)$order['panel_username']);}finally{yazidPasarGuardLogout($session);}
+    if(!empty($details['ok'])){$ad=$details['admin'];$usage=$details['usage'];$used=max(0,(int)($usage['used_traffic']??$ad['used_traffic']??0));$quota=max(0,(int)($ad['data_limit']??$usage['data_limit']??0));$lines[]='وضعیت: '.htmlspecialchars((string)($ad['status']??'نامشخص'),ENT_QUOTES,'UTF-8');$lines[]='حجم مصرف‌شده: '.number_format($used/$gb,2).' GB';$lines[]='حجم کل: '.($quota>0?number_format($quota/$gb,2).' GB':'نامحدود');$lines[]='حجم باقی‌مانده: '.($quota>0?number_format(max(0,$quota-$used)/$gb,2).' GB':'نامحدود');$lines[]='تعداد مشتری‌ها: '.count((array)($details['users']??[]));}
+    else $lines[]='آمار لحظه‌ای در دسترس نیست: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8');
+   }else $lines[]='اتصال برای دریافت آمار ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8');
+  }else{
+   require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';
+   $details=yazidVpnUiResellerDetails(['base'=>rtrim((string)$panel['panel_url'],'/')],(string)$order['panel_username'],$plain);
+   if(!empty($details['ok'])){$u=$details['usage'];$lines[]='وضعیت: فعال';$lines[]='تعداد مشتری‌ها: '.(int)$u['clients'];$lines[]='حجم مصرف‌شده: '.number_format($u['used_bytes']/$gb,2).' GB';$lines[]='حجم کل: '.number_format($u['quota_bytes']/$gb,2).' GB';$lines[]='حجم باقی‌مانده: '.number_format($u['remaining_bytes']/$gb,2).' GB';}
+   else $lines[]='آمار لحظه‌ای در دسترس نیست: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8');
+  }
+  $lines[]='';$lines[]=$safeUrl!==''?'🔗 <a href="'.$safeUrl.'">ورود به پنل خودم</a>':'آدرس ورود پنل ثبت نشده است.';
+  sendmessage($from_id,implode("\n",$lines),json_encode(['inline_keyboard'=>[[['text'=>'🔄 بروزرسانی آمار','callback_data'=>'reseller_my_panel_'.$order['id']]],[['text'=>'↩️ پنل‌های من','callback_data'=>'reseller_my_panels']]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
+ }
+ if($cb==='reseller_my_panels'){
+  $q=$pdo->prepare("SELECT id,panel_username FROM yazid_reseller_sales_orders WHERE bot_token=? AND user_id=? AND status='approved' ORDER BY id DESC");$q->execute([$resellerBotToken,(int)$from_id]);$owned=$q->fetchAll(PDO::FETCH_ASSOC);
+  $kb=['inline_keyboard'=>[]];foreach($owned as $o)$kb['inline_keyboard'][]=[['text'=>'پنل '.(string)$o['panel_username'],'callback_data'=>'reseller_my_panel_'.$o['id']]];
+  $kb['inline_keyboard'][]=[['text'=>'↩️ بازگشت','callback_data'=>'backuser']];
+  sendmessage($from_id,'📂 <b>پنل‌های من</b>',json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
+ }
  $setupLabel=yazidNormalizeReplyMenuLabel('تنظیم فروش پنل نماینده');
  $isSetupRequest=$normalizedIncoming!=='' && (
   $normalizedIncoming===$setupLabel ||
