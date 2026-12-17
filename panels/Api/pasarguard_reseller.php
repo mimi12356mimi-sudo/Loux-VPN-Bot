@@ -120,3 +120,68 @@ function yazidPasarGuardDeleteReseller(array $session, string $username): array
     if (empty($admin['ok'])) return ['ok'=>false,'msg'=>'کاربران حذف شدند اما حذف حساب نماینده ناموفق بود: '.$admin['msg']];
     return ['ok'=>true];
 }
+
+
+/** Change a reseller's login. PasarGuard usernames are immutable, so a rename
+ * creates the replacement admin, moves only the old reseller's users, then
+ * removes the old admin. Any transfer failure is rolled back where possible. */
+function yazidPasarGuardChangeResellerCredentials(array $session, string $oldUsername, string $newUsername, string $newPassword): array
+{
+    $listed = yazidPasarGuardRequest($session, 'GET', '/api/admins', ['search'=>$oldUsername,'limit'=>1000]);
+    if (empty($listed['ok'])) return $listed;
+    $admin = null;
+    foreach ((array)($listed['data']['admins'] ?? []) as $row) {
+        if (is_array($row) && strcasecmp((string)($row['username'] ?? ''), $oldUsername) === 0) { $admin=$row; break; }
+    }
+    if (!$admin) return ['ok'=>false,'msg'=>'نماینده فعلی در PasarGuard پیدا نشد.'];
+    if ($newUsername === $oldUsername) {
+        $changed = yazidPasarGuardRequest($session, 'PUT', '/api/admin/'.rawurlencode($oldUsername), ['password'=>$newPassword]);
+        if (empty($changed['ok'])) return $changed;
+        $probe = yazidPasarGuardLogin(['url_panel'=>$session['base'],'username_panel'=>$newUsername,'password_panel'=>$newPassword]);
+        if (empty($probe['ok'])) return ['ok'=>false,'msg'=>'PasarGuard تغییر رمز را پذیرفت اما ورود با رمز جدید تأیید نشد: '.(string)($probe['msg'] ?? '')];
+        yazidPasarGuardLogout($probe);
+        return ['ok'=>true,'username'=>$newUsername];
+    }
+    $roleId = (int)($admin['role_id'] ?? $admin['role']['id'] ?? 0);
+    if ($roleId < 1) return ['ok'=>false,'msg'=>'شناسه نقش نماینده از PasarGuard دریافت نشد؛ تغییر نام امن انجام نشد.'];
+    $created = yazidPasarGuardRequest($session, 'POST', '/api/admin', [
+        'username'=>$newUsername,'password'=>$newPassword,'role_id'=>$roleId,
+        'data_limit'=>(int)($admin['data_limit'] ?? 0),
+        'status'=>(string)($admin['status'] ?? 'active'),
+        'note'=>(string)($admin['note'] ?? 'YAZID reseller sales'),
+    ]);
+    if (empty($created['ok'])) return $created;
+    $probe = yazidPasarGuardLogin(['url_panel'=>$session['base'],'username_panel'=>$newUsername,'password_panel'=>$newPassword]);
+    if (empty($probe['ok'])) {
+        yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($newUsername));
+        return ['ok'=>false,'msg'=>'حساب جایگزین ساخته شد اما ورود با اطلاعات جدید تأیید نشد؛ حساب جایگزین پاک شد.'];
+    }
+    yazidPasarGuardLogout($probe);
+    $usersResult = yazidPasarGuardRequest($session, 'GET', '/api/users', ['admin'=>$oldUsername,'limit'=>1000]);
+    if (empty($usersResult['ok'])) {
+        yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($newUsername));
+        return ['ok'=>false,'msg'=>'فهرست مشتری‌های نماینده قبلی دریافت نشد؛ تغییر نام انجام نشد.'];
+    }
+    $owned = array_values(array_filter((array)($usersResult['data']['users'] ?? []), static function($u) use ($oldUsername) {
+        return is_array($u) && strcasecmp((string)($u['admin']['username'] ?? $u['admin_username'] ?? ''), $oldUsername) === 0;
+    }));
+    $moved = [];
+    foreach ($owned as $user) {
+        $customerName = (string)($user['username'] ?? '');
+        if ($customerName === '') continue;
+        $move = yazidPasarGuardRequest($session, 'PUT', '/api/user/'.rawurlencode($customerName).'/set_owner?admin_username='.rawurlencode($newUsername));
+        if (empty($move['ok'])) {
+            foreach ($moved as $movedName) yazidPasarGuardRequest($session, 'PUT', '/api/user/'.rawurlencode($movedName).'/set_owner?admin_username='.rawurlencode($oldUsername));
+            yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($newUsername));
+            return ['ok'=>false,'msg'=>'انتقال مشتری‌های نماینده کامل نشد؛ انتقال‌های انجام‌شده بازگردانی شدند. '.$move['msg']];
+        }
+        $moved[] = $customerName;
+    }
+    $removed = yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($oldUsername));
+    if (empty($removed['ok'])) {
+        foreach ($moved as $movedName) yazidPasarGuardRequest($session, 'PUT', '/api/user/'.rawurlencode($movedName).'/set_owner?admin_username='.rawurlencode($oldUsername));
+        yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($newUsername));
+        return ['ok'=>false,'msg'=>'حذف حساب قبلی ناموفق بود؛ مشتری‌ها به حساب قبلی برگردانده شدند. '.$removed['msg']];
+    }
+    return ['ok'=>true,'username'=>$newUsername];
+}
