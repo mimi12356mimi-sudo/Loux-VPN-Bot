@@ -144,3 +144,81 @@ function yazidVpnUiCreateReseller(array $session, array $spec): array
         'reseller' => $created,
     ];
 }
+
+
+/** Verify that the credentials just created can actually authenticate. */
+function yazidVpnUiVerifyResellerCredentials(array $panel, string $username, string $password): array
+{
+    $probe = yazidVpnUiLogin([
+        'url_panel' => (string)($panel['url_panel'] ?? ''),
+        'username_panel' => $username,
+        'password_panel' => $password,
+    ]);
+    if (empty($probe['ok'])) {
+        return ['ok' => false, 'msg' => 'حساب ساخته شد اما ورود با نام کاربری/رمز مشتری تأیید نشد: '.(string)($probe['msg'] ?? 'خطای ورود')];
+    }
+    yazidVpnUiLogout($probe);
+    return ['ok' => true];
+}
+
+/** Return a reseller and the exact customer accounts owned by that reseller. */
+function yazidVpnUiResellerDetails(array $session, string $username): array
+{
+    $listed = yazidVpnUiRequest($session, 'GET', '/panel/resellers/list');
+    if (empty($listed['ok']) || !is_array($listed['data'])) return ['ok'=>false,'msg'=>$listed['msg'] ?? 'دریافت فهرست نمایندگان ناموفق بود.'];
+    $reseller = null;
+    foreach ($listed['data'] as $row) {
+        if (is_array($row) && strcasecmp((string)($row['username'] ?? ''), $username) === 0) { $reseller = $row; break; }
+    }
+    if (!$reseller) return ['ok'=>false,'msg'=>'نماینده در پنل مقصد پیدا نشد.'];
+    $id = (int)($reseller['id'] ?? 0);
+    if ($id < 1) return ['ok'=>false,'msg'=>'شناسه نماینده در پنل مقصد معتبر نیست.'];
+    $accounts = yazidVpnUiRequest($session, 'GET', '/panel/api/clients/list', ['page'=>1,'size'=>500]);
+    if (empty($accounts['ok']) || !is_array($accounts['data'])) return ['ok'=>false,'msg'=>$accounts['msg'] ?? 'دریافت فهرست مشتریان ناموفق بود.'];
+    $rows = $accounts['data']['rows'] ?? [];
+    $owned = [];
+    foreach ($rows as $row) {
+        if (is_array($row) && (int)($row['ownedByReseller'] ?? 0) === $id) $owned[] = $row;
+    }
+    $used = 0; $quota = 0;
+    foreach ($owned as $row) { $used += max(0,(int)($row['up'] ?? 0)) + max(0,(int)($row['down'] ?? 0)); $quota += max(0,(int)($row['totalGB'] ?? 0)); }
+    return ['ok'=>true,'reseller'=>$reseller,'accounts'=>$owned,'usage'=>['clients'=>count($owned),'used_bytes'=>$used,'quota_bytes'=>$quota,'remaining_bytes'=>max(0,$quota-$used)]];
+}
+
+/** Update only the selected reseller's own panel credentials/settings. */
+function yazidVpnUiUpdateReseller(array $session, int $id, array $spec): array
+{
+    if ($id < 1) return ['ok'=>false,'msg'=>'شناسه نماینده نامعتبر است.'];
+    $fields = [
+        'username'=>(string)($spec['username'] ?? ''),
+        'password'=>(string)($spec['password'] ?? ''),
+        'nickname'=>(string)($spec['nickname'] ?? ''),
+        'enable'=>!empty($spec['enable'])?'true':'false',
+        'unlimited'=>!empty($spec['unlimited'])?'true':'false',
+        'allowanceGb'=>(string)max(0,(int)($spec['allowance_gb'] ?? 0)),
+        'daysPerGb'=>(string)max(0,(int)($spec['days_per_gb'] ?? 0)),
+        'minCreateGb'=>(string)max(0,(int)($spec['min_create_gb'] ?? 0)),
+        'minAddGb'=>(string)max(0,(int)($spec['min_add_gb'] ?? 0)),
+        'allowExternalProxy'=>!empty($spec['allow_external_proxy'])?'true':'false',
+        'allowOverview'=>'false','allowOverviewManage'=>'false',
+    ];
+    $body = http_build_query($fields, '', '&', PHP_QUERY_RFC3986);
+    foreach (array_values(array_unique(array_filter(array_map('intval',(array)($spec['inbound_ids'] ?? [])),static fn($v)=>$v>0))) as $inboundId) $body .= '&inboundIds='.rawurlencode((string)$inboundId);
+    $url=rtrim((string)($session['base']??''),'/').'/panel/resellers/update/'.$id;
+    $ch=curl_init($url);curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$body,CURLOPT_COOKIEJAR=>(string)($session['cookie']??''),CURLOPT_COOKIEFILE=>(string)($session['cookie']??''),CURLOPT_HTTPHEADER=>['X-Requested-With: XMLHttpRequest','Accept: application/json','Content-Type: application/x-www-form-urlencoded'],CURLOPT_FOLLOWLOCATION=>false,CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>30]);
+    $raw=curl_exec($ch);$err=curl_error($ch);$code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);$json=is_string($raw)?json_decode($raw,true):null;
+    if($raw===false||$code<200||$code>=300||!is_array($json)||empty($json['success']))return ['ok'=>false,'msg'=>(string)($json['msg']??($err?:'ویرایش نماینده ناموفق بود.'))];
+    return ['ok'=>true];
+}
+
+/** Cascade delete is explicitly requested: VPN-UI removes only accounts owned by this reseller. */
+function yazidVpnUiDeleteReseller(array $session, int $id, bool $deleteOwnedAccounts): array
+{
+    if ($id < 1) return ['ok'=>false,'msg'=>'شناسه نماینده نامعتبر است.'];
+    $url=rtrim((string)($session['base']??''),'/').'/panel/resellers/del/'.$id;
+    $payload=http_build_query(['mode'=>$deleteOwnedAccounts?'cascade':'keep']);
+    $ch=curl_init($url);curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$payload,CURLOPT_COOKIEJAR=>(string)($session['cookie']??''),CURLOPT_COOKIEFILE=>(string)($session['cookie']??''),CURLOPT_HTTPHEADER=>['X-Requested-With: XMLHttpRequest','Accept: application/json','Content-Type: application/x-www-form-urlencoded'],CURLOPT_FOLLOWLOCATION=>false,CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>45]);
+    $raw=curl_exec($ch);$err=curl_error($ch);$code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);$json=is_string($raw)?json_decode($raw,true):null;
+    if($raw===false||$code<200||$code>=300||!is_array($json)||empty($json['success']))return ['ok'=>false,'msg'=>(string)($json['msg']??($err?:'حذف نماینده ناموفق بود.'))];
+    return ['ok'=>true];
+}

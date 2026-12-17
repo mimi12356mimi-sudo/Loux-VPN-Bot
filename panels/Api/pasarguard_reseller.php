@@ -7,9 +7,10 @@ function yazidPasarGuardRequest(array $session,string $method,string $path,array
  if($method==='GET'&&$data)$url.='?'.http_build_query($data);
  $headers=['Accept: application/json','Authorization: Bearer '.(string)($session['token']??'')];
  $ch=curl_init($url);$opts=[CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>$headers,CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>30,CURLOPT_FOLLOWLOCATION=>false];
- if(in_array($method,['POST','PUT','PATCH'],true)){$opts[CURLOPT_CUSTOMREQUEST]=$method;$opts[CURLOPT_POSTFIELDS]=json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);$headers[]='Content-Type: application/json';$opts[CURLOPT_HTTPHEADER]=$headers;}
+ if(in_array($method,['POST','PUT','PATCH','DELETE'],true)){$opts[CURLOPT_CUSTOMREQUEST]=$method;if(in_array($method,['POST','PUT','PATCH'],true)){$opts[CURLOPT_POSTFIELDS]=json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);$headers[]='Content-Type: application/json';$opts[CURLOPT_HTTPHEADER]=$headers;}}
  curl_setopt_array($ch,$opts);$body=curl_exec($ch);$error=curl_error($ch);$code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);$json=is_string($body)?json_decode($body,true):null;
- if($body===false||$code<200||$code>=300||!is_array($json))return ['ok'=>false,'msg'=>$error!==''?$error:('PasarGuard HTTP '.$code.': '.(is_array($json)?json_encode($json,JSON_UNESCAPED_UNICODE):(string)$body))];
+ if($body===false||$code<200||$code>=300)return ['ok'=>false,'msg'=>$error!==''?$error:('PasarGuard HTTP '.$code.': '.(is_array($json)?json_encode($json,JSON_UNESCAPED_UNICODE):(string)$body))];
+ if(!is_array($json)){if($method==='DELETE'&&trim((string)$body)==='')return ['ok'=>true,'data'=>[],'http_code'=>$code];return ['ok'=>false,'msg'=>'پاسخ JSON معتبر از PasarGuard دریافت نشد.'];}
  return ['ok'=>true,'data'=>$json,'http_code'=>$code];
 }
 function yazidPasarGuardLogin(array $panel): array {
@@ -66,4 +67,46 @@ function yazidPasarGuardCreateReseller(array $session,array $spec): array {
  $admins=$check['data']['admins']??[];$found=null;foreach($admins as $a){if(is_array($a)&&strcasecmp((string)($a['username']??''),$username)===0){$found=$a;break;}}
  if(!$found)return ['ok'=>false,'created'=>true,'msg'=>'نماینده در پاسخ نهایی PasarGuard پیدا نشد؛ پنل را بررسی کن.'];
  return ['ok'=>true,'username'=>$username,'password'=>$password,'allowance_gb'=>$quotaGb,'max_users'=>$maxUsers,'group_ids'=>$valid,'role_id'=>$roleId,'reseller'=>$found];
+}
+
+/** Verify the newly provisioned reseller can authenticate with the exact customer credentials. */
+function yazidPasarGuardVerifyResellerCredentials(array $panel, string $username, string $password): array
+{
+    $probe = yazidPasarGuardLogin([
+        'url_panel' => (string)($panel['url_panel'] ?? ''),
+        'username_panel' => $username,
+        'password_panel' => $password,
+    ]);
+    if (empty($probe['ok'])) {
+        return ['ok'=>false,'msg'=>'حساب در PasarGuard ساخته شد اما ورود با اطلاعات مشتری تأیید نشد: '.(string)($probe['msg'] ?? 'خطای ورود')];
+    }
+    yazidPasarGuardLogout($probe);
+    return ['ok'=>true];
+}
+
+/** Read one reseller admin and aggregate traffic/user totals from PasarGuard. */
+function yazidPasarGuardResellerDetails(array $session, string $username): array
+{
+    $r = yazidPasarGuardRequest($session, 'GET', '/api/admins', ['username'=>$username,'limit'=>1000]);
+    if (empty($r['ok'])) return $r;
+    $rows = $r['data']['admins'] ?? [];
+    $admin = null;
+    foreach ($rows as $row) {
+        if (is_array($row) && strcasecmp((string)($row['username'] ?? ''), $username) === 0) { $admin=$row; break; }
+    }
+    if (!$admin) return ['ok'=>false,'msg'=>'نماینده در PasarGuard پیدا نشد.'];
+    $usage = yazidPasarGuardRequest($session, 'GET', '/api/admin/'.rawurlencode($username).'/usage');
+    if (empty($usage['ok'])) return ['ok'=>false,'msg'=>$usage['msg'] ?? 'دریافت آمار مصرف نماینده ناموفق بود.'];
+    return ['ok'=>true,'admin'=>$admin,'usage'=>$usage['data']];
+}
+
+/** Remove only the selected PasarGuard reseller and the users owned by that admin. */
+function yazidPasarGuardDeleteReseller(array $session, string $username): array
+{
+    if ($username === '') return ['ok'=>false,'msg'=>'نام کاربری نماینده خالی است.'];
+    $users = yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($username).'/users');
+    if (empty($users['ok'])) return ['ok'=>false,'msg'=>'حذف کاربران نماینده ناموفق بود؛ خود نماینده حذف نشد. '.$users['msg']];
+    $admin = yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($username));
+    if (empty($admin['ok'])) return ['ok'=>false,'msg'=>'کاربران حذف شدند اما حذف حساب نماینده ناموفق بود: '.$admin['msg']];
+    return ['ok'=>true];
 }
