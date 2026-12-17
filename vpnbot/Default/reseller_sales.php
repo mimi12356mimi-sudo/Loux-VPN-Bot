@@ -226,7 +226,13 @@ function yazidResellerSalesHandle(): bool {
  if($incoming==='/cancel'&&$draft){$pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE id=?")->execute([$draft['id']]);sendmessage($from_id,'سفارش لغو شد.',null,'HTML');return true;}
  if($draft&&$draft['status']==='username'&&$incoming!==''){
   if(!preg_match('/^[A-Za-z0-9._-]{3,64}$/',$incoming)){sendmessage($from_id,'نام کاربری معتبر نیست؛ دوباره بفرست.',null,'HTML');return true;}
-  $pdo->prepare("UPDATE yazid_reseller_sales_orders SET username=?,status='password' WHERE id=?")->execute([$incoming,$draft['id']]);sendmessage($from_id,'رمز دلخواه نمایندگی را بفرست یا رمز تصادفی بساز.',json_encode(['inline_keyboard'=>[[['text'=>'🎲 ساخت رمز تصادفی','callback_data'=>'reseller_random_password_'.$draft['id']]]],[['text'=>'↩️ بازگشت به بسته‌ها','callback_data'=>'reseller_back_packages']],[['text'=>'لغو سفارش','callback_data'=>'reseller_cancel_'.$draft['id']]]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
+  $pdo->prepare("UPDATE yazid_reseller_sales_orders SET username=?,status='password' WHERE id=?")->execute([$incoming,$draft['id']]);
+  $passwordKeyboard=['inline_keyboard'=>[
+   [['text'=>'🎲 ساخت رمز تصادفی','callback_data'=>'reseller_random_password_'.$draft['id']]],
+   [['text'=>'↩️ بازگشت به بسته‌ها','callback_data'=>'reseller_back_packages']],
+   [['text'=>'لغو سفارش','callback_data'=>'reseller_cancel_'.$draft['id']]]
+  ]];
+  sendmessage($from_id,'رمز دلخواه نمایندگی را بفرست یا رمز تصادفی بساز.',json_encode($passwordKeyboard,JSON_UNESCAPED_UNICODE),'HTML');return true;
  }
  if($draft&&$draft['status']==='password'&&$incoming!==''){
   if(strlen($incoming)<8||strlen($incoming)>128){sendmessage($from_id,'رمز باید بین ۸ تا ۱۲۸ کاراکتر باشد.',null,'HTML');return true;}
