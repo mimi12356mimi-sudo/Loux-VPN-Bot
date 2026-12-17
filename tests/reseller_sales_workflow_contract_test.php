@@ -37,6 +37,7 @@ $checks=[
  'VPN-UI buyer details authenticate as the customer reseller'=>str_contains($adapter,'yazidVpnUiLogin')&&str_contains($adapter,'/panel/api/clients/list')&&!str_contains($adapter,'ownedByReseller'),
  'approved VPN-UI reseller credentials are retained encrypted for scoped management'=>str_contains($bot,'yazidResellerSalesProtectPassword')&&str_contains($bot,'yazidResellerSalesRevealPassword')&&str_contains($bot,'password_value=?'),
  'PasarGuard buyer management lists users filtered by reseller owner'=>str_contains($pasar,"'/api/users'")&&str_contains($pasar,"'admin'=>"),
+ 'legacy customer bot sync deploys the current reseller API adapters'=>str_contains($installer,'for file in panels/Api/vpn_ui.php panels/Api/vpn_ui_reseller.php panels/Api/pasarguard_reseller.php')&&str_contains($installer,'sync_vpnbot_runtime_files'),
  'approval receipt message receives a buyer-management callback'=>str_contains($bot,"'text'=>'👤 مدیریت کاربر'")&&str_contains($bot,"'callback_data'=>'reseller_customer_'"),
  'buyer can start a self-service panel credential change'=>str_contains($bot,'reseller_my_panel_edit_')&&str_contains($bot,'🔐 تغییر یوزرنیم و پسورد')&&str_contains($bot,'yazid_reseller_sales_credential_state'),
  'VPN-UI buyer credentials can be changed while preserving reseller grants'=>str_contains($adapter,'yazidVpnUiChangeResellerCredentials')&&str_contains($adapter,'/panel/resellers/update/'),
