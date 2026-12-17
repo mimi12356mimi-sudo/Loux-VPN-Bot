@@ -38,6 +38,9 @@ $checks=[
  'approved VPN-UI reseller credentials are retained encrypted for scoped management'=>str_contains($bot,'yazidResellerSalesProtectPassword')&&str_contains($bot,'yazidResellerSalesRevealPassword')&&str_contains($bot,'password_value=?'),
  'PasarGuard buyer management lists users filtered by reseller owner'=>str_contains($pasar,"'/api/users'")&&str_contains($pasar,"'admin'=>"),
  'approval receipt message receives a buyer-management callback'=>str_contains($bot,"'text'=>'👤 مدیریت کاربر'")&&str_contains($bot,"'callback_data'=>'reseller_customer_'"),
+ 'buyer can start a self-service panel credential change'=>str_contains($bot,'reseller_my_panel_edit_')&&str_contains($bot,'🔐 تغییر یوزرنیم و پسورد')&&str_contains($bot,'yazid_reseller_sales_credential_state'),
+ 'VPN-UI buyer credentials can be changed while preserving reseller grants'=>str_contains($adapter,'yazidVpnUiChangeResellerCredentials')&&str_contains($adapter,'/panel/resellers/update/'),
+ 'PasarGuard buyer credentials can be changed and owned users retained'=>str_contains($pasar,'yazidPasarGuardChangeResellerCredentials')&&str_contains($pasar,'/set_owner?admin_username=')&&str_contains($pasar,"'PUT', '/api/admin/"),
 ];
 foreach($checks as $name=>$ok){if(!$ok){fwrite(STDERR,"FAIL: $name\n");exit(1);}}
 echo "OK: reseller sales workflow contract\n";
