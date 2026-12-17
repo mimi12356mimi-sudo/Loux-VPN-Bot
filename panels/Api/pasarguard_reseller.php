@@ -67,3 +67,18 @@ function yazidPasarGuardCreateReseller(array $session,array $spec): array {
  if(!$found)return ['ok'=>false,'created'=>true,'msg'=>'نماینده در پاسخ نهایی PasarGuard پیدا نشد؛ پنل را بررسی کن.'];
  return ['ok'=>true,'username'=>$username,'password'=>$password,'allowance_gb'=>$quotaGb,'max_users'=>$maxUsers,'group_ids'=>$valid,'role_id'=>$roleId,'reseller'=>$found];
 }
+
+/** Verify the newly provisioned reseller can authenticate with the exact customer credentials. */
+function yazidPasarGuardVerifyResellerCredentials(array $panel, string $username, string $password): array
+{
+    $probe = yazidPasarGuardLogin([
+        'url_panel' => (string)($panel['url_panel'] ?? ''),
+        'username_panel' => $username,
+        'password_panel' => $password,
+    ]);
+    if (empty($probe['ok'])) {
+        return ['ok'=>false,'msg'=>'حساب در PasarGuard ساخته شد اما ورود با اطلاعات مشتری تأیید نشد: '.(string)($probe['msg'] ?? 'خطای ورود')];
+    }
+    yazidPasarGuardLogout($probe);
+    return ['ok'=>true];
+}
