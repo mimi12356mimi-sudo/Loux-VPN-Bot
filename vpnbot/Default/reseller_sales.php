@@ -21,12 +21,24 @@ function yazidResellerSalesEnsure(PDO $pdo): void {
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_main_menu_visibility (bot_token varchar(191) NOT NULL,button_key varchar(64) NOT NULL,enabled tinyint(1) NOT NULL DEFAULT 1,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(bot_token,button_key)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_setup_state (bot_token varchar(191) NOT NULL,admin_id bigint NOT NULL,step varchar(32) NOT NULL,data_json longtext NOT NULL,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(bot_token,admin_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_orders (id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,bot_token varchar(191) NOT NULL,user_id bigint NOT NULL,package_id bigint unsigned NOT NULL,package_title varchar(191) NOT NULL,quota_gb int unsigned NOT NULL,price bigint unsigned NOT NULL,inbound_ids text NOT NULL,max_users int unsigned NOT NULL DEFAULT 0,days_per_gb int unsigned NOT NULL DEFAULT 0,min_create_gb int unsigned NOT NULL DEFAULT 1,min_add_gb int unsigned NOT NULL DEFAULT 1,username varchar(64) NOT NULL,password_value varchar(128) NOT NULL,receipt_file_id varchar(512) DEFAULT NULL,status varchar(24) NOT NULL DEFAULT 'draft',panel_username varchar(64) DEFAULT NULL,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,reviewed_at timestamp NULL DEFAULT NULL,KEY idx_reseller_order_bot(bot_token,status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
- foreach ([['yazid_reseller_sales_packages','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','max_users','INT UNSIGNED NOT NULL DEFAULT 0']] as [$table,$column,$definition]) { try { $check=$pdo->query("SHOW COLUMNS FROM `$table` LIKE ".$pdo->quote($column)); if(!$check->fetch(PDO::FETCH_ASSOC)) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition"); } catch (Throwable $e) { error_log('YAZID reseller schema migration: '.$e->getMessage()); } }
+ foreach ([['yazid_reseller_sales_packages','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','payment_amount_rial','BIGINT UNSIGNED NOT NULL DEFAULT 0']] as [$table,$column,$definition]) { try { $check=$pdo->query("SHOW COLUMNS FROM `$table` LIKE ".$pdo->quote($column)); if(!$check->fetch(PDO::FETCH_ASSOC)) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition"); } catch (Throwable $e) { error_log('YAZID reseller schema migration: '.$e->getMessage()); } }
 }
 function yazidResellerSalesNotify(string $token,int $chatId,string $message): void {
  $ch=curl_init('https://api.telegram.org/bot'.$token.'/sendMessage');
  curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>['chat_id'=>$chatId,'text'=>$message,'parse_mode'=>'HTML'],CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>20]);
  curl_exec($ch);curl_close($ch);
+}
+function yazidResellerSalesSendPayment(int $chatId, array $order, array $card): void {
+ $payableRial=(int)($order['payment_amount_rial']??0);
+ $cardNumber=(string)($card['cardnumber']??'');
+ $message="🔐 رمز نمایندگی: <code>".htmlspecialchars((string)($order['password_value']??''),ENT_QUOTES,'UTF-8')."</code>\n\n💳 <b>مبلغ دقیق قابل واریز: ".number_format($payableRial)." ریال</b>\n⚠️ حتماً همین مبلغ ریالی را دقیق و بدون کم‌وزیاد واریز کن؛ مبلغ پایین را کپی کن.\n\nشماره کارت: <code>".htmlspecialchars($cardNumber,ENT_QUOTES,'UTF-8')."</code>\nبه نام: ".htmlspecialchars((string)($card['namecard']??''),ENT_QUOTES,'UTF-8')."\n\nبعد از واریز، دکمه «واریز کردم، ارسال رسید» را بزن و عکس رسید را بفرست.";
+ $keyboard=['inline_keyboard'=>[
+  [['text'=>'📋 کپی شماره کارت','copy_text'=>['text'=>$cardNumber]]],
+  [['text'=>'📋 کپی مبلغ به ریال','copy_text'=>['text'=>(string)$payableRial]]],
+  [['text'=>'✅ واریز کردم، ارسال رسید','callback_data'=>'reseller_paid_'.(int)$order['id']]],
+  [['text'=>'↩️ بازگشت به بسته‌ها','callback_data'=>'reseller_back_packages']]
+ ]];
+ sendmessage($chatId,$message,json_encode($keyboard,JSON_UNESCAPED_UNICODE),'HTML');
 }
 function yazidResellerSalesHandle(): bool {
  global $pdo,$ApiToken,$from_id,$text,$datain,$update,$message_id,$admin_ids,$admin_idsmain,$APIKEY;
@@ -146,43 +158,71 @@ function yazidResellerSalesHandle(): bool {
   if(!$panel||empty($panel['menu_enabled'])){sendmessage($from_id,'در حال حاضر فروش پنل نمایندگی فعال نیست.',null,'HTML');return true;}
   $q=$pdo->prepare("SELECT id,title,quota_gb,price,days_per_gb FROM yazid_reseller_sales_packages WHERE bot_token=? AND enabled=1 ORDER BY id");$q->execute([$resellerBotToken]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
   $kb=['inline_keyboard'=>[]];$details=[];
-  foreach($rows as $p){$days=(int)$p['quota_gb']*(int)$p['days_per_gb'];$kb['inline_keyboard'][]=[['text'=>$p['title'].' · '.(int)$p['quota_gb'].'GB · '.number_format((int)$p['price']).' تومان','callback_data'=>'reseller_pkg_'.$p['id']]];$details[]='• <b>'.htmlspecialchars($p['title'],ENT_QUOTES,'UTF-8').'</b> — حجم: '.(int)$p['quota_gb'].' GB — قیمت: '.number_format((int)$p['price']).' تومان — مدت: '.($days>0?$days.' روز':'بدون محدودیت زمانی');}
-  $kb['inline_keyboard'][]=[['text'=>'بازگشت','callback_data'=>'backuser']];
-  sendmessage($from_id,$rows?"📦 <b>بسته‌های پنل نمایندگی</b>\n\n".implode("\n",$details)."\n\nبسته موردنظرت را انتخاب کن:":'فعلاً بسته‌ای برای فروش ثبت نشده است.',json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
+  foreach($rows as $p){
+   $days=(int)$p['quota_gb']*(int)$p['days_per_gb'];$title=htmlspecialchars((string)$p['title'],ENT_QUOTES,'UTF-8');
+   $kb['inline_keyboard'][]=[['text'=>$p['title'],'callback_data'=>'reseller_pkg_'.$p['id']]];
+   $details[]="📦 <b>{$title}</b>\nحجم: <b>".(int)$p['quota_gb']." GB</b>\nمدت: <b>".($days>0?$days.' روز':'بدون محدودیت زمانی')."</b>\nقیمت: <b>".number_format((int)$p['price'])." تومان</b>";
+  }
+  $kb['inline_keyboard'][]=[['text'=>'بازگشت به منوی اصلی','callback_data'=>'backuser']];
+  sendmessage($from_id,$rows?"📦 <b>بسته‌های پنل نمایندگی</b>\n\n".implode("\n\n",$details)."\n\nبرای ادامه، فقط روی نام بسته موردنظرت بزن:":'فعلاً بسته‌ای برای فروش ثبت نشده است.',json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
  }
  if(preg_match('/^reseller_pkg_(\d+)$/',$cb,$m)){
   $q=$pdo->prepare("SELECT * FROM yazid_reseller_sales_packages WHERE id=? AND bot_token=? AND enabled=1");$q->execute([(int)$m[1],$resellerBotToken]);$pkg=$q->fetch(PDO::FETCH_ASSOC);
   if(!$pkg){sendmessage($from_id,'این بسته دیگر فعال نیست.',null,'HTML');return true;}
   $pdo->prepare("INSERT INTO yazid_reseller_sales_orders (bot_token,user_id,package_id,package_title,quota_gb,price,inbound_ids,max_users,days_per_gb,min_create_gb,min_add_gb,username,password_value,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'username')")->execute([$resellerBotToken,$from_id,$pkg['id'],$pkg['title'],$pkg['quota_gb'],$pkg['price'],$pkg['inbound_ids'],$pkg['max_users'],$pkg['days_per_gb'],$pkg['min_create_gb'],$pkg['min_add_gb'],'','']);
   $id=(int)$pdo->lastInsertId();$pdo->prepare("UPDATE yazid_reseller_sales_orders SET username=? WHERE id=?")->execute(['#'.$id,$id]);
-  sendmessage($from_id,'نام کاربری دلخواه نمایندگی را بفرست (فقط حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط؛ حداقل ۳ کاراکتر). برای لغو /cancel',null,'HTML');return true;
+  sendmessage($from_id,'نام کاربری دلخواه نمایندگی را بفرست (فقط حروف انگلیسی، عدد، نقطه، خط تیره و زیرخط؛ حداقل ۳ کاراکتر).',json_encode(['inline_keyboard'=>[[['text'=>'↩️ بازگشت به بسته‌ها','callback_data'=>'reseller_back_packages']],[['text'=>'لغو سفارش','callback_data'=>'reseller_cancel_'.$id]]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
  }
  if(preg_match('/^reseller_random_password_(\\d+)$/',$cb,$rm)){
   $rq=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND user_id=? AND status='password'");$rq->execute([(int)$rm[1],$resellerBotToken,$from_id]);$randomOrder=$rq->fetch(PDO::FETCH_ASSOC);
   if(!$randomOrder){sendmessage($from_id,'درخواست رمز تصادفی منقضی شده است.',null,'HTML');return true;}
-  $randomPassword=bin2hex(random_bytes(8));$pdo->prepare("UPDATE yazid_reseller_sales_orders SET password_value=?,status='receipt' WHERE id=?")->execute([$randomPassword,$randomOrder['id']]);
   $cards=$pdo->query("SELECT cardnumber,namecard FROM card_number ORDER BY cardnumber")->fetchAll(PDO::FETCH_ASSOC);
   if(!$cards){sendmessage($from_id,'روش کارت‌به‌کارت هنوز تنظیم نشده؛ با پشتیبانی تماس بگیر.',null,'HTML');return true;}
-  telegram('answerCallbackQuery',['callback_query_id'=>$update['callback_query']['id']??'','text'=>'رمز تصادفی ساخته شد.'],$APIKEY);$card=$cards[0];sendmessage($from_id,"🔐 رمز تصادفی: <code>".$randomPassword."</code>\n💳 مبلغ سفارش: <b>".number_format((int)$randomOrder['price'])." تومان</b>\nشماره کارت: <code>".htmlspecialchars($card['cardnumber'],ENT_QUOTES,'UTF-8')."</code>\nبه نام: ".htmlspecialchars($card['namecard'],ENT_QUOTES,'UTF-8')."\n\nپس از پرداخت، تصویر رسید را همین‌جا ارسال کن.",null,'HTML');return true;
+  $randomPassword=bin2hex(random_bytes(8));$payableRial=((int)$randomOrder['price']+random_int(100,999))*10;
+  $pdo->prepare("UPDATE yazid_reseller_sales_orders SET password_value=?,payment_amount_rial=?,status='receipt' WHERE id=?")->execute([$randomPassword,$payableRial,$randomOrder['id']]);
+  $randomOrder['password_value']=$randomPassword;$randomOrder['payment_amount_rial']=$payableRial;
+  telegram('answerCallbackQuery',['callback_query_id'=>$update['callback_query']['id']??'','text'=>'رمز تصادفی ساخته شد.'],$APIKEY);
+  yazidResellerSalesSendPayment((int)$from_id,$randomOrder,$cards[0]);return true;
  }
  $stateQ=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE bot_token=? AND user_id=? AND status IN ('username','password','receipt') ORDER BY id DESC LIMIT 1");$stateQ->execute([$resellerBotToken,$from_id]);$draft=$stateQ->fetch(PDO::FETCH_ASSOC);
+ if($cb==='backuser' && $draft){$pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE id=?")->execute([$draft['id']]);return false;}
  if($incoming==='/cancel'&&$draft){$pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE id=?")->execute([$draft['id']]);sendmessage($from_id,'سفارش لغو شد.',null,'HTML');return true;}
  if($draft&&$draft['status']==='username'&&$incoming!==''){
   if(!preg_match('/^[A-Za-z0-9._-]{3,64}$/',$incoming)){sendmessage($from_id,'نام کاربری معتبر نیست؛ دوباره بفرست.',null,'HTML');return true;}
-  $pdo->prepare("UPDATE yazid_reseller_sales_orders SET username=?,status='password' WHERE id=?")->execute([$incoming,$draft['id']]);sendmessage($from_id,'رمز دلخواه نمایندگی را بفرست یا رمز تصادفی بساز.',json_encode(['inline_keyboard'=>[[['text'=>'🎲 ساخت رمز تصادفی','callback_data'=>'reseller_random_password_'.$draft['id']]]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
+  $pdo->prepare("UPDATE yazid_reseller_sales_orders SET username=?,status='password' WHERE id=?")->execute([$incoming,$draft['id']]);sendmessage($from_id,'رمز دلخواه نمایندگی را بفرست یا رمز تصادفی بساز.',json_encode(['inline_keyboard'=>[[['text'=>'🎲 ساخت رمز تصادفی','callback_data'=>'reseller_random_password_'.$draft['id']]]],[['text'=>'↩️ بازگشت به بسته‌ها','callback_data'=>'reseller_back_packages']],[['text'=>'لغو سفارش','callback_data'=>'reseller_cancel_'.$draft['id']]]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
  }
  if($draft&&$draft['status']==='password'&&$incoming!==''){
   if(strlen($incoming)<8||strlen($incoming)>128){sendmessage($from_id,'رمز باید بین ۸ تا ۱۲۸ کاراکتر باشد.',null,'HTML');return true;}
-  $pdo->prepare("UPDATE yazid_reseller_sales_orders SET password_value=?,status='receipt' WHERE id=?")->execute([$incoming,$draft['id']]);
   $cards=$pdo->query("SELECT cardnumber,namecard FROM card_number ORDER BY cardnumber")->fetchAll(PDO::FETCH_ASSOC);
   if(!$cards){sendmessage($from_id,'روش کارت‌به‌کارت هنوز تنظیم نشده؛ با پشتیبانی تماس بگیر.',null,'HTML');return true;}
-  $card=$cards[0];sendmessage($from_id,"💳 مبلغ سفارش: <b>".number_format((int)$draft['price'])." تومان</b>\nشماره کارت: <code>".htmlspecialchars($card['cardnumber'],ENT_QUOTES,'UTF-8')."</code>\nبه نام: ".htmlspecialchars($card['namecard'],ENT_QUOTES,'UTF-8')."\n\nپس از پرداخت، تصویر رسید را همین‌جا ارسال کن.",null,'HTML');return true;
+  $payableRial=((int)$draft['price']+random_int(100,999))*10;
+  $pdo->prepare("UPDATE yazid_reseller_sales_orders SET password_value=?,payment_amount_rial=?,status='receipt' WHERE id=?")->execute([$incoming,$payableRial,$draft['id']]);
+  $draft['password_value']=$incoming;$draft['payment_amount_rial']=$payableRial;
+  yazidResellerSalesSendPayment((int)$from_id,$draft,$cards[0]);return true;
+ }
+ if(preg_match('/^reseller_paid_(\d+)$/',$cb,$paidMatch)){
+  $paidQ=$pdo->prepare("SELECT id,status FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND user_id=? LIMIT 1");
+  $paidQ->execute([(int)$paidMatch[1],$resellerBotToken,$from_id]);$paidOrder=$paidQ->fetch(PDO::FETCH_ASSOC);
+  if(!$paidOrder||$paidOrder['status']!=='receipt'){sendmessage($from_id,'این مرحله پرداخت دیگر فعال نیست.',null,'HTML');return true;}
+  sendmessage($from_id,'حالا عکس واضح رسید واریز را همین‌جا ارسال کن. تا وقتی عکس رسید را نفرستی، سفارش برای مدیر ارسال نمی‌شود.',json_encode(['inline_keyboard'=>[[['text'=>'↩️ بازگشت به بسته‌ها','callback_data'=>'reseller_back_packages']],[['text'=>'لغو سفارش','callback_data'=>'reseller_cancel_'.$paidOrder['id']]]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
+ }
+ if(preg_match('/^reseller_cancel_(\d+)$/',$cb,$cancelMatch)){
+  $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE id=? AND bot_token=? AND user_id=? AND status IN ('username','password','receipt')")->execute([(int)$cancelMatch[1],$resellerBotToken,$from_id]);
+  sendmessage($from_id,'سفارش لغو شد. هر زمان خواستی می‌توانی از منوی خرید پنل نمایندگی دوباره شروع کنی.',null,'HTML');return true;
+ }
+ if($cb==='reseller_back_packages'){
+  $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE bot_token=? AND user_id=? AND status IN ('username','password','receipt')")->execute([$resellerBotToken,$from_id]);
+  $q=$pdo->prepare("SELECT id,title,quota_gb,price,days_per_gb FROM yazid_reseller_sales_packages WHERE bot_token=? AND enabled=1 ORDER BY id");$q->execute([$resellerBotToken]);$rows=$q->fetchAll(PDO::FETCH_ASSOC);
+  $kb=['inline_keyboard'=>[]];$details=[];
+  foreach($rows as $p){$days=(int)$p['quota_gb']*(int)$p['days_per_gb'];$title=htmlspecialchars((string)$p['title'],ENT_QUOTES,'UTF-8');$kb['inline_keyboard'][]=[['text'=>$p['title'],'callback_data'=>'reseller_pkg_'.$p['id']]];$details[]="📦 <b>{$title}</b>\nحجم: <b>".(int)$p['quota_gb']." GB</b>\nمدت: <b>".($days>0?$days.' روز':'بدون محدودیت زمانی')."</b>\nقیمت: <b>".number_format((int)$p['price'])." تومان</b>";}
+  $kb['inline_keyboard'][]=[['text'=>'بازگشت به منوی اصلی','callback_data'=>'backuser']];
+  sendmessage($from_id,$rows?"📦 <b>بسته‌های پنل نمایندگی</b>\n\n".implode("\n\n",$details)."\n\nبرای ادامه، فقط روی نام بسته موردنظرت بزن:":'فعلاً بسته‌ای برای فروش ثبت نشده است.',json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
  }
  if($draft&&$draft['status']==='receipt'&&!empty($update['message']['photo'])){
   $photos=$update['message']['photo'];$fileId=(string)end($photos)['file_id'];
   $pdo->prepare("UPDATE yazid_reseller_sales_orders SET receipt_file_id=?,status='pending' WHERE id=?")->execute([$fileId,$draft['id']]);
   $admins=array_values(array_unique(array_merge((array)($admin_ids??[]),(array)($admin_idsmain??[]))));
-  foreach($admins as $admin){$caption="🧾 رسید سفارش نمایندگی #".(int)$draft['id']."\nکاربر: {$from_id}\nبسته: ".htmlspecialchars($draft['package_title'],ENT_QUOTES,'UTF-8')."\nنام کاربری: ".htmlspecialchars($draft['username'],ENT_QUOTES,'UTF-8')."\nمبلغ: ".number_format((int)$draft['price'])." تومان";
+  foreach($admins as $admin){$caption="🧾 رسید سفارش نمایندگی #".(int)$draft['id']."\nکاربر: {$from_id}\nبسته: ".htmlspecialchars($draft['package_title'],ENT_QUOTES,'UTF-8')."\nنام کاربری: ".htmlspecialchars($draft['username'],ENT_QUOTES,'UTF-8')."\nمبلغ واریزی: ".number_format((int)($draft['payment_amount_rial']??0))." ریال";
    $kb=['inline_keyboard'=>[[['text'=>'تأیید و ساخت نماینده','callback_data'=>'reseller_approve_'.$draft['id']],['text'=>'رد رسید','callback_data'=>'reseller_reject_'.$draft['id']]]]];
    telegram('sendphoto',['chat_id'=>$admin,'photo'=>$fileId,'caption'=>$caption,'parse_mode'=>'HTML','reply_markup'=>json_encode($kb,JSON_UNESCAPED_UNICODE)],$APIKEY);
   }
