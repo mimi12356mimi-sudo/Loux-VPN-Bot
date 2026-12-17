@@ -40,6 +40,7 @@ $replacements = [
     'text_agentpanel' => $textbotlang['textbot']['agentPanel'],
     'text_requestagent' => $textbotlang['textbot']['requestAgent'],
     'text_reseller_sales' => '🛍 خرید پنل نمایندگی',
+    'text_my_reseller_panels' => '📂 پنل‌های من',
 ];
 $temp_addtional_key = [];
 $keyboardLayout = json_decode($setting['keyboardmain'], true);
@@ -72,13 +73,18 @@ try {
 }
 if(!$showResellerSales){foreach($keyboardRows as $r=>$row){$keyboardRows[$r]=array_values(array_filter(is_array($row)?$row:[],static fn($button)=>!is_array($button)||($button['text']??'')!=='text_reseller_sales'));if(!$keyboardRows[$r])unset($keyboardRows[$r]);}$keyboardRows=array_values($keyboardRows);}
 foreach($keyboardRows as $r=>$row){$keyboardRows[$r]=array_values(array_filter($row,static fn($button)=>!is_array($button)||!isset($menuDisabled[(string)($button['text']??'')])));if(!$keyboardRows[$r])unset($keyboardRows[$r]);}$keyboardRows=array_values($keyboardRows);
+$hasApprovedMyPanel=false;
+try { $myPanelQ=$pdo->prepare("SELECT 1 FROM yazid_reseller_sales_orders WHERE bot_token=? AND user_id=? AND status='approved' LIMIT 1"); $myPanelQ->execute([$menuBotToken,(string)$from_id]); $hasApprovedMyPanel=(bool)$myPanelQ->fetchColumn(); } catch(Throwable $e) { error_log('YAZID My Panels menu lookup failed: '.$e->getMessage()); }
+$hasMyPanelButton=false; foreach($keyboardRows as $menuRow) foreach((array)$menuRow as $menuButton) if(($menuButton['text']??'')==='text_my_reseller_panels') $hasMyPanelButton=true;
+if($hasApprovedMyPanel && !isset($menuDisabled['text_my_reseller_panels']) && !$hasMyPanelButton) $keyboardRows[]=[['text'=>'text_my_reseller_panels']];
+if(!$hasApprovedMyPanel){foreach($keyboardRows as $r=>$row){$keyboardRows[$r]=array_values(array_filter((array)$row,static fn($button)=>!is_array($button)||($button['text']??'')!=='text_my_reseller_panels'));if(!$keyboardRows[$r])unset($keyboardRows[$r]);}$keyboardRows=array_values($keyboardRows);}
 $agentPanelAllowed = $users['agent'] != "f";
 $agentRequestAllowed = $users['agent'] == "f";
 $inlineMainReady = true;
 $inlineMainActions = [
     'text_sell', 'accountwallet', 'text_Tariff_list', 'text_wheel_luck',
     'text_affiliates', 'text_extend', 'text_support', 'text_Purchased_services',
-    'text_help', 'text_usertest', 'text_agentpanel', 'text_requestagent', 'text_reseller_sales',
+    'text_help', 'text_usertest', 'text_agentpanel', 'text_requestagent', 'text_reseller_sales', 'text_my_reseller_panels',
 ];
 foreach ($keyboardRows as $inlineRow) {
     foreach (is_array($inlineRow) ? $inlineRow : [] as $inlineButton) {
@@ -154,6 +160,7 @@ if ($useInlineMain && $inlineMainReady && !empty($keyboardRows)) {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "agentpanel";
             }
             if ($keyboard['text'] == "text_reseller_sales") { $trace_keyboard[$key][$keyboard_key]['callback_data'] = "reseller_buy"; }
+            if ($keyboard['text'] == "text_my_reseller_panels") { $trace_keyboard[$key][$keyboard_key]['callback_data'] = "reseller_my_panels"; }
             if ($keyboard['text'] == "text_requestagent") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "requestagent";
             }
