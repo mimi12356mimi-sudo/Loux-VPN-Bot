@@ -30,7 +30,7 @@ function yazidPasarGuardGroups(array $session): array {
  return ['ok'=>true,'groups'=>$out];
 }
 function yazidPasarGuardCreateReseller(array $session,array $spec): array {
- $username=trim((string)($spec['username']??''));$password=(string)($spec['password']??'');$quotaGb=(int)($spec['allowance_gb']??0);$maxUsers=(int)($spec['max_users']??0);$daysPerGb=max(0,(int)($spec['days_per_gb']??0));
+ $username=trim((string)($spec['username']??''));$password=(string)($spec['password']??'');$quotaGb=(int)($spec['allowance_gb']??0);$maxUsers=(int)($spec['max_users']??0);
  $groupIds=array_values(array_unique(array_filter(array_map('intval',(array)($spec['group_ids']??[])),static fn($id)=>$id>0)));
  if(!preg_match('/^[A-Za-z0-9._-]{3,64}$/',$username))return ['ok'=>false,'msg'=>'نام کاربری نماینده معتبر نیست.'];
  if(strlen($password)<8||strlen($password)>128)return ['ok'=>false,'msg'=>'رمز نماینده باید بین ۸ تا ۱۲۸ کاراکتر باشد.'];
@@ -59,7 +59,7 @@ function yazidPasarGuardCreateReseller(array $session,array $spec): array {
   $roleId=(int)($made['data']['id']??0);
   if($roleId<1)return ['ok'=>false,'msg'=>'نقش محدود نماینده ساخته شد اما شناسه نقش دریافت نشد.'];
  }
- $created=yazidPasarGuardRequest($session,'POST','/api/admin',['username'=>$username,'password'=>$password,'role_id'=>$roleId,'data_limit'=>$quotaBytes,'expire'=>$daysPerGb>0?(time()+($quotaGb*$daysPerGb*86400)):0,'status'=>'active','note'=>'YAZID reseller sales']);
+ $created=yazidPasarGuardRequest($session,'POST','/api/admin',['username'=>$username,'password'=>$password,'role_id'=>$roleId,'data_limit'=>$quotaBytes,'status'=>'active','note'=>'YAZID reseller sales']);
  if(empty($created['ok']))return $created;
  $check=yazidPasarGuardRequest($session,'GET','/api/admins',['search'=>$username,'limit'=>1000]);
  if(empty($check['ok']))return ['ok'=>false,'created'=>true,'msg'=>'درخواست ساخت نماینده پذیرفته شد اما تأیید نهایی حساب ممکن نشد؛ قبل از تلاش مجدد پنل را بررسی کن.'];
