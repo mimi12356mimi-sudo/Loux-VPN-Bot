@@ -2312,7 +2312,7 @@ export -f sync_vpnbot_runtime_files
 sync_main_reseller_sales_runtime() {
     local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" file target tmp failed=0
     [ -n "$source" ] && [ -d "$source" ] || { echo "Main runtime source repository is unavailable"; return 1; }
-    local files=(index.php vpnbot/Default/reseller_sales.php)
+    local files=(index.php keyboard.php panel/reseller_sales.php vpnbot/Default/keyboard.php vpnbot/Default/reseller_sales.php panels/Api/pasarguard_reseller.php)
     for file in "${files[@]}"; do
         [ -f "$source/$file" ] || { echo "Missing main runtime template: $file"; failed=1; continue; }
         target="$bot_dir/$file"
