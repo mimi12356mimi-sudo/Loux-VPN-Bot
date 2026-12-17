@@ -2317,6 +2317,11 @@ sync_main_reseller_sales_runtime() {
         [ -f "$source/$file" ] || { echo "Missing main runtime template: $file"; failed=1; continue; }
         target="$bot_dir/$file"
         [ -d "$(dirname "$target")" ] || { echo "Main runtime target directory missing: $target"; failed=1; continue; }
+        if [[ "$file" == *.php ]] && ! php -l "$source/$file" >/dev/null 2>&1; then
+            echo "Invalid PHP source; refusing to deploy: $file"
+            failed=1
+            continue
+        fi
         if ! cmp -s "$source/$file" "$target"; then
             tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
             if cp -f "$source/$file" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then
@@ -2325,7 +2330,12 @@ sync_main_reseller_sales_runtime() {
                 rm -f "$tmp"
                 echo "Failed to update primary bot runtime: $file"
                 failed=1
+                continue
             fi
+        fi
+        if [[ "$file" == *.php ]] && ! php -l "$target" >/dev/null 2>&1; then
+            echo "Deployed PHP runtime failed syntax validation: $file"
+            failed=1
         fi
     done
     return "$failed"
@@ -3472,7 +3482,7 @@ function update_bot() {
     run_step "Updating existing reseller bot runtimes" "sync_vpnbot_runtime_files '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[93mWarning: some existing reseller bot runtime files could not be updated.\033[0m"; }
     run_step "Synchronizing primary bot reseller setup handler" "sync_main_reseller_sales_runtime '$BOT_DIR'" \
-        || { show_step_error; echo -e "\e[93mWarning: primary bot reseller setup files could not be updated.\033[0m"; }
+        || { show_step_error; echo -e "\e[91mError: primary bot reseller runtime synchronization failed; update stopped to prevent a false success.\033[0m"; exit 1; }
     run_step "Restoring factory-created bots" "restore_factory_bots '$BOT_DIR'" \
         || { show_step_error; echo -e "\e[91mError: Failed to restore factory bots. Backup: ${FACTORY_BOTS_BACKUP}\033[0m"; }
     run_step "Updating reseller sales and main menu in existing factory bots" "sync_factory_keyboard_editor_files '$BOT_DIR'" \
