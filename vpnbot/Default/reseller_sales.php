@@ -329,14 +329,22 @@ function yazidResellerSalesHandle(): bool {
     $data['quota_gb']=$v;$next='pkg_price';$prompt='قیمت بسته را به تومان بفرست.';
    }elseif($step==='pkg_price'){
     $v=(int)preg_replace('/[^0-9]/','',$numberInput);if($v<1){sendmessage($from_id,'قیمت باید بیشتر از صفر باشد.',null,'HTML');return true;}
-    $data['price']=$v;$next='pkg_days';$prompt='مدت بسته را به روز به‌ازای هر گیگابایت بفرست. مثال: برای ۳۰ گیگ و ۳۰ روز، عدد ۱. برای بدون محدودیت زمانی عدد ۰.';
+    $data['price']=$v;$next='pkg_days';$prompt='مدت کل بسته را به روز بفرست (مثلاً برای بسته ۱۰ گیگ با مدت ۳۰ روز، عدد ۳۰). برای بدون محدودیت زمانی عدد ۰.';
    }elseif($step==='pkg_days'){
-    $v=(int)$numberInput;if(!preg_match('/^[0-9]+$/',$numberInput)||$v<0||$v>3650){sendmessage($from_id,'مدت معتبر نیست؛ عدد روز به‌ازای هر گیگ را بفرست.',null,'HTML');return true;}
+    $totalDays=(int)$numberInput;
+    if(!preg_match('/^[0-9]+$/',$numberInput)||$totalDays<0||$totalDays>3650){sendmessage($from_id,'مدت معتبر نیست؛ مدت کل را به روز و از ۰ تا ۳۶۵۰ بفرست.',null,'HTML');return true;}
+    $quotaGb=(int)$data['quota_gb'];
+    if($totalDays>0 && ($quotaGb<1 || $totalDays%$quotaGb!==0)){
+     $nearest=intdiv($totalDays,$quotaGb)*$quotaGb;
+     $sendable=$nearest>0?$nearest:0;
+     sendmessage($from_id,'با توجه به محدودیت پنل، مدت کل باید مضرب حجم بسته باشد تا دقیق اعمال شود. برای '.$quotaGb.' گیگ، نمونه مدت‌های دقیق: '.($sendable>0?$sendable.' یا '.($sendable+$quotaGb).' روز':'۰ (نامحدود) یا '.$quotaGb.' روز').'. دوباره مدت کل را بفرست.',null,'HTML');return true;
+    }
+    $daysPerGb=$totalDays>0?intdiv($totalDays,$quotaGb):0;
     $inbounds=json_decode((string)$panel['inbound_ids'],true)?:[];if(!$inbounds){sendmessage($from_id,'هیچ محدوده مجازی برای این پنل ثبت نشده؛ اتصال را دوباره تنظیم کن.',null,'HTML');return true;}
     $maxUsers=($panel['panel_type']==='pasarguard')?10:0;
-    $pdo->prepare('INSERT INTO yazid_reseller_sales_packages (bot_token,title,quota_gb,price,inbound_ids,max_users,days_per_gb,min_create_gb,min_add_gb,enabled) VALUES (?,?,?,?,?,?,?,?,?,1)')->execute([$resellerBotToken,$data['title'],$data['quota_gb'],$data['price'],json_encode($inbounds),$maxUsers,$v,1,1]);
+    $pdo->prepare('INSERT INTO yazid_reseller_sales_packages (bot_token,title,quota_gb,price,inbound_ids,max_users,days_per_gb,min_create_gb,min_add_gb,enabled) VALUES (?,?,?,?,?,?,?,?,?,1)')->execute([$resellerBotToken,$data['title'],$quotaGb,$data['price'],json_encode($inbounds),$maxUsers,$daysPerGb,1,1]);
     $pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$resellerBotToken,$from_id]);
-    $days=(int)$data['quota_gb']*$v;sendmessage($from_id,'✅ بسته ساخته شد: '.htmlspecialchars($data['title'],ENT_QUOTES,'UTF-8').' — '.$data['quota_gb'].' GB — '.number_format($data['price']).' تومان — '.($days>0?$days.' روز':'بدون محدودیت زمانی'),null,'HTML');return true;
+    sendmessage($from_id,'✅ بسته ساخته شد: '.htmlspecialchars($data['title'],ENT_QUOTES,'UTF-8').' — '.$quotaGb.' GB — '.number_format($data['price']).' تومان — '.($totalDays>0?$totalDays.' روز':'بدون محدودیت زمانی'),null,'HTML');return true;
    }else{$next='pkg_title';$prompt='نام بسته را بفرست.';}
    $pdo->prepare('UPDATE yazid_reseller_sales_setup_state SET step=?,data_json=? WHERE bot_token=? AND admin_id=?')->execute([$next,json_encode($data,JSON_UNESCAPED_UNICODE),$resellerBotToken,$from_id]);sendmessage($from_id,$prompt,null,'HTML');return true;
   }
