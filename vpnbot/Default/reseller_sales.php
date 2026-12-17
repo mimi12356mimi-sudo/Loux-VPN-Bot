@@ -134,12 +134,12 @@ function yazidResellerSalesHandle(): bool {
      require_once dirname(__DIR__,2).'/panels/Api/pasarguard_reseller.php';
      $parentSession=yazidPasarGuardLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
      if(empty($parentSession['ok']))$change=['ok'=>false,'msg'=>$parentSession['msg']??'اتصال مدیر پنل ناموفق بود.'];
-     else{try{$change=yazidPasarGuardChangeResellerCredentials($parentSession,(string)$credentialOrder['panel_username'],$newUsername,$newPassword);}finally{yazidPasarGuardLogout($parentSession);}}
+     else{try{$change=yazidPasarGuardChangeResellerCredentials($parentSession,(string)$credentialOrder['panel_username'],yazidResellerSalesRevealPassword((string)$credentialOrder['password_value'],(string)$resellerBotToken),$newUsername,$newPassword);}finally{yazidPasarGuardLogout($parentSession);}}
     }else{
      require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';
      $parentSession=yazidVpnUiLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
      if(empty($parentSession['ok']))$change=['ok'=>false,'msg'=>$parentSession['msg']??'اتصال مدیر پنل ناموفق بود.'];
-     else{try{$change=yazidVpnUiChangeResellerCredentials($parentSession,(string)$credentialOrder['panel_username'],$newUsername,$newPassword);}finally{yazidVpnUiLogout($parentSession);}}
+     else{try{$change=yazidVpnUiChangeResellerCredentials($parentSession,(string)$credentialOrder['panel_username'],yazidResellerSalesRevealPassword((string)$credentialOrder['password_value'],(string)$resellerBotToken),$newUsername,$newPassword);}finally{yazidVpnUiLogout($parentSession);}}
     }
    }catch(Throwable $e){error_log('YAZID reseller credential update failed order='.$credentialOrderId.': '.$e->getMessage());$change=['ok'=>false,'msg'=>'خطای داخلی هنگام تغییر اطلاعات ورود.'];}
    if(empty($change['ok'])){sendmessage($from_id,'❌ تغییر اطلاعات ورود انجام نشد: '.htmlspecialchars((string)($change['msg']??'خطای نامشخص'),ENT_QUOTES,'UTF-8')."\nاطلاعات قبلی حفظ شده است؛ می‌توانی دوباره تلاش کنی یا /cancel بفرستی.",null,'HTML');return true;}
