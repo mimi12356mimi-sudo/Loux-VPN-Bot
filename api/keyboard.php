@@ -32,6 +32,7 @@ $list_keyboard = [
     'text_agentpanel',
     'text_requestagent',
     'text_reseller_sales',
+    'text_my_reseller_panels',
 ];
 $textbotlang['textbot'] = [
     'text_sell' => $textbotlang['textbot']['sell'],
@@ -47,6 +48,7 @@ $textbotlang['textbot'] = [
     'text_agentpanel' => $textbotlang['textbot']['agentPanel'],
     'text_requestagent' => $textbotlang['textbot']['requestAgent'],
     'text_reseller_sales' => '🛍 خرید پنل نمایندگی',
+    'text_my_reseller_panels' => '📂 پنل‌های من',
 ];
 
 foreach ($keyboardmain['keyboard'] as $keyboard) {
