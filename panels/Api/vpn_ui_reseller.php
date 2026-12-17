@@ -162,27 +162,57 @@ function yazidVpnUiVerifyResellerCredentials(array $panel, string $username, str
 }
 
 /** Return a reseller and the exact customer accounts owned by that reseller. */
-function yazidVpnUiResellerDetails(array $session, string $username): array
+function yazidVpnUiResellerDetails(array $session, string $username, string $password = ''): array
 {
-    $listed = yazidVpnUiRequest($session, 'GET', '/panel/resellers/list');
-    if (empty($listed['ok']) || !is_array($listed['data'])) return ['ok'=>false,'msg'=>$listed['msg'] ?? 'دریافت فهرست نمایندگان ناموفق بود.'];
-    $reseller = null;
-    foreach ($listed['data'] as $row) {
-        if (is_array($row) && strcasecmp((string)($row['username'] ?? ''), $username) === 0) { $reseller = $row; break; }
+    $base = (string) ($session['base'] ?? '');
+    if ($base === '' || $password === '') {
+        return ['ok' => false, 'msg' => 'رمز ورود خریدار برای دریافت فهرست کانفیگ‌ها در دسترس نیست.'];
     }
-    if (!$reseller) return ['ok'=>false,'msg'=>'نماینده در پنل مقصد پیدا نشد.'];
-    $id = (int)($reseller['id'] ?? 0);
-    if ($id < 1) return ['ok'=>false,'msg'=>'شناسه نماینده در پنل مقصد معتبر نیست.'];
-    $accounts = yazidVpnUiRequest($session, 'GET', '/panel/api/clients/list', ['page'=>1,'size'=>500]);
-    if (empty($accounts['ok']) || !is_array($accounts['data'])) return ['ok'=>false,'msg'=>$accounts['msg'] ?? 'دریافت فهرست مشتریان ناموفق بود.'];
-    $rows = $accounts['data']['rows'] ?? [];
-    $owned = [];
-    foreach ($rows as $row) {
-        if (is_array($row) && (int)($row['ownedByReseller'] ?? 0) === $id) $owned[] = $row;
+
+    // Authenticate as the purchased reseller. VPN-UI scopes its client list to
+    // the logged-in reseller's own ownership ledger; the owner session cannot
+    // safely infer ownership from arbitrary client JSON fields.
+    $customer = yazidVpnUiLogin([
+        'url_panel' => $base,
+        'username_panel' => $username,
+        'password_panel' => $password,
+    ]);
+    if (empty($customer['ok'])) {
+        return ['ok' => false, 'msg' => 'ورود با اطلاعات نماینده برای خواندن کانفیگ‌ها ناموفق بود: ' . (string) ($customer['msg'] ?? '')];
     }
-    $used = 0; $quota = 0;
-    foreach ($owned as $row) { $used += max(0,(int)($row['up'] ?? 0)) + max(0,(int)($row['down'] ?? 0)); $quota += max(0,(int)($row['totalGB'] ?? 0)); }
-    return ['ok'=>true,'reseller'=>$reseller,'accounts'=>$owned,'usage'=>['clients'=>count($owned),'used_bytes'=>$used,'quota_bytes'=>$quota,'remaining_bytes'=>max(0,$quota-$used)]];
+
+    try {
+        $accounts = yazidVpnUiRequest($customer, 'GET', '/panel/api/clients/list', ['page' => 1, 'size' => 500]);
+        if (empty($accounts['ok']) || !is_array($accounts['data'])) {
+            return ['ok' => false, 'msg' => $accounts['msg'] ?? 'دریافت فهرست کانفیگ‌های نماینده ناموفق بود.'];
+        }
+        $rows = $accounts['data']['rows'] ?? [];
+        if (!is_array($rows)) {
+            return ['ok' => false, 'msg' => 'ساختار فهرست کانفیگ‌های VPN-UI معتبر نیست.'];
+        }
+
+        $used = 0;
+        $quota = 0;
+        foreach ($rows as $row) {
+            if (!is_array($row)) continue;
+            $used += max(0, (int) ($row['up'] ?? 0)) + max(0, (int) ($row['down'] ?? 0));
+            $quota += max(0, (int) ($row['totalGB'] ?? 0));
+        }
+
+        return [
+            'ok' => true,
+            'reseller' => ['username' => $username, 'enable' => true],
+            'accounts' => $rows,
+            'usage' => [
+                'clients' => count($rows),
+                'used_bytes' => $used,
+                'quota_bytes' => $quota,
+                'remaining_bytes' => max(0, $quota - $used),
+            ],
+        ];
+    } finally {
+        yazidVpnUiLogout($customer);
+    }
 }
 
 /** Update only the selected reseller's own panel credentials/settings. */

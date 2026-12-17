@@ -97,7 +97,17 @@ function yazidPasarGuardResellerDetails(array $session, string $username): array
     if (!$admin) return ['ok'=>false,'msg'=>'نماینده در PasarGuard پیدا نشد.'];
     $usage = yazidPasarGuardRequest($session, 'GET', '/api/admin/'.rawurlencode($username).'/usage');
     if (empty($usage['ok'])) return ['ok'=>false,'msg'=>$usage['msg'] ?? 'دریافت آمار مصرف نماینده ناموفق بود.'];
-    return ['ok'=>true,'admin'=>$admin,'usage'=>$usage['data']];
+
+    // List only users whose owner is this exact reseller. PasarGuard's admin
+    // filter is applied server-side; the second check protects against APIs
+    // that ignore an unknown filter parameter.
+    $users = yazidPasarGuardRequest($session, 'GET', '/api/users', ['admin'=>$username, 'limit'=>1000]);
+    if (empty($users['ok'])) return ['ok'=>false,'msg'=>$users['msg'] ?? 'دریافت کانفیگ‌های نماینده ناموفق بود.'];
+    $ownedUsers = array_values(array_filter((array)($users['data']['users'] ?? []), static function($user) use ($username) {
+        return is_array($user) && strcasecmp((string)($user['admin']['username'] ?? $user['admin_username'] ?? ''), $username) === 0;
+    }));
+
+    return ['ok'=>true,'admin'=>$admin,'usage'=>$usage['data'],'users'=>$ownedUsers];
 }
 
 /** Remove only the selected PasarGuard reseller and the users owned by that admin. */

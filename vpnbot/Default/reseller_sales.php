@@ -22,11 +22,34 @@ function yazidResellerSalesEnsure(PDO $pdo): void {
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_setup_state (bot_token varchar(191) NOT NULL,admin_id bigint NOT NULL,step varchar(32) NOT NULL,data_json longtext NOT NULL,updated_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,PRIMARY KEY(bot_token,admin_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_reseller_sales_orders (id bigint unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,bot_token varchar(191) NOT NULL,user_id bigint NOT NULL,package_id bigint unsigned NOT NULL,package_title varchar(191) NOT NULL,quota_gb int unsigned NOT NULL,price bigint unsigned NOT NULL,inbound_ids text NOT NULL,max_users int unsigned NOT NULL DEFAULT 0,days_per_gb int unsigned NOT NULL DEFAULT 0,min_create_gb int unsigned NOT NULL DEFAULT 1,min_add_gb int unsigned NOT NULL DEFAULT 1,username varchar(64) NOT NULL,password_value varchar(128) NOT NULL,receipt_file_id varchar(512) DEFAULT NULL,status varchar(24) NOT NULL DEFAULT 'draft',panel_username varchar(64) DEFAULT NULL,created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,reviewed_at timestamp NULL DEFAULT NULL,KEY idx_reseller_order_bot(bot_token,status)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
  foreach ([['yazid_reseller_sales_packages','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','max_users','INT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','payment_amount_rial','BIGINT UNSIGNED NOT NULL DEFAULT 0'],['yazid_reseller_sales_orders','expires_at','DATETIME NULL DEFAULT NULL']] as [$table,$column,$definition]) { try { $check=$pdo->query("SHOW COLUMNS FROM `$table` LIKE ".$pdo->quote($column)); if(!$check->fetch(PDO::FETCH_ASSOC)) $pdo->exec("ALTER TABLE `$table` ADD COLUMN `$column` $definition"); } catch (Throwable $e) { error_log('YAZID reseller schema migration: '.$e->getMessage()); } }
+ try {
+  $passwordColumn=$pdo->query("SHOW COLUMNS FROM yazid_reseller_sales_orders LIKE 'password_value'")->fetch(PDO::FETCH_ASSOC);
+  if($passwordColumn && preg_match('/^varchar\\((\\d+)\\)$/i',(string)($passwordColumn['Type']??''),$columnMatch) && (int)$columnMatch[1]<512) {
+   $pdo->exec("ALTER TABLE yazid_reseller_sales_orders MODIFY password_value varchar(512) NOT NULL");
+  }
+ } catch (Throwable $e) { error_log('YAZID reseller credential column migration: '.$e->getMessage()); }
 }
 function yazidResellerSalesNotify(string $token,int $chatId,string $message): void {
  $ch=curl_init('https://api.telegram.org/bot'.$token.'/sendMessage');
  curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>['chat_id'=>$chatId,'text'=>$message,'parse_mode'=>'HTML'],CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>20]);
  curl_exec($ch);curl_close($ch);
+}
+function yazidResellerSalesProtectPassword(string $password, string $token): string {
+ if(!function_exists('openssl_encrypt')) return $password;
+ $key=hash('sha256','YAZID-RESELLER-CREDENTIAL|'.$token,true);
+ $iv=random_bytes(12);$tag='';
+ $cipher=openssl_encrypt($password,'aes-256-gcm',$key,OPENSSL_RAW_DATA,$iv,$tag,'',16);
+ if($cipher===false) throw new RuntimeException('Could not protect reseller credential');
+ return 'enc:v1:'.base64_encode($iv.$tag.$cipher);
+}
+function yazidResellerSalesRevealPassword(string $stored, string $token): string {
+ if(!str_starts_with($stored,'enc:v1:')) return $stored; // legacy pending/plain records
+ if(!function_exists('openssl_decrypt')) return '';
+ $raw=base64_decode(substr($stored,7),true);
+ if(!is_string($raw)||strlen($raw)<29) return '';
+ $key=hash('sha256','YAZID-RESELLER-CREDENTIAL|'.$token,true);
+ $plain=openssl_decrypt(substr($raw,28),'aes-256-gcm',$key,OPENSSL_RAW_DATA,substr($raw,0,12),substr($raw,12,16));
+ return is_string($plain)?$plain:'';
 }
 function yazidResellerSalesShowProducts(PDO $pdo,string $token,int $chatId): void {
  $q=$pdo->prepare("SELECT MIN(id) AS id,title FROM yazid_reseller_sales_packages WHERE bot_token=? AND enabled=1 GROUP BY title ORDER BY MIN(id)");
@@ -102,13 +125,15 @@ function yazidResellerSalesHandle(): bool {
    if(empty($session['ok'])){sendmessage($from_id,'اتصال به PasarGuard ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
    try{$details=yazidPasarGuardResellerDetails($session,(string)$order['panel_username']);}finally{yazidPasarGuardLogout($session);}
    if(empty($details['ok'])){sendmessage($from_id,'دریافت اطلاعات خریدار ناموفق بود: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
-   $a=$details['admin'];$used=max(0,(int)($a['used_traffic']??0));$quota=max(0,(int)($a['data_limit']??0));
-   $lines=['👤 <b>مدیریت نماینده PasarGuard</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.htmlspecialchars((string)($a['status']??'نامشخص'),ENT_QUOTES,'UTF-8'),'تعداد کاربران: '.(int)($a['total_users']??0),'حجم مصرف‌شده: '.number_format($used/$gb,2).' GB','سهمیه کل: '.($quota>0?number_format($quota/$gb,2).' GB':'نامحدود'),'حجم باقی‌مانده: '.($quota>0?number_format(max(0,$quota-$used)/$gb,2).' GB':'نامحدود')];
+   $a=$details['admin'];$usage=$details['usage'];$used=max(0,(int)($usage['used_traffic']??$a['used_traffic']??0));$quota=max(0,(int)($a['data_limit']??$usage['data_limit']??0));$users=$details['users']??[];
+   $lines=['👤 <b>مدیریت نماینده PasarGuard</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.htmlspecialchars((string)($a['status']??'نامشخص'),ENT_QUOTES,'UTF-8'),'تعداد کاربران: '.(int)($usage['total_users']??$a['total_users']??count($users)),'حجم مصرف‌شده: '.number_format($used/$gb,2).' GB','سهمیه کل: '.($quota>0?number_format($quota/$gb,2).' GB':'نامحدود'),'حجم باقی‌مانده: '.($quota>0?number_format(max(0,$quota-$used)/$gb,2).' GB':'نامحدود'),'','📋 <b>کانفیگ‌های این نماینده</b>'];
+   foreach(array_slice($users,0,25) as $a){$uUsed=max(0,(int)($a['used_traffic']??0));$uQuota=max(0,(int)($a['data_limit']??0));$lines[]='• '.htmlspecialchars((string)($a['username']??''),ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)($a['status']??'نامشخص'),ENT_QUOTES,'UTF-8').' — مصرف '.number_format($uUsed/$gb,2).' از '.($uQuota>0?number_format($uQuota/$gb,2).' GB':'نامحدود');}
+   if(!$users)$lines[]='هنوز کانفیگی برای این نماینده ثبت نشده است.';
   }else{
    require_once dirname(__DIR__,2).'/panels/Api/vpn_ui.php';require_once dirname(__DIR__,2).'/panels/Api/vpn_ui_reseller.php';
    $session=yazidVpnUiLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
    if(empty($session['ok'])){sendmessage($from_id,'اتصال به VPN-UI ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
-   try{$details=yazidVpnUiResellerDetails($session,(string)$order['panel_username']);}finally{yazidVpnUiLogout($session);}
+   try{$details=yazidVpnUiResellerDetails($session,(string)$order['panel_username'],yazidResellerSalesRevealPassword((string)($order['password_value']??''),(string)$resellerBotToken));}finally{yazidVpnUiLogout($session);}
    if(empty($details['ok'])){sendmessage($from_id,'دریافت اطلاعات خریدار ناموفق بود: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
    $u=$details['usage'];$lines=['👤 <b>مدیریت نماینده VPN-UI</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.(!empty($details['reseller']['enable'])?'فعال':'غیرفعال'),'تعداد کانفیگ‌ها: '.(int)$u['clients'],'حجم مصرف‌شده: '.number_format($u['used_bytes']/$gb,2).' GB','حجم کل کانفیگ‌ها: '.number_format($u['quota_bytes']/$gb,2).' GB','حجم باقی‌مانده: '.number_format($u['remaining_bytes']/$gb,2).' GB',''];
    foreach($details['accounts'] as $a){$used=max(0,(int)($a['up']??0))+max(0,(int)($a['down']??0));$total=max(0,(int)($a['totalGB']??0));$lines[]='• '.htmlspecialchars((string)($a['email']??''),ENT_QUOTES,'UTF-8').' — مصرف '.number_format($used/$gb,2).' از '.number_format($total/$gb,2).' GB — '.(!empty($a['enable'])?'فعال':'غیرفعال');}
@@ -367,7 +392,10 @@ function yazidResellerSalesHandle(): bool {
     return true;
    }
    $customerPassword=(string)$order['password_value'];
-   $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='approved',panel_username=?,password_value='',reviewed_at=NOW() WHERE id=?")->execute([$order['username'],$order['id']]);
+   // Keep the verified customer credential encrypted so management can
+   // authenticate as this reseller without storing its password in plain text.
+   $protectedPassword=yazidResellerSalesProtectPassword($customerPassword,(string)$resellerBotToken);
+   $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='approved',panel_username=?,password_value=?,reviewed_at=NOW() WHERE id=?")->execute([$order['username'],$protectedPassword,$order['id']]);
    sendmessage($order['user_id'],"✅ <b>نماینده ساخته شد</b>\nآدرس پنل: ".htmlspecialchars(($panel['public_url']??'')?:$panel['panel_url'],ENT_QUOTES,'UTF-8')."\nنام کاربری: <code>".htmlspecialchars($order['username'],ENT_QUOTES,'UTF-8')."</code>\nرمز: <code>".htmlspecialchars($customerPassword,ENT_QUOTES,'UTF-8')."</code>\nسهمیه: ".(int)$order['quota_gb']." GB\nبا تشکر از خرید شما.",null,'HTML');
   }
   telegram('answerCallbackQuery',['callback_query_id'=>$update['callback_query']['id']??'','text'=>'ثبت شد.'],$APIKEY);if(!empty($message_id)){ $approvalKb=($m[1]==='approve')?['inline_keyboard'=>[[['text'=>'👤 مدیریت کاربر','callback_data'=>'reseller_customer_'.$order['id']]]]]:['inline_keyboard'=>[]]; telegram('editMessageReplyMarkup',['chat_id'=>$from_id,'message_id'=>$message_id,'reply_markup'=>json_encode($approvalKb,JSON_UNESCAPED_UNICODE)],$APIKEY);}return true;
