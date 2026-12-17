@@ -114,7 +114,7 @@ function yazidResellerSalesHandle(): bool {
   foreach($buyers as $b){$lines[]='#'.(int)$b['id'].' — '.htmlspecialchars((string)$b['package_title'],ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)($b['panel_username']??'حذف‌شده'),ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)$b['status'],ENT_QUOTES,'UTF-8');if($b['status']==='approved')$kb['inline_keyboard'][]=[['text'=>'مدیریت '.$b['panel_username'],'callback_data'=>'reseller_customer_'.$b['id']]];}
   if(!$buyers)$lines[]='هنوز خرید تأییدشده‌ای ثبت نشده است.';
   $kb['inline_keyboard'][]=[['text'=>'↩️ بازگشت','callback_data'=>'backuser']];
-  sendmessage($from_id,implode("\\n",$lines),json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
+  sendmessage($from_id,implode("\n",$lines),json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
  }
  if($isAdmin && preg_match('/^reseller_customer_delete_(\\d+)$/',$cb,$dm)){
   $q=$pdo->prepare("SELECT id,panel_username FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND status='approved'");$q->execute([(int)$dm[1],$resellerBotToken]);$o=$q->fetch(PDO::FETCH_ASSOC);
