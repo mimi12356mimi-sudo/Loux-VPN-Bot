@@ -150,7 +150,7 @@ function yazidPasarGuardChangeResellerCredentials(array $session, string $oldUse
     $created = yazidPasarGuardRequest($session, 'POST', '/api/admin', [
         'username'=>$newUsername,'password'=>$newPassword,'role_id'=>$roleId,
         'data_limit'=>(int)($admin['data_limit'] ?? 0),
-        'status'=>(string)($admin['status'] ?? 'active'),
+        'status'=>((string)($admin['status'] ?? 'active') === 'disabled' ? 'disabled' : 'active'),
         'note'=>(string)($admin['note'] ?? 'YAZID reseller sales'),
     ]);
     if (empty($created['ok'])) return $created;
@@ -160,18 +160,30 @@ function yazidPasarGuardChangeResellerCredentials(array $session, string $oldUse
         return ['ok'=>false,'msg'=>'حساب جایگزین ساخته شد اما ورود با اطلاعات جدید تأیید نشد؛ حساب جایگزین پاک شد.'];
     }
     yazidPasarGuardLogout($probe);
-    $usersResult = yazidPasarGuardRequest($session, 'GET', '/api/users', ['admin'=>$oldUsername,'limit'=>1000]);
-    if (empty($usersResult['ok'])) {
-        yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($newUsername));
-        return ['ok'=>false,'msg'=>'فهرست مشتری‌های نماینده قبلی دریافت نشد؛ تغییر نام انجام نشد.'];
+    $ownedByName = [];
+    for ($offset=0; $offset<100000; $offset+=1000) {
+        $usersResult = yazidPasarGuardRequest($session, 'GET', '/api/users', ['admin'=>$oldUsername,'limit'=>1000,'offset'=>$offset]);
+        if (empty($usersResult['ok'])) {
+            yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($newUsername));
+            return ['ok'=>false,'msg'=>'فهرست مشتری‌های نماینده قبلی دریافت نشد؛ تغییر نام انجام نشد.'];
+        }
+        $batch = (array)($usersResult['data']['users'] ?? []);
+        foreach ($batch as $user) {
+            if (!is_array($user)) continue;
+            $ownerName = (string)($user['admin']['username'] ?? $user['admin_username'] ?? '');
+            $customerName = (string)($user['username'] ?? '');
+            if ($customerName !== '' && strcasecmp($ownerName, $oldUsername) === 0) $ownedByName[$customerName] = true;
+        }
+        if (count($batch)<1000) break;
     }
-    $owned = array_values(array_filter((array)($usersResult['data']['users'] ?? []), static function($u) use ($oldUsername) {
-        return is_array($u) && strcasecmp((string)($u['admin']['username'] ?? $u['admin_username'] ?? ''), $oldUsername) === 0;
-    }));
+    $owned = array_keys($ownedByName);
+    $expectedUsers = (int)($admin['total_users'] ?? 0);
+    if ($expectedUsers > count($owned)) {
+        yazidPasarGuardRequest($session, 'DELETE', '/api/admin/'.rawurlencode($newUsername));
+        return ['ok'=>false,'msg'=>'همه مشتری‌های نماینده در پاسخ API پیدا نشدند؛ برای جلوگیری از حذف یا جابه‌جایی ناقص، تغییر نام متوقف شد.'];
+    }
     $moved = [];
-    foreach ($owned as $user) {
-        $customerName = (string)($user['username'] ?? '');
-        if ($customerName === '') continue;
+    foreach ($owned as $customerName) {
         $move = yazidPasarGuardRequest($session, 'PUT', '/api/user/'.rawurlencode($customerName).'/set_owner?admin_username='.rawurlencode($newUsername));
         if (empty($move['ok'])) {
             foreach ($moved as $movedName) yazidPasarGuardRequest($session, 'PUT', '/api/user/'.rawurlencode($movedName).'/set_owner?admin_username='.rawurlencode($oldUsername));
