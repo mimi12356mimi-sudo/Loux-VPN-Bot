@@ -77,7 +77,7 @@ function yazidResellerSalesHandle(): bool {
   }
   try {
    $pdo->prepare("INSERT INTO yazid_reseller_sales_setup_state (bot_token,admin_id,step,data_json) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE step=VALUES(step),data_json=VALUES(data_json)")->execute([$resellerBotToken,$from_id,'type','{}']);
-   sendmessage($from_id,'نوع پنل اصلی را انتخاب کن.',json_encode(['inline_keyboard'=>[[['text'=>'VPN-UI','callback_data'=>'reseller_setup_type_vpn_ui'],['text'=>'PasarGuard','callback_data'=>'reseller_setup_type_pasarguard']],[['text'=>'لغو','callback_data'=>'reseller_setup_cancel']]]],JSON_UNESCAPED_UNICODE),'HTML');
+   sendmessage($from_id,'نوع پنل اصلی را انتخاب کن. اگر قبلاً پنلی وصل کرده‌ای، همین مسیر برای ویرایش آدرس و اطلاعات ورود هم استفاده می‌شود.',json_encode(['inline_keyboard'=>[[['text'=>'VPN-UI','callback_data'=>'reseller_setup_type_vpn_ui'],['text'=>'PasarGuard','callback_data'=>'reseller_setup_type_pasarguard']],[['text'=>'🔄 ویرایش یا تعویض اتصال پنل','callback_data'=>'reseller_setup_edit']],[['text'=>'لغو','callback_data'=>'reseller_setup_cancel']]]],JSON_UNESCAPED_UNICODE),'HTML');
   } catch (Throwable $e) {
    error_log('YAZID reseller setup start failed: '.$e->getMessage());
    sendmessage($from_id,'❌ شروع تنظیم پنل انجام نشد. خطای پایگاه داده ثبت شد؛ دوباره تلاش کن.',null,'HTML');
@@ -110,6 +110,10 @@ function yazidResellerSalesHandle(): bool {
  if($isAdmin){
   $setupQ=$pdo->prepare('SELECT * FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=? LIMIT 1');$setupQ->execute([$resellerBotToken,$from_id]);$setup=$setupQ->fetch(PDO::FETCH_ASSOC);
   if($cb==='reseller_setup_cancel'){$pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$resellerBotToken,$from_id]);sendmessage($from_id,'تنظیمات لغو شد.',null,'HTML');return true;}
+  if($cb==='reseller_setup_edit'){
+   $pdo->prepare("INSERT INTO yazid_reseller_sales_setup_state (bot_token,admin_id,step,data_json) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE step=VALUES(step),data_json=VALUES(data_json)")->execute([$resellerBotToken,$from_id,'type','{}']);
+   sendmessage($from_id,'برای ویرایش اتصال، نوع پنل را انتخاب کن؛ سپس آدرس، آدرس ورود مشتری و نام کاربری و رمز جدید را وارد کن.',json_encode(['inline_keyboard'=>[[['text'=>'VPN-UI','callback_data'=>'reseller_setup_type_vpn_ui'],['text'=>'PasarGuard','callback_data'=>'reseller_setup_type_pasarguard']],[['text'=>'لغو','callback_data'=>'reseller_setup_cancel']]]],JSON_UNESCAPED_UNICODE),'HTML');return true;
+  }
   if(preg_match('/^reseller_setup_type_(vpn_ui|pasarguard)$/',$cb,$tm)){
    $data=['panel_type'=>$tm[1]];$pdo->prepare('UPDATE yazid_reseller_sales_setup_state SET step=?,data_json=? WHERE bot_token=? AND admin_id=?')->execute(['panel_url',json_encode($data,JSON_UNESCAPED_UNICODE),$resellerBotToken,$from_id]);
    sendmessage($from_id,'آدرس پنل اصلی را بفرست.',null,'HTML');return true;
