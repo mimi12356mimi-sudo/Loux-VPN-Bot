@@ -41,7 +41,7 @@ function yazidResellerSalesSendPayment(int $chatId, array $order, array $card): 
  sendmessage($chatId,$message,json_encode($keyboard,JSON_UNESCAPED_UNICODE),'HTML');
 }
 function yazidResellerSalesHandle(): bool {
- global $pdo,$ApiToken,$from_id,$text,$datain,$update,$message_id,$admin_ids,$admin_idsmain,$APIKEY;
+ global $pdo,$ApiToken,$from_id,$text,$datain,$update,$message_id,$admin_ids,$admin_idsmain,$APIKEY,$textbotlang;
  if(!isset($pdo)||!isset($from_id)) return false;
  $resellerBotToken = (isset($ApiToken) && is_string($ApiToken) && $ApiToken !== '') ? $ApiToken : (string)($APIKEY ?? '');
  if($resellerBotToken === '') return false;
@@ -185,6 +185,17 @@ function yazidResellerSalesHandle(): bool {
   yazidResellerSalesSendPayment((int)$from_id,$randomOrder,$cards[0]);return true;
  }
  $stateQ=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE bot_token=? AND user_id=? AND status IN ('username','password','receipt') ORDER BY id DESC LIMIT 1");$stateQ->execute([$resellerBotToken,$from_id]);$draft=$stateQ->fetch(PDO::FETCH_ASSOC);
+ if($draft && $incoming!=='' && $incoming!=='/cancel'){
+  $mainMenuLabels=['بازگشت','منوی اصلی','🛍 خرید پنل نمایندگی'];
+  foreach(['sell','extend','userTest','purchasedServices','accountWallet','support','help','affiliates','tariffList','agentPanel','requestAgent'] as $menuKey){
+   if(isset($textbotlang['textbot'][$menuKey])) $mainMenuLabels[]=(string)$textbotlang['textbot'][$menuKey];
+  }
+  $normalizedMenuLabels=array_map('yazidNormalizeReplyMenuLabel',$mainMenuLabels);
+  if(in_array($normalizedIncoming,$normalizedMenuLabels,true)){
+   $pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE id=?")->execute([$draft['id']]);
+   return false;
+  }
+ }
  if($cb==='backuser' && $draft){$pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE id=?")->execute([$draft['id']]);return false;}
  if($incoming==='/cancel'&&$draft){$pdo->prepare("UPDATE yazid_reseller_sales_orders SET status='cancelled' WHERE id=?")->execute([$draft['id']]);sendmessage($from_id,'سفارش لغو شد.',null,'HTML');return true;}
  if($draft&&$draft['status']==='username'&&$incoming!==''){
