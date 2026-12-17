@@ -49,9 +49,27 @@ if (is_array($keyboardLayout) && isset($keyboardLayout['keyboard']) && is_array(
 }
 require_once __DIR__ . '/vpnbot/Default/reseller_sales.php';
 yazidResellerSalesEnsure($pdo);
-$menuDisabled=[];
-try{$mv=$pdo->prepare('SELECT button_key FROM yazid_main_menu_visibility WHERE bot_token=? AND enabled=0');$mv->execute([$ApiToken]);$menuDisabled=array_fill_keys(array_map('strval',$mv->fetchAll(PDO::FETCH_COLUMN)),true);}catch(Throwable $e){}
-$rp=$pdo->prepare('SELECT menu_enabled FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1');$rp->execute([$ApiToken]);$showResellerSales=(int)$rp->fetchColumn()===1&&!isset($menuDisabled['text_reseller_sales']);
+// The main bot config defines APIKEY; ApiToken is only present in some legacy
+// customer runtimes. Use the same token resolution as the reseller handler.
+$menuBotToken = (isset($ApiToken) && is_string($ApiToken) && $ApiToken !== '')
+    ? $ApiToken
+    : (string) ($APIKEY ?? '');
+$menuDisabled = [];
+try {
+    $mv = $pdo->prepare('SELECT button_key FROM yazid_main_menu_visibility WHERE bot_token=? AND enabled=0');
+    $mv->execute([$menuBotToken]);
+    $menuDisabled = array_fill_keys(array_map('strval', $mv->fetchAll(PDO::FETCH_COLUMN)), true);
+} catch (Throwable $e) {
+    error_log('YAZID main menu visibility lookup failed: ' . $e->getMessage());
+}
+$showResellerSales = false;
+try {
+    $rp = $pdo->prepare('SELECT menu_enabled FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1');
+    $rp->execute([$menuBotToken]);
+    $showResellerSales = (int) $rp->fetchColumn() === 1 && !isset($menuDisabled['text_reseller_sales']);
+} catch (Throwable $e) {
+    error_log('YAZID reseller menu lookup failed: ' . $e->getMessage());
+}
 if(!$showResellerSales){foreach($keyboardRows as $r=>$row){$keyboardRows[$r]=array_values(array_filter(is_array($row)?$row:[],static fn($button)=>!is_array($button)||($button['text']??'')!=='text_reseller_sales'));if(!$keyboardRows[$r])unset($keyboardRows[$r]);}$keyboardRows=array_values($keyboardRows);}
 foreach($keyboardRows as $r=>$row){$keyboardRows[$r]=array_values(array_filter($row,static fn($button)=>!is_array($button)||!isset($menuDisabled[(string)($button['text']??'')])));if(!$keyboardRows[$r])unset($keyboardRows[$r]);}$keyboardRows=array_values($keyboardRows);
 $agentPanelAllowed = $users['agent'] != "f";
