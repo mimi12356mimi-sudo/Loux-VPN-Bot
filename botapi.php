@@ -408,17 +408,14 @@ function applyDefaultButtonStyleToMarkup($replyMarkup)
 
                 $callback = isset($button['callback_data']) && is_scalar($button['callback_data'])
                     ? (string) $button['callback_data'] : '';
-                $isMainMenu = $keyboardType === 'inline' && in_array($callback, $mainMenuActions, true);
-                if ($isMainMenu) {
-                    unset($button['style']);
+                // Explicit per-button style from the keyboard editor is honored.
+                // The separate Button Colors page may override it by identity.
+                $style = $styles[$identity] ?? ($legacyIdentity !== '' ? ($styles[$legacyIdentity] ?? null) : null);
+                if ($style === null) $style = $button['style'] ?? 'primary';
+                if (in_array($style, ['primary', 'success', 'danger'], true)) {
+                    $button['style'] = $style;
                 } else {
-                    $style = $styles[$identity] ?? ($legacyIdentity !== '' ? ($styles[$legacyIdentity] ?? null) : null);
-                    if ($style === null) $style = 'primary';
-                    if (in_array($style, ['primary', 'success', 'danger'], true)) {
-                        $button['style'] = $style;
-                    } else {
-                        unset($button['style']);
-                    }
+                    unset($button['style']);
                 }
 
                 $original = $wasString ? ['text' => $markup[$markupKey][$rowKey][$buttonKey]] : $markup[$markupKey][$rowKey][$buttonKey];
