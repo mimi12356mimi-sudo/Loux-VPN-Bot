@@ -13,23 +13,6 @@ requireApiTokenOrAdminSession(getallheaders());
 
 $textbotlang = languagechange();
 
-$stylesMigrationDone = config_get('setting', 'keyboard_style_neutral_migrated', '0');
-if ((string) $stylesMigrationDone !== '1') {
-    $storedKeyboard = json_decode(config_get('setting', 'keyboardmain') ?? '', true);
-    if (is_array($storedKeyboard) && isset($storedKeyboard['keyboard']) && is_array($storedKeyboard['keyboard'])) {
-        foreach ($storedKeyboard['keyboard'] as &$storedRow) {
-            if (!is_array($storedRow)) continue;
-            foreach ($storedRow as &$storedButton) {
-                if (is_array($storedButton)) unset($storedButton['style']);
-            }
-            unset($storedButton);
-        }
-        unset($storedRow);
-        config_set('setting', 'keyboardmain', json_encode($storedKeyboard, JSON_UNESCAPED_UNICODE));
-    }
-    config_set('setting', 'keyboard_style_neutral_migrated', '1');
-}
-
 $keyboardmain = json_decode(config_get('setting', 'keyboardmain') ?? '', true);
 if (!is_array($keyboardmain) || !isset($keyboardmain['keyboard']) || !is_array($keyboardmain['keyboard'])) {
     $keyboardmain = ['keyboard' => []];
