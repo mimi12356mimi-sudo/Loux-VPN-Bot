@@ -90,18 +90,18 @@ function yazidResellerSalesHandle(): bool {
   }
   if($setup && str_starts_with((string)$setup['step'],'pkg_') && $incoming!==''){
    if($incoming==='/cancel'){$pdo->prepare('DELETE FROM yazid_reseller_sales_setup_state WHERE bot_token=? AND admin_id=?')->execute([$resellerBotToken,$from_id]);sendmessage($from_id,'ساخت بسته لغو شد.',null,'HTML');return true;}
-   $data=json_decode((string)$setup['data_json'],true)?:[];$step=(string)$setup['step'];
+   $data=json_decode((string)$setup['data_json'],true)?:[];$step=(string)$setup['step'];$numberInput=strtr($incoming,['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9']);
    if($step==='pkg_title'){
     $title=trim($incoming);if($title===''||mb_strlen($title)>120){sendmessage($from_id,'نام بسته باید بین ۱ تا ۱۲۰ حرف باشد.',null,'HTML');return true;}
     $data['title']=$title;$next='pkg_quota';$prompt='حجم بسته را به گیگابایت بفرست (مثلاً ۳۰).';
    }elseif($step==='pkg_quota'){
-    $v=(int)$incoming;if($v<1||$v>100000){sendmessage($from_id,'حجم معتبر نیست؛ عدد گیگابایت را بفرست.',null,'HTML');return true;}
+    $v=(int)$numberInput;if(!preg_match('/^[0-9]+$/',$numberInput)||$v<1||$v>100000){sendmessage($from_id,'حجم معتبر نیست؛ عدد گیگابایت را بفرست.',null,'HTML');return true;}
     $data['quota_gb']=$v;$next='pkg_price';$prompt='قیمت بسته را به تومان بفرست.';
    }elseif($step==='pkg_price'){
-    $v=(int)preg_replace('/[^0-9]/','',$incoming);if($v<1){sendmessage($from_id,'قیمت باید بیشتر از صفر باشد.',null,'HTML');return true;}
+    $v=(int)preg_replace('/[^0-9]/','',$numberInput);if($v<1){sendmessage($from_id,'قیمت باید بیشتر از صفر باشد.',null,'HTML');return true;}
     $data['price']=$v;$next='pkg_days';$prompt='مدت بسته را به روز به‌ازای هر گیگابایت بفرست. مثال: برای ۳۰ گیگ و ۳۰ روز، عدد ۱. برای بدون محدودیت زمانی عدد ۰.';
    }elseif($step==='pkg_days'){
-    $v=(int)$incoming;if($v<0||$v>3650){sendmessage($from_id,'مدت معتبر نیست؛ عدد روز به‌ازای هر گیگ را بفرست.',null,'HTML');return true;}
+    $v=(int)$numberInput;if(!preg_match('/^[0-9]+$/',$numberInput)||$v<0||$v>3650){sendmessage($from_id,'مدت معتبر نیست؛ عدد روز به‌ازای هر گیگ را بفرست.',null,'HTML');return true;}
     $inbounds=json_decode((string)$panel['inbound_ids'],true)?:[];if(!$inbounds){sendmessage($from_id,'هیچ محدوده مجازی برای این پنل ثبت نشده؛ اتصال را دوباره تنظیم کن.',null,'HTML');return true;}
     $maxUsers=($panel['panel_type']==='pasarguard')?10:0;
     $pdo->prepare('INSERT INTO yazid_reseller_sales_packages (bot_token,title,quota_gb,price,inbound_ids,max_users,days_per_gb,min_create_gb,min_add_gb,enabled) VALUES (?,?,?,?,?,?,?,?,?,1)')->execute([$resellerBotToken,$data['title'],$data['quota_gb'],$data['price'],json_encode($inbounds),$maxUsers,$v,1,1]);
