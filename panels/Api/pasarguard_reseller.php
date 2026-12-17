@@ -7,7 +7,7 @@ function yazidPasarGuardRequest(array $session,string $method,string $path,array
  if($method==='GET'&&$data)$url.='?'.http_build_query($data);
  $headers=['Accept: application/json','Authorization: Bearer '.(string)($session['token']??'')];
  $ch=curl_init($url);$opts=[CURLOPT_RETURNTRANSFER=>true,CURLOPT_HTTPHEADER=>$headers,CURLOPT_CONNECTTIMEOUT=>10,CURLOPT_TIMEOUT=>30,CURLOPT_FOLLOWLOCATION=>false];
- if(in_array($method,['POST','PUT','PATCH'],true)){$opts[CURLOPT_CUSTOMREQUEST]=$method;$opts[CURLOPT_POSTFIELDS]=json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);$headers[]='Content-Type: application/json';$opts[CURLOPT_HTTPHEADER]=$headers;}
+ if(in_array($method,['POST','PUT','PATCH','DELETE'],true)){$opts[CURLOPT_CUSTOMREQUEST]=$method;if(in_array($method,['POST','PUT','PATCH'],true)){$opts[CURLOPT_POSTFIELDS]=json_encode($data,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);$headers[]='Content-Type: application/json';$opts[CURLOPT_HTTPHEADER]=$headers;}}
  curl_setopt_array($ch,$opts);$body=curl_exec($ch);$error=curl_error($ch);$code=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);curl_close($ch);$json=is_string($body)?json_decode($body,true):null;
  if($body===false||$code<200||$code>=300||!is_array($json))return ['ok'=>false,'msg'=>$error!==''?$error:('PasarGuard HTTP '.$code.': '.(is_array($json)?json_encode($json,JSON_UNESCAPED_UNICODE):(string)$body))];
  return ['ok'=>true,'data'=>$json,'http_code'=>$code];
