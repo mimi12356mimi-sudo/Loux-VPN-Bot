@@ -63,7 +63,7 @@ if ($method == "POST" && is_array($keyboard)) {
     ], JSON_UNESCAPED_UNICODE);
     exit;
 } else {
-    $keyboardmain = '{"keyboard":[[{"text":"text_sell"},{"text":"text_usertest"}],[{"text":"accountwallet"},{"text":"text_Purchased_services"}],[{"text":"text_help"},{"text":"text_support"}],[{"text":"text_requestagent"},{"text":"text_agentpanel"}]]}';
+    $keyboardmain = '{"keyboard":[[{"text":"text_sell"},{"text":"text_usertest"}],[{"text":"accountwallet"},{"text":"text_Purchased_services"}],[{"text":"text_help"},{"text":"text_support"}],[{"text":"text_requestagent"},{"text":"text_agentpanel"}],[{"text":"📂 پنل‌های من"}]]}';
     $action = filter_input(INPUT_GET, 'action');
     if ($action === "reaset") {
         csrf_check_get();
