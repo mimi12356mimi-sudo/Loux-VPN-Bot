@@ -26,6 +26,7 @@ $keyboarddate = [
     'text_Admin' => ['text' => '🛠 پنل مدیریت', 'callback_data' => 'admin', 'style' => 'primary'],
 ];
 if ($showResellerSales) { $keyboarddate['text_reseller_sales'] = ['text' => '🛍 خرید پنل نمایندگی', 'callback_data' => 'reseller_buy', 'style' => 'success']; }
+try { $mine=$pdo->prepare("SELECT 1 FROM yazid_reseller_sales_orders WHERE bot_token=? AND user_id=? AND status='approved' LIMIT 1"); $mine->execute([$ApiToken,(int)$from_id]); if($mine->fetchColumn()) $keyboarddate['text_my_reseller_panels']=['text'=>'📂 پنل‌های من','callback_data'=>'reseller_my_panels','style'=>'primary']; } catch(Throwable $e) { error_log('YAZID reseller customer menu: '.$e->getMessage()); }
 $list_admin = select("botsaz", "*", "bot_token", $ApiToken, "select");
 $admin_idsmain = select("admin", "id_admin", "rule", "administrator", "FETCH_COLUMN");
 $admin_ids_decoded = json_decode($list_admin['admin_ids'] ?? '[]', true);
