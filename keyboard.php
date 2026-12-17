@@ -142,7 +142,9 @@ if ($useInlineMain && $inlineMainReady && !empty($keyboardRows)) {
             if ($keyboard['text'] == "text_about") {
                 $trace_keyboard[$key][$keyboard_key]['callback_data'] = "aboutbot";
             }
-            $trace_keyboard[$key][$keyboard_key]['style'] = 'primary';
+            if (!in_array(($trace_keyboard[$key][$keyboard_key]['style'] ?? ''), ['primary', 'success', 'danger'], true)) {
+                $trace_keyboard[$key][$keyboard_key]['style'] = 'primary';
+            }
         }
     }
     if ($admin_idss != 0 && !isset($menuDisabled['text_Admin'])) {
