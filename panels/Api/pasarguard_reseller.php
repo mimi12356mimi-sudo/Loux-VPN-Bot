@@ -125,7 +125,7 @@ function yazidPasarGuardDeleteReseller(array $session, string $username): array
 /** Change a reseller's login. PasarGuard usernames are immutable, so a rename
  * creates the replacement admin, moves only the old reseller's users, then
  * removes the old admin. Any transfer failure is rolled back where possible. */
-function yazidPasarGuardChangeResellerCredentials(array $session, string $oldUsername, string $newUsername, string $newPassword): array
+function yazidPasarGuardChangeResellerCredentials(array $session, string $oldUsername, string $oldPassword, string $newUsername, string $newPassword): array
 {
     $listed = yazidPasarGuardRequest($session, 'GET', '/api/admins', ['search'=>$oldUsername,'limit'=>1000]);
     if (empty($listed['ok'])) return $listed;
@@ -138,7 +138,10 @@ function yazidPasarGuardChangeResellerCredentials(array $session, string $oldUse
         $changed = yazidPasarGuardRequest($session, 'PUT', '/api/admin/'.rawurlencode($oldUsername), ['password'=>$newPassword]);
         if (empty($changed['ok'])) return $changed;
         $probe = yazidPasarGuardLogin(['url_panel'=>$session['base'],'username_panel'=>$newUsername,'password_panel'=>$newPassword]);
-        if (empty($probe['ok'])) return ['ok'=>false,'msg'=>'PasarGuard تغییر رمز را پذیرفت اما ورود با رمز جدید تأیید نشد: '.(string)($probe['msg'] ?? '')];
+        if (empty($probe['ok'])) {
+            $rollback=yazidPasarGuardRequest($session,'PUT','/api/admin/'.rawurlencode($oldUsername),['password'=>$oldPassword]);
+            return ['ok'=>false,'msg'=>'ورود با رمز جدید تأیید نشد؛ '.(!empty($rollback['ok'])?'رمز قبلی بازگردانده شد.':'بازگردانی رمز قبلی ناموفق بود؛ مدیر باید پنل را بررسی کند.')];
+        }
         yazidPasarGuardLogout($probe);
         return ['ok'=>true,'username'=>$newUsername];
     }
