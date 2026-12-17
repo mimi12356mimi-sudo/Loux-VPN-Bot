@@ -17,16 +17,9 @@ if (!is_array($styles)) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check_post();
-    $mainMenuActions = [
-        'callback:buy', 'callback:account', 'callback:Tariff_list',
-        'callback:wheel_luck', 'callback:affiliatesbtn', 'callback:extendbtn',
-        'callback:supportbtns', 'callback:backorder', 'callback:helpbtns',
-        'callback:usertestbtn', 'callback:agentpanel', 'callback:requestagent'
-    ];
     foreach ((array) ($_POST['styles'] ?? []) as $formKey => $style) {
         $key = $_POST['button_keys'][$formKey] ?? '';
         if (!is_string($key) || !isset($catalog[$key]) || !in_array(($catalog[$key]['keyboard'] ?? ''), ['inline', 'reply'], true)) continue;
-        if (in_array($key, $mainMenuActions, true) || preg_match('/^callback:([^|]+)\\|text:/', $key, $match) && in_array('callback:' . $match[1], $mainMenuActions, true)) continue;
         $style = is_string($style) ? $style : 'primary';
         if (in_array($style, ['default', 'primary', 'success', 'danger'], true)) $styles[$key] = $style;
     }
@@ -66,7 +59,7 @@ include __DIR__ . '/inc/layout_head.php';
     <h2 style="margin-top:0"><?= $isFa ? 'مدیریت رنگ تک‌تک دکمه‌ها' : 'Manage every button individually' ?></h2>
     <p class="field-hint">
       <?= $isFa
-        ? 'دکمه‌های Inline و کیبورد معمولی هنگام ارسال شناسایی می‌شوند. منوی موردنظر را در ربات باز کن و صفحه را تازه‌سازی کن؛ سپس برای هر دکمه رنگ آبی، سبز یا قرمز را جداگانه ذخیره کن. رنگ HEX دلخواه در تلگرام قابل اعمال نیست.'
+        ? 'همه دکمه‌هایی که در منوهای ربات باز شوند اینجا ثبت می‌شوند. منوهای ربات را یک‌بار باز کن و صفحه را تازه‌سازی کن. دکمه‌های بخش‌های داخلی آبی می‌مانند و رنگ منوی اصلی را از همین‌جا تنظیم کن. رنگ HEX دلخواه در تلگرام پشتیبانی نمی‌شود.'
         : 'Inline buttons are discovered automatically when sent. Open the relevant bot menu, then refresh this page. Each inline button style is saved independently. Telegram supports preset colors, not arbitrary HEX values.' ?>
     </p>
     <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:.85rem;align-items:center">
@@ -112,15 +105,7 @@ include __DIR__ . '/inc/layout_head.php';
           <?php foreach ($visible as $key => $button):
             $label = (string) ($button['text'] ?? '');
             $kind = (string) ($button['keyboard'] ?? 'inline');
-            $mainMenuActions = [
-                'callback:buy', 'callback:account', 'callback:Tariff_list',
-                'callback:wheel_luck', 'callback:affiliatesbtn', 'callback:extendbtn',
-                'callback:supportbtns', 'callback:backorder', 'callback:helpbtns',
-                'callback:usertestbtn', 'callback:agentpanel', 'callback:requestagent'
-            ];
-            $isMainMenu = in_array((string) $key, $mainMenuActions, true)
-                || (preg_match('/^callback:([^|]+)\\|text:/', (string) $key, $match) && in_array('callback:' . $match[1], $mainMenuActions, true));
-            $selected = $isMainMenu ? 'default' : ($styles[$key] ?? 'primary');
+            $selected = $styles[$key] ?? 'primary';
             $formKey = substr(hash('sha256', (string) $key), 0, 24);
           ?>
             <tr>
@@ -129,17 +114,13 @@ include __DIR__ . '/inc/layout_head.php';
               <td style="max-width:320px;white-space:normal"><code style="font-size:.72rem;overflow-wrap:anywhere"><?= htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8') ?></code></td>
                       <td style="min-width:190px">
                 <?php if (in_array($kind, ['inline', 'reply'], true)): ?>
-                  <?php if ($isMainMenu): ?>
-                    <span class="tag tag-info"><?= $isFa ? 'منوی اصلی؛ بدون رنگ' : 'Main menu; no color' ?></span>
-                  <?php else: ?>
-                    <input type="hidden" name="button_keys[<?= $formKey ?>]" value="<?= htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8') ?>">
-                    <select class="select" name="styles[<?= $formKey ?>]">
-                      <option value="default" <?= $selected === 'default' ? 'selected' : '' ?>><?= $isFa ? 'پیش‌فرض تلگرام' : 'Telegram default' ?></option>
-                      <option value="primary" <?= $selected === 'primary' ? 'selected' : '' ?>><?= $isFa ? 'آبی' : 'Blue' ?></option>
-                      <option value="success" <?= $selected === 'success' ? 'selected' : '' ?>><?= $isFa ? 'سبز' : 'Green' ?></option>
-                      <option value="danger" <?= $selected === 'danger' ? 'selected' : '' ?>><?= $isFa ? 'قرمز' : 'Red' ?></option>
-                    </select>
-                  <?php endif; ?>
+                  <input type="hidden" name="button_keys[<?= $formKey ?>]" value="<?= htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8') ?>">
+                  <select class="select" name="styles[<?= $formKey ?>]">
+                    <option value="default" <?= $selected === 'default' ? 'selected' : '' ?>><?= $isFa ? 'پیش‌فرض تلگرام' : 'Telegram default' ?></option>
+                    <option value="primary" <?= $selected === 'primary' ? 'selected' : '' ?>><?= $isFa ? 'آبی' : 'Blue' ?></option>
+                    <option value="success" <?= $selected === 'success' ? 'selected' : '' ?>><?= $isFa ? 'سبز' : 'Green' ?></option>
+                    <option value="danger" <?= $selected === 'danger' ? 'selected' : '' ?>><?= $isFa ? 'قرمز' : 'Red' ?></option>
+                  </select>
                 <?php else: ?>
                   <span class="field-hint"><?= $isFa ? 'نوع دکمه پشتیبانی نمی‌شود.' : 'Unsupported button type.' ?></span>
                 <?php endif; ?>
