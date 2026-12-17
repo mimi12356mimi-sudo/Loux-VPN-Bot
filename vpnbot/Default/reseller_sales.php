@@ -34,6 +34,22 @@ function yazidResellerSalesNotify(string $token,int $chatId,string $message): vo
  curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>['chat_id'=>$chatId,'text'=>$message,'parse_mode'=>'HTML'],CURLOPT_CONNECTTIMEOUT=>8,CURLOPT_TIMEOUT=>20]);
  curl_exec($ch);curl_close($ch);
 }
+
+function yazidResellerSalesBuyerIdentity(PDO $pdo, string $token, string $userId): array {
+ $identity=['username'=>'بدون یوزرنیم','name'=>'','id'=>$userId];
+ try {
+  $q=$pdo->prepare('SELECT username,namecustom,number FROM user WHERE id=? LIMIT 1');
+  $q->execute([$userId]);$row=$q->fetch(PDO::FETCH_ASSOC)?:[];
+  $username=trim((string)($row['username']??''));
+  if($username!==''&&!in_array(strtolower($username),['none','null','0','-'],true))$identity['username']='@'.ltrim($username,'@');
+  $name=trim((string)($row['namecustom']??''));
+  if($name!==''&&!in_array(strtolower($name),['none','null','0','-'],true))$identity['name']=$name;
+ } catch(Throwable $e){error_log('YAZID reseller buyer identity DB lookup: '.$e->getMessage());}
+ if($identity['username']==='بدون یوزرنیم'){
+  try{$chat=telegram('getChat',['chat_id'=>(int)$userId],$token);$u=trim((string)($chat['result']['username']??''));if(!empty($chat['ok'])&&$u!=='')$identity['username']='@'.ltrim($u,'@');$first=trim((string)($chat['result']['first_name']??''));$last=trim((string)($chat['result']['last_name']??''));if($identity['name']==='')$identity['name']=trim($first.' '.$last);}catch(Throwable $e){error_log('YAZID reseller buyer identity Telegram lookup: '.$e->getMessage());}
+ }
+ return $identity;
+}
 function yazidResellerSalesProtectPassword(string $password, string $token): string {
  if(!function_exists('openssl_encrypt')) return $password;
  $key=hash('sha256','YAZID-RESELLER-CREDENTIAL|'.$token,true);
@@ -152,7 +168,7 @@ function yazidResellerSalesHandle(): bool {
  if($isAdmin && $incoming==='👥 مدیریت خریداران نمایندگی'){
   $q=$pdo->prepare("SELECT id,user_id,package_title,quota_gb,panel_username,status,reviewed_at FROM yazid_reseller_sales_orders WHERE bot_token=? AND status IN ('approved','removed') ORDER BY id DESC LIMIT 50");$q->execute([$resellerBotToken]);$buyers=$q->fetchAll(PDO::FETCH_ASSOC);
   $kb=['inline_keyboard'=>[]];$lines=['👥 <b>مدیریت خریداران نمایندگی</b>'];
-  foreach($buyers as $b){$buyerUsername='بدون یوزرنیم';try{$uq=$pdo->prepare('SELECT username FROM user WHERE id=? LIMIT 1');$uq->execute([(int)$b['user_id']]);$candidate=(string)$uq->fetchColumn();if($candidate!=='')$buyerUsername='@'.ltrim($candidate,'@');}catch(Throwable $e){}$lines[]='#'.(int)$b['id'].' — خریدار: '.htmlspecialchars($buyerUsername,ENT_QUOTES,'UTF-8').' — آیدی: <code>'.(int)$b['user_id'].'</code> — پنل: '.htmlspecialchars((string)($b['panel_username']??'حذف‌شده'),ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)$b['status'],ENT_QUOTES,'UTF-8');if($b['status']==='approved')$kb['inline_keyboard'][]=[['text'=>'مدیریت '.$b['panel_username'],'callback_data'=>'reseller_customer_'.$b['id']]];}
+  foreach($buyers as $b){$identity=yazidResellerSalesBuyerIdentity($pdo,(string)$resellerBotToken,(string)$b['user_id']);$lines[]='#'.(int)$b['id'].' — نام: '.htmlspecialchars($identity['name']!==''?$identity['name']:'ثبت‌نشده',ENT_QUOTES,'UTF-8').' — یوزرنیم: '.htmlspecialchars($identity['username'],ENT_QUOTES,'UTF-8').' — آیدی: <code>'.htmlspecialchars((string)$identity['id'],ENT_QUOTES,'UTF-8').'</code> — پنل: '.htmlspecialchars((string)($b['panel_username']??'حذف‌شده'),ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)$b['status'],ENT_QUOTES,'UTF-8');if($b['status']==='approved')$kb['inline_keyboard'][]=[['text'=>'مدیریت '.$b['panel_username'].' | '.$identity['username'],'callback_data'=>'reseller_customer_'.$b['id']]];}
   if(!$buyers)$lines[]='هنوز خرید تأییدشده‌ای ثبت نشده است.';
   $kb['inline_keyboard'][]=[['text'=>'↩️ بازگشت','callback_data'=>'backuser']];
   sendmessage($from_id,implode("\n",$lines),json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
@@ -160,14 +176,14 @@ function yazidResellerSalesHandle(): bool {
  if($isAdmin && preg_match('/^reseller_customer_(\\d+)$/',$cb,$cm)){
   $q=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND status='approved' LIMIT 1");$q->execute([(int)$cm[1],$resellerBotToken]);$order=$q->fetch(PDO::FETCH_ASSOC);
   if(!$order||!$panel){sendmessage($from_id,'سفارش یا اتصال پنل پیدا نشد.',null,'HTML');return true;}
-  $gb=1073741824;
+  $gb=1073741824;$buyerIdentity=yazidResellerSalesBuyerIdentity($pdo,(string)$resellerBotToken,(string)$order['user_id']);
   if(($panel['panel_type']??'vpn_ui')==='pasarguard'){
    require_once dirname(__DIR__,2).'/panels/Api/pasarguard_reseller.php';$session=yazidPasarGuardLogin(['url_panel'=>$panel['panel_url'],'username_panel'=>$panel['panel_username'],'password_panel'=>$panel['panel_password']]);
    if(empty($session['ok'])){sendmessage($from_id,'اتصال به PasarGuard ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
    try{$details=yazidPasarGuardResellerDetails($session,(string)$order['panel_username']);}finally{yazidPasarGuardLogout($session);}
    if(empty($details['ok'])){sendmessage($from_id,'دریافت اطلاعات خریدار ناموفق بود: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
    $a=$details['admin'];$usage=$details['usage'];$used=max(0,(int)($usage['used_traffic']??$a['used_traffic']??0));$quota=max(0,(int)($a['data_limit']??$usage['data_limit']??0));$users=$details['users']??[];
-   $lines=['👤 <b>مدیریت نماینده PasarGuard</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.htmlspecialchars((string)($a['status']??'نامشخص'),ENT_QUOTES,'UTF-8'),'تعداد کاربران: '.(int)($usage['total_users']??$a['total_users']??count($users)),'حجم مصرف‌شده: '.number_format($used/$gb,2).' GB','سهمیه کل: '.($quota>0?number_format($quota/$gb,2).' GB':'نامحدود'),'حجم باقی‌مانده: '.($quota>0?number_format(max(0,$quota-$used)/$gb,2).' GB':'نامحدود'),'','📋 <b>کانفیگ‌های این نماینده</b>'];
+   $lines=['👤 <b>مدیریت نماینده PasarGuard</b>','خریدار: '.htmlspecialchars($buyerIdentity['name']!==''?$buyerIdentity['name']:'ثبت‌نشده',ENT_QUOTES,'UTF-8').' — '.htmlspecialchars($buyerIdentity['username'],ENT_QUOTES,'UTF-8').' — آیدی <code>'.htmlspecialchars((string)$buyerIdentity['id'],ENT_QUOTES,'UTF-8').'</code>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.htmlspecialchars((string)($a['status']??'نامشخص'),ENT_QUOTES,'UTF-8'),'تعداد کاربران: '.(int)($usage['total_users']??$a['total_users']??count($users)),'حجم مصرف‌شده: '.number_format($used/$gb,2).' GB','سهمیه کل: '.($quota>0?number_format($quota/$gb,2).' GB':'نامحدود'),'حجم باقی‌مانده: '.($quota>0?number_format(max(0,$quota-$used)/$gb,2).' GB':'نامحدود'),'','📋 <b>کانفیگ‌های این نماینده</b>'];
    foreach(array_slice($users,0,25) as $a){$uUsed=max(0,(int)($a['used_traffic']??0));$uQuota=max(0,(int)($a['data_limit']??0));$lines[]='• '.htmlspecialchars((string)($a['username']??''),ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)($a['status']??'نامشخص'),ENT_QUOTES,'UTF-8').' — مصرف '.number_format($uUsed/$gb,2).' از '.($uQuota>0?number_format($uQuota/$gb,2).' GB':'نامحدود');}
    if(!$users)$lines[]='هنوز کانفیگی برای این نماینده ثبت نشده است.';
   }else{
@@ -176,16 +192,16 @@ function yazidResellerSalesHandle(): bool {
    if(empty($session['ok'])){sendmessage($from_id,'اتصال به VPN-UI ناموفق بود: '.htmlspecialchars((string)($session['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
    try{$details=yazidVpnUiResellerDetails($session,(string)$order['panel_username'],yazidResellerSalesRevealPassword((string)($order['password_value']??''),(string)$resellerBotToken));}finally{yazidVpnUiLogout($session);}
    if(empty($details['ok'])){sendmessage($from_id,'دریافت اطلاعات خریدار ناموفق بود: '.htmlspecialchars((string)($details['msg']??''),ENT_QUOTES,'UTF-8'),null,'HTML');return true;}
-   $u=$details['usage'];$lines=['👤 <b>مدیریت نماینده VPN-UI</b>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.(!empty($details['reseller']['enable'])?'فعال':'غیرفعال'),'تعداد کانفیگ‌ها: '.(int)$u['clients'],'حجم مصرف‌شده: '.number_format($u['used_bytes']/$gb,2).' GB','حجم کل کانفیگ‌ها: '.number_format($u['quota_bytes']/$gb,2).' GB','حجم باقی‌مانده: '.number_format($u['remaining_bytes']/$gb,2).' GB',''];
+   $u=$details['usage'];$lines=['👤 <b>مدیریت نماینده VPN-UI</b>','خریدار: '.htmlspecialchars($buyerIdentity['name']!==''?$buyerIdentity['name']:'ثبت‌نشده',ENT_QUOTES,'UTF-8').' — '.htmlspecialchars($buyerIdentity['username'],ENT_QUOTES,'UTF-8').' — آیدی <code>'.htmlspecialchars((string)$buyerIdentity['id'],ENT_QUOTES,'UTF-8').'</code>','نام کاربری: <code>'.htmlspecialchars((string)$order['panel_username'],ENT_QUOTES,'UTF-8').'</code>','وضعیت: '.(!empty($details['reseller']['enable'])?'فعال':'غیرفعال'),'تعداد کانفیگ‌ها: '.(int)$u['clients'],'حجم مصرف‌شده: '.number_format($u['used_bytes']/$gb,2).' GB','حجم کل کانفیگ‌ها: '.number_format($u['quota_bytes']/$gb,2).' GB','حجم باقی‌مانده: '.number_format($u['remaining_bytes']/$gb,2).' GB',''];
    foreach($details['accounts'] as $a){$used=max(0,(int)($a['up']??0))+max(0,(int)($a['down']??0));$total=max(0,(int)($a['totalGB']??0));$lines[]='• '.htmlspecialchars((string)($a['email']??''),ENT_QUOTES,'UTF-8').' — مصرف '.number_format($used/$gb,2).' از '.number_format($total/$gb,2).' GB — '.(!empty($a['enable'])?'فعال':'غیرفعال');}
   }
   $kb=['inline_keyboard'=>[[['text'=>'🗑 حذف نماینده و تمام کانفیگ‌های خودش','callback_data'=>'reseller_customer_delete_'.$order['id']]],[['text'=>'↩️ فهرست خریداران','callback_data'=>'reseller_customer_list']]]];
   sendmessage($from_id,implode("\n",$lines),json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
  }
  if($isAdmin && $cb==='reseller_customer_list'){
-  $q=$pdo->prepare("SELECT id,package_title,panel_username,status FROM yazid_reseller_sales_orders WHERE bot_token=? AND status IN ('approved','removed') ORDER BY id DESC LIMIT 50");$q->execute([$resellerBotToken]);$buyers=$q->fetchAll(PDO::FETCH_ASSOC);
+  $q=$pdo->prepare("SELECT id,user_id,package_title,panel_username,status FROM yazid_reseller_sales_orders WHERE bot_token=? AND status IN ('approved','removed') ORDER BY id DESC LIMIT 50");$q->execute([$resellerBotToken]);$buyers=$q->fetchAll(PDO::FETCH_ASSOC);
   $kb=['inline_keyboard'=>[]];$lines=['👥 <b>مدیریت خریداران نمایندگی</b>'];
-  foreach($buyers as $b){$buyerUsername='بدون یوزرنیم';try{$uq=$pdo->prepare('SELECT username FROM user WHERE id=? LIMIT 1');$uq->execute([(int)$b['user_id']]);$candidate=(string)$uq->fetchColumn();if($candidate!=='')$buyerUsername='@'.ltrim($candidate,'@');}catch(Throwable $e){}$lines[]='#'.(int)$b['id'].' — خریدار: '.htmlspecialchars($buyerUsername,ENT_QUOTES,'UTF-8').' — آیدی: <code>'.(int)$b['user_id'].'</code> — پنل: '.htmlspecialchars((string)($b['panel_username']??'حذف‌شده'),ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)$b['status'],ENT_QUOTES,'UTF-8');if($b['status']==='approved')$kb['inline_keyboard'][]=[['text'=>'مدیریت '.$b['panel_username'],'callback_data'=>'reseller_customer_'.$b['id']]];}
+  foreach($buyers as $b){$identity=yazidResellerSalesBuyerIdentity($pdo,(string)$resellerBotToken,(string)$b['user_id']);$lines[]='#'.(int)$b['id'].' — نام: '.htmlspecialchars($identity['name']!==''?$identity['name']:'ثبت‌نشده',ENT_QUOTES,'UTF-8').' — یوزرنیم: '.htmlspecialchars($identity['username'],ENT_QUOTES,'UTF-8').' — آیدی: <code>'.htmlspecialchars((string)$identity['id'],ENT_QUOTES,'UTF-8').'</code> — پنل: '.htmlspecialchars((string)($b['panel_username']??'حذف‌شده'),ENT_QUOTES,'UTF-8').' — '.htmlspecialchars((string)$b['status'],ENT_QUOTES,'UTF-8');if($b['status']==='approved')$kb['inline_keyboard'][]=[['text'=>'مدیریت '.$b['panel_username'].' | '.$identity['username'],'callback_data'=>'reseller_customer_'.$b['id']]];}
   if(!$buyers)$lines[]='هنوز خرید تأییدشده‌ای ثبت نشده است.';
   $kb['inline_keyboard'][]=[['text'=>'↩️ بازگشت','callback_data'=>'backuser']];
   sendmessage($from_id,implode("\n",$lines),json_encode($kb,JSON_UNESCAPED_UNICODE),'HTML');return true;
