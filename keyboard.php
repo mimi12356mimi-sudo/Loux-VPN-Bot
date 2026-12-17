@@ -52,8 +52,6 @@ yazidResellerSalesEnsure($pdo);
 $menuDisabled=[];
 try{$mv=$pdo->prepare('SELECT button_key FROM yazid_main_menu_visibility WHERE bot_token=? AND enabled=0');$mv->execute([$ApiToken]);$menuDisabled=array_fill_keys(array_map('strval',$mv->fetchAll(PDO::FETCH_COLUMN)),true);}catch(Throwable $e){}
 $rp=$pdo->prepare('SELECT menu_enabled FROM yazid_reseller_sales_panel WHERE bot_token=? AND enabled=1 LIMIT 1');$rp->execute([$ApiToken]);$showResellerSales=(int)$rp->fetchColumn()===1&&!isset($menuDisabled['text_reseller_sales']);
-$hasResellerButton=false;foreach($keyboardRows as $row){foreach(is_array($row)?$row:[] as $button){if(($button['text']??'')==='text_reseller_sales')$hasResellerButton=true;}}
-if($showResellerSales&&!$hasResellerButton)$keyboardRows[]=[['text'=>'text_reseller_sales']];
 if(!$showResellerSales){foreach($keyboardRows as $r=>$row){$keyboardRows[$r]=array_values(array_filter(is_array($row)?$row:[],static fn($button)=>!is_array($button)||($button['text']??'')!=='text_reseller_sales'));if(!$keyboardRows[$r])unset($keyboardRows[$r]);}$keyboardRows=array_values($keyboardRows);}
 foreach($keyboardRows as $r=>$row){$keyboardRows[$r]=array_values(array_filter($row,static fn($button)=>!is_array($button)||!isset($menuDisabled[(string)($button['text']??'')])));if(!$keyboardRows[$r])unset($keyboardRows[$r]);}$keyboardRows=array_values($keyboardRows);
 $agentPanelAllowed = $users['agent'] != "f";
