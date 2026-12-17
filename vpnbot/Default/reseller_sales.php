@@ -186,7 +186,7 @@ function yazidResellerSalesHandle(): bool {
   $payableRial=((int)$pkg['price']+random_int(100,999))*10;$expiresAt=date('Y-m-d H:i:s',time()+3600);
   $pdo->prepare("INSERT INTO yazid_reseller_sales_orders (bot_token,user_id,package_id,package_title,quota_gb,price,inbound_ids,max_users,days_per_gb,min_create_gb,min_add_gb,username,password_value,status,payment_amount_rial,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'invoice',?,?)")->execute([$resellerBotToken,$from_id,$pkg['id'],$pkg['title'],$pkg['quota_gb'],$pkg['price'],$pkg['inbound_ids'],$pkg['max_users'],$pkg['days_per_gb'],$pkg['min_create_gb'],$pkg['min_add_gb'],'','',$payableRial,$expiresAt]);
   $id=(int)$pdo->lastInsertId();$pdo->prepare("UPDATE yazid_reseller_sales_orders SET username=? WHERE id=?")->execute(['#'.$id,$id]);
-  $order=$pkg;$order['id']=$id;$order['payment_amount_rial']=$payableRial;yazidResellerSalesSendInvoice((int)$from_id,$order);return true;
+  $order=$pkg;$order['id']=$id;$order['package_title']=$pkg['title'];$order['payment_amount_rial']=$payableRial;yazidResellerSalesSendInvoice((int)$from_id,$order);return true;
  }
  if(preg_match('/^reseller_invoice_confirm_(\d+)$/',$cb,$m)){
   $q=$pdo->prepare("SELECT * FROM yazid_reseller_sales_orders WHERE id=? AND bot_token=? AND user_id=? AND status='invoice' LIMIT 1");$q->execute([(int)$m[1],$resellerBotToken,$from_id]);$order=$q->fetch(PDO::FETCH_ASSOC);
