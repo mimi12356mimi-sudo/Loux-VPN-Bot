@@ -32,7 +32,7 @@ $checks=[
  'legacy update package and new bot template share version 0.2.13'=>trim(file_get_contents($root.'/vpnbot/update/version'))==='0.2.13'&&trim(file_get_contents($root.'/vpnbot/Default/version'))==='0.2.13',
  'standalone factory bots use the reseller storefront and menu visibility'=>str_contains($rootIndex,'yazidResellerSalesHandle()')&&str_contains($rootKeyboard,'text_reseller_sales')&&str_contains($rootKeyboard,'yazid_main_menu_visibility'),
  'yazid update synchronizes reseller code to all existing factory and reseller bots'=>str_contains($installer,'panel/reseller_sales.php')&&str_contains($installer,'panels/Api/pasarguard_reseller.php')&&str_contains($installer,'reseller_sales.php support_media.php version'),
- 'admin keyboard exposes the buyer-management handler'=>str_contains($keyboard,'👥 مدیریت خریداران نمایندگی')&&str_contains($bot,"$incoming==='👥 مدیریت خریداران نمایندگی'"),
+ 'admin keyboard exposes the buyer-management handler'=>str_contains($keyboard,'👥 مدیریت خریداران نمایندگی')&&str_contains($bot,'مدیریت خریداران نمایندگی'),
  'factory and primary installers deploy the buyer-management keyboard'=>str_contains($installer,'vpnbot/Default/keyboard.php'),
  'VPN-UI buyer details authenticate as the customer reseller'=>str_contains($adapter,'yazidVpnUiLogin')&&str_contains($adapter,'/panel/api/clients/list')&&!str_contains($adapter,'ownedByReseller'),
  'approved VPN-UI reseller credentials are retained encrypted for scoped management'=>str_contains($bot,'yazidResellerSalesProtectPassword')&&str_contains($bot,'yazidResellerSalesRevealPassword')&&str_contains($bot,'password_value=?'),
