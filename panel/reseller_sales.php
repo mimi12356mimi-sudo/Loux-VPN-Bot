@@ -108,7 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if($panelRow['panel_type']==='pasarguard'){
      require_once __DIR__.'/../panels/Api/pasarguard_reseller.php';$session=yazidPasarGuardLogin($panelConfig);
      if(empty($session['ok']))throw new RuntimeException('ورود به PasarGuard ناموفق بود: '.($session['msg']??''));
-     try{$created=yazidPasarGuardCreateReseller($session,['username'=>$order['username'],'password'=>$order['password_value'],'allowance_gb'=>(int)$order['quota_gb'],'max_users'=>(int)$order['max_users'],'group_ids'=>json_decode($order['inbound_ids'],true)?:[]]);}finally{yazidPasarGuardLogout($session);}
+     try{$created=yazidPasarGuardCreateReseller($session,['username'=>$order['username'],'password'=>$order['password_value'],'allowance_gb'=>(int)$order['quota_gb'],'max_users'=>(int)$order['max_users'],'days_per_gb'=>(int)$order['days_per_gb'],'group_ids'=>json_decode($order['inbound_ids'],true)?:[]]);}finally{yazidPasarGuardLogout($session);}
     }else{
      require_once __DIR__.'/../panels/Api/vpn_ui.php';$session=yazidVpnUiLogin($panelConfig);
      if(empty($session['ok']))throw new RuntimeException('ورود به VPN-UI ناموفق بود: '.($session['msg']??''));
