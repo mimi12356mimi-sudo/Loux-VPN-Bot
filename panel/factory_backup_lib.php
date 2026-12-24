@@ -669,7 +669,7 @@ function yazid_factory_backup_reset(PDO $pdo, array $row, string $apiKey): array
         fclose($pipes[1]);
         fclose($pipes[2]);
         $exitCode = proc_close($process);
-        if ($exitCode !== 0 || !str_contains((string) $stdout, 'YAZID_CHILD_INIT_OK')) {
+        if ($exitCode !== 0 || !str_contains((string) $stdout, 'LOUX_CHILD_INIT_OK')) {
             error_log('YAZID factory bot reset init failed: ' . trim((string) $stderr));
             throw new RuntimeException('ساخت دیتابیس خالی ربات کامل نشد.');
         }
