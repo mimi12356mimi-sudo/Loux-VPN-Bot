@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Encrypted, customer-scoped backup/restore for standalone Factory bots. */
-const YAZID_FACTORY_BACKUP_DIR = '/var/lib/yazid-factory/backups';
+const YAZID_FACTORY_BACKUP_DIR = '/var/lib/loux-factory/backups';
 const YAZID_FACTORY_BACKUP_MAX_BYTES = 33554432;
 
 function yazid_factory_backup_table(PDO $pdo): void
@@ -35,7 +35,7 @@ function yazid_factory_backup_storage(): string
 
 function yazid_factory_backup_key(string $apiKey): string
 {
-    if ($apiKey === '') throw new RuntimeException('کلید رمزنگاری اصلی YAZID تنظیم نشده است.');
+    if ($apiKey === '') throw new RuntimeException('کلید رمزنگاری اصلی LOUX تنظیم نشده است.');
     return hash('sha256', $apiKey . '|YAZID-FACTORY-BACKUP-V1', true);
 }
 
