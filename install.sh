@@ -23,7 +23,7 @@ if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
 fi
 
 # Private GitHub repository bootstrap. Install a read-only Deploy Key before use.
-LOUX_REPO_SSH="git@github-suite:mimi12356mimi-sudo/LOUX-VPN-BOT.git"
+LOUX_REPO_SSH="git@github-suite:mimi12356mimi-sudo/Loux-VPN-Bot.git"
 LOUX_SOURCE_REPO="/opt/yazid-suite-source"
 LOUX_SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 if git -C "$LOUX_SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
@@ -392,7 +392,7 @@ LOUX_BOT_DIR="/var/www/html/louxbotconfig"
 BOT_DIR_DEFAULT="$LOUX_BOT_DIR"
 [ -d "$LEGACY_BOT_DIR" ] && [ ! -d "$LOUX_BOT_DIR" ] && BOT_DIR_DEFAULT="$LEGACY_BOT_DIR"
 CONFIG_FILE_DEFAULT="$BOT_DIR_DEFAULT/config.php"
-GIT_REPO="mimi12356mimi-sudo/LOUX-VPN-BOT"
+GIT_REPO="mimi12356mimi-sudo/Loux-VPN-Bot"
 LATEST_CACHE="/tmp/.loux_latest_version"
 IP_CACHE="/tmp/.loux_server_ip"
 
