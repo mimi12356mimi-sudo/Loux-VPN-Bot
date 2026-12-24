@@ -157,7 +157,7 @@ function yazid_factory_standalone_reset_web_credentials(PDO $parentPdo, string $
 }
 
 /**
- * Provision a customer-owned, standalone YAZID bot.
+ * Provision a customer-owned, standalone LOUX bot.
  *
  * This is deliberately separate from ybf_create(), which provisions reseller
  * bots from vpnbot/Default and enforces reseller-specific limits.
@@ -175,7 +175,7 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
     if (!isset($dbhost, $dbname, $domainhosts)
         || !preg_match('/^[A-Za-z0-9_]{1,64}$/', (string) $dbname)
         || !filter_var('https://' . (string) $domainhosts, FILTER_VALIDATE_URL)) {
-        throw new RuntimeException('تنظیمات اصلی YAZID برای ساخت ربات کامل نیست.');
+        throw new RuntimeException('تنظیمات اصلی LOUX برای ساخت ربات کامل نیست.');
     }
 
     $me = ybf_telegram('getMe', [], $token);
@@ -216,7 +216,7 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
     $duplicate = $parentPdo->prepare('SELECT id FROM yazidbot.yazid_bot_instances WHERE bot_id = ? LIMIT 1');
     $duplicate->execute([$botId]);
     if ($duplicate->fetchColumn()) {
-        throw new RuntimeException('این ربات قبلاً در YAZID ثبت شده است.');
+        throw new RuntimeException('این ربات قبلاً در LOUX ثبت شده است.');
     }
 
     $dbName = 'yazid_bot_' . $botId;
@@ -274,8 +274,8 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
         fclose($pipes[1]);
         fclose($pipes[2]);
         $exitCode = proc_close($process);
-        if ($exitCode !== 0 || !str_contains((string) $stdout, 'YAZID_CHILD_INIT_OK')) {
-            error_log('YAZID standalone child init failed: ' . trim((string) $stderr));
+        if ($exitCode !== 0 || !str_contains((string) $stdout, 'LOUX_CHILD_INIT_OK')) {
+            error_log('LOUX standalone child init failed: ' . trim((string) $stderr));
             throw new RuntimeException('ساخت جداول ربات اختصاصی ناموفق بود.');
         }
 
@@ -317,7 +317,7 @@ function yazid_factory_standalone_create(PDO $parentPdo, string $token, string $
         if ($databaseCreated) {
             try { ybf_db_helper(['action' => 'rollback', 'bot_id' => $botId]); }
             catch (Throwable $cleanupError) {
-                error_log('YAZID standalone DB rollback failed: ' . $cleanupError->getMessage());
+                error_log('LOUX standalone DB rollback failed: ' . $cleanupError->getMessage());
             }
         }
         if ($folderCreated && is_dir($target) && !is_link($target)) ybf_remove_tree($target);
