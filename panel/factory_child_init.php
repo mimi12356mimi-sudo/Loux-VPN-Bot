@@ -34,7 +34,7 @@ try {
     $adminCount = (int) $pdo->query('SELECT COUNT(*) FROM admin')->fetchColumn();
     if ($adminCount < 1) throw new RuntimeException('Child admin seed was not created');
 
-    echo "YAZID_CHILD_INIT_OK\n";
+    echo "LOUX_CHILD_INIT_OK\n";
     echo "TABLES=" . count($expectedTables) . "\n";
     echo "ADMIN_OK\n";
     echo "WEBHOOK_SECRET_OK\n";
