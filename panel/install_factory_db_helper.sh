@@ -56,7 +56,7 @@ mysql --defaults-file=/etc/mysql/debian.cnf --protocol=socket -Nse "SELECT 1" >/
 
 # Provision the lifecycle table before the web factory is opened for the first time.
 mysql --defaults-file=/etc/mysql/debian.cnf --protocol=socket "$PARENT_DB" <<'SQL'
-CREATE TABLE IF NOT EXISTS loux_bot_instances (
+CREATE TABLE IF NOT EXISTS yazid_bot_instances (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     bot_id BIGINT NOT NULL UNIQUE,
     bot_username VARCHAR(191) NOT NULL,
@@ -69,14 +69,7 @@ CREATE TABLE IF NOT EXISTS loux_bot_instances (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Preserve existing Factory instances when upgrading from the previous schema.
-SET @legacy_exists = (SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'yazid_bot_instances');
-SET @copy_sql = IF(@legacy_exists > 0,
-  'INSERT IGNORE INTO loux_bot_instances (id, bot_id, bot_username, admin_id, db_name, folder, token_cipher, webhook_secret, status, created_at) SELECT id, bot_id, bot_username, admin_id, db_name, folder, token_cipher, webhook_secret, status, created_at FROM yazid_bot_instances',
-  'SELECT 1');
-PREPARE loux_copy_stmt FROM @copy_sql;
-EXECUTE loux_copy_stmt;
-DEALLOCATE PREPARE loux_copy_stmt;
+-- Compatibility view: new LOUX helper code and legacy Suite routines share one registry.\nCREATE OR REPLACE VIEW loux_bot_instances AS SELECT * FROM yazid_bot_instances;
 SQL
 
 install -d -o www-data -g www-data -m 0700 /var/lib/loux-factory/backups
