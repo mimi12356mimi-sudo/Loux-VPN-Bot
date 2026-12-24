@@ -57,8 +57,8 @@ try:
     if not re.fullmatch(r"[1-9][0-9]{4,14}", bot_id):
         fail("Invalid bot ID")
 
-    db = "loux_bot_" + bot_id
-    legacy_db = "yazid_bot_" + bot_id
+    db = "yazid_bot_" + bot_id
+    legacy_db = "loux_bot_" + bot_id
     # Prefer the exact migrated registry name; older customer schemas keep their
     # original database name until a separately verified migration is performed.
     registered_db = run_sql(
