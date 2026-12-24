@@ -1,12 +1,12 @@
-name: YAZID fresh-install validation
+name: LOUX fresh-install validation
 
 on:
   pull_request:
     branches:
-      - dev/yazid-customization
+      - dev/loux-customization
   push:
     branches:
-      - dev/yazid-customization
+      - dev/loux-customization
       - fix/webhook-startup-order-and-install-verification
 
 jobs:
@@ -23,10 +23,10 @@ jobs:
           s = Path("install.sh").read_text()
           start = s.index('run_step "Starting Apache" "systemctl enable apache2 && systemctl restart apache2"')
           tables = s.index('run_step "Initializing database tables"', start)
-          helper = s.index('Installing YAZID factory database helper', tables)
+          helper = s.index('Installing LOUX factory database helper', tables)
           endpoint = s.index('Checking HTTPS webhook endpoint', helper)
           verify = s.index('Verifying Telegram webhook', endpoint)
-          success = s.index('MESSAGE="✅ YAZID VPN bot is installed!', verify)
+          success = s.index('MESSAGE="✅ LOUX VPN bot is installed!', verify)
           mark = s.index('mark_phase WEBHOOK', success)
           assert start < tables < helper < endpoint < verify < success < mark
           assert 'setWebhook' not in s[start:tables]
