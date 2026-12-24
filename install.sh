@@ -387,7 +387,7 @@ function self_update_script() {
 self_update_script "$@"
 
 # ── Repo / paths ─────────────────────────────────────────────
-LEGACY_BOT_DIR="/var/www/html/mirzaprobotconfig"
+LEGACY_BOT_DIR="/var/www/html/yazidbotconfig"
 LOUX_BOT_DIR="/var/www/html/louxbotconfig"
 BOT_DIR_DEFAULT="$LOUX_BOT_DIR"
 [ -d "$LEGACY_BOT_DIR" ] && [ ! -d "$LOUX_BOT_DIR" ] && BOT_DIR_DEFAULT="$LEGACY_BOT_DIR"
