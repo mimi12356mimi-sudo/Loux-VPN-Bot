@@ -7,8 +7,8 @@ export LOUX_INSTALLER_STATE_DIR="$TMP/state"
 export LOUX_INSTALLER_STATE_FILE="$TMP/state/progress.tsv"
 export LOUX_INSTALLER_LOG="$TMP/installer.log"
 export LOUX_INSTALLER_LOCK="$TMP/installer.lock"
-# shellcheck source=../scripts/yazid-installer/core.sh
-source "$ROOT/scripts/yazid-installer/core.sh"
+# shellcheck source=../scripts/loux-installer/core.sh
+source "$ROOT/scripts/loux-installer/core.sh"
 
 installer_init
 installer_set_phase preflight done 0
