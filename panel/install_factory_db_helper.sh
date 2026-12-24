@@ -6,7 +6,7 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-APP_ROOT="${1:-/var/www/html/mirzaprobotconfig}"
+APP_ROOT="${1:-/var/www/html/yazidbotconfig}"
 CONFIG_FILE="$APP_ROOT/config.php"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 HELPER_SOURCE="$SCRIPT_DIR/loux-db-helper.py"
