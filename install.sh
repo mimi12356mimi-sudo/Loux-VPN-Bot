@@ -24,7 +24,7 @@ fi
 
 # Private GitHub repository bootstrap. Install a read-only Deploy Key before use.
 LOUX_REPO_SSH="git@github-suite:mimi12356mimi-sudo/LOUX-VPN-BOT.git"
-LOUX_SOURCE_REPO="/opt/loux-suite-source"
+LOUX_SOURCE_REPO="/opt/yazid-suite-source"
 LOUX_SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 if git -C "$LOUX_SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
     LOUX_SOURCE_REPO="$(git -C "$LOUX_SCRIPT_DIR" rev-parse --show-toplevel)"
