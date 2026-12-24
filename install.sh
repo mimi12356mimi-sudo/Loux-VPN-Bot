@@ -9,10 +9,10 @@ fi
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a NEEDRESTART_SUSPEND=1 APT_LISTCHANGES_FRONTEND=none
 # Prevent dpkg conffile questions (for example cloud.cfg) on unattended installs.
 mkdir -p /etc/apt/apt.conf.d
-cat > /etc/apt/apt.conf.d/99yazid-noninteractive <<'YAZID_APT_EOF'
+cat > /etc/apt/apt.conf.d/99loux-noninteractive <<'LOUX_APT_EOF'
 Dpkg::Options { "--force-confdef"; "--force-confold"; };
 DPkg::Lock::Timeout "180";
-YAZID_APT_EOF
+LOUX_APT_EOF
 
 # Debian minimal images (13 in particular) ship neither curl nor wget; the
 # self-update below needs one of them before anything else can run.
@@ -23,13 +23,13 @@ if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
 fi
 
 # Private GitHub repository bootstrap. Install a read-only Deploy Key before use.
-YAZID_REPO_SSH="git@github-suite:mimi12356mimi-sudo/YAZID-VPN-SUITE.git"
-YAZID_SOURCE_REPO="/opt/yazid-suite-source"
-YAZID_SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
-if git -C "$YAZID_SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
-    YAZID_SOURCE_REPO="$(git -C "$YAZID_SCRIPT_DIR" rev-parse --show-toplevel)"
+LOUX_REPO_SSH="git@github-suite:mimi12356mimi-sudo/LOUX-VPN-BOT.git"
+LOUX_SOURCE_REPO="/opt/loux-suite-source"
+LOUX_SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
+if git -C "$LOUX_SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
+    LOUX_SOURCE_REPO="$(git -C "$LOUX_SCRIPT_DIR" rev-parse --show-toplevel)"
 fi
-export YAZID_SOURCE_REPO
+export LOUX_SOURCE_REPO
 export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
 ensure_private_repository() {
     if ! command -v git >/dev/null 2>&1 || ! command -v ssh >/dev/null 2>&1; then
@@ -38,27 +38,27 @@ ensure_private_repository() {
                 echo "[ERROR] Could not install git/openssh-client." >&2; return 1;
             }
     fi
-    if [ ! -d "$YAZID_SOURCE_REPO/.git" ]; then
-        if [ -e "$YAZID_SOURCE_REPO" ] && [ -n "$(find "$YAZID_SOURCE_REPO" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
-            echo "[ERROR] $YAZID_SOURCE_REPO exists but is not a Git checkout. Move it aside and retry." >&2; return 1
+    if [ ! -d "$LOUX_SOURCE_REPO/.git" ]; then
+        if [ -e "$LOUX_SOURCE_REPO" ] && [ -n "$(find "$LOUX_SOURCE_REPO" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+            echo "[ERROR] $LOUX_SOURCE_REPO exists but is not a Git checkout. Move it aside and retry." >&2; return 1
         fi
-        mkdir -p "$(dirname "$YAZID_SOURCE_REPO")" || return 1
-        rmdir "$YAZID_SOURCE_REPO" 2>/dev/null || true
-        git clone "$YAZID_REPO_SSH" "$YAZID_SOURCE_REPO" || {
+        mkdir -p "$(dirname "$LOUX_SOURCE_REPO")" || return 1
+        rmdir "$LOUX_SOURCE_REPO" 2>/dev/null || true
+        git clone "$LOUX_REPO_SSH" "$LOUX_SOURCE_REPO" || {
             echo "[ERROR] Private GitHub access failed. Add this VPS SSH public key as a read-only Deploy Key, then retry." >&2; return 1
         }
     fi
-    git -C "$YAZID_SOURCE_REPO" remote set-url origin "$YAZID_REPO_SSH" || return 1
-    git -C "$YAZID_SOURCE_REPO" ls-remote origin refs/heads/main >/dev/null 2>&1 || {
-        echo "[ERROR] GitHub denied access to the private YAZID repository. Check the VPS Deploy Key." >&2; return 1
+    git -C "$LOUX_SOURCE_REPO" remote set-url origin "$LOUX_REPO_SSH" || return 1
+    git -C "$LOUX_SOURCE_REPO" ls-remote origin refs/heads/main >/dev/null 2>&1 || {
+        echo "[ERROR] GitHub denied access to the private LOUX repository. Check the VPS Deploy Key." >&2; return 1
     }
-    git -C "$YAZID_SOURCE_REPO" fetch --prune --tags origin +refs/heads/main:refs/remotes/origin/main || {
-        echo "[ERROR] Could not fetch private YAZID source from origin/main." >&2; return 1
+    git -C "$LOUX_SOURCE_REPO" fetch --prune --tags origin +refs/heads/main:refs/remotes/origin/main || {
+        echo "[ERROR] Could not fetch private LOUX source from origin/main." >&2; return 1
     }
 }
 ensure_private_repository || exit 1
 
-INSTALL_LOG="/tmp/yazid_install.log"
+INSTALL_LOG="/tmp/loux_install.log"
 
 export DEBIAN_FRONTEND=noninteractive
 export NEEDRESTART_MODE=a
@@ -106,7 +106,7 @@ _step_eta() {
         "Configuring firewall"*)             echo 15 ;;
         "Restarting Apache"*)                echo 5  ;;
         "Setting PHP as the active"*|"Setting PHP "*) echo 6  ;;
-        "Downloading YAZID"*)                echo 20 ;;
+        "Downloading LOUX"*)                echo 20 ;;
         "Extracting source files"*)          echo 5  ;;
         "Configuring MySQL root access"*)    echo 10 ;;
         "Opening firewall ports"*)           echo 4  ;;
@@ -154,12 +154,12 @@ phase_header() {
     _phase_line "$1"
     _lr " ${C_DIM}Overall${CR} $(_bar "$pct" 36) ${pct}%" "$left"
     _rule
-    printf " ${C_BORDER}YAZID  ·  %s${CR}\n" "${2^^}"
+    printf " ${C_BORDER}LOUX  ·  %s${CR}\n" "${2^^}"
 }
 
 install_banner() {
     clear
-    banner "${C_DIM}YAZID INSTALLATION${CR}  ${C_TITLE}$(state_get SRC_LABEL)${CR}" "${C_DIM}step${CR} ${C_TITLE}$((STEP_NO + 1))${CR} ${C_DIM}of ${STEP_TOTAL}${CR}"
+    banner "${C_DIM}LOUX INSTALLATION${CR}  ${C_TITLE}$(state_get SRC_LABEL)${CR}" "${C_DIM}step${CR} ${C_TITLE}$((STEP_NO + 1))${CR} ${C_DIM}of ${STEP_TOTAL}${CR}"
 }
 
 plan_eta() {
@@ -248,14 +248,14 @@ show_step_error() {
     elif grep -qiE 'Unable to locate package php|php[0-9.]+[^ ]* has no installation candidate' "$INSTALL_LOG" 2>/dev/null; then
         hint="This PHP package is not available from apt on this server."
     elif grep -qi 'mysql' "$INSTALL_LOG" 2>/dev/null && grep -qiE 'dpkg: error processing|Sub-process .* returned an error' "$INSTALL_LOG" 2>/dev/null; then
-        hint="A package maintainer script or dependency failed. YAZID attempted package configuration and dependency repair; inspect the full log for the exact package."
+        hint="A package maintainer script or dependency failed. LOUX attempted package configuration and dependency repair; inspect the full log for the exact package."
     elif grep -qiE 'dpkg: error|Sub-process .* returned an error|error processing package|dependency problems prevent configuration' "$INSTALL_LOG" 2>/dev/null; then
         hint="A package could not be configured. Inspect the package name and maintainer-script error in the full log. Live APT/DPKG lock files are never deleted."
     elif grep -qiE 'too many certificates|DNS problem|Timeout during connect|Invalid response from' "$INSTALL_LOG" 2>/dev/null; then
         hint="Let's Encrypt could not verify the domain. Check that it points to this server and ports 80 and 443 are open."
     fi
     echo ""
-    printf " ${C_BAD}┃ YAZID · INSTALLATION DIAGNOSTICS${CR}\n"
+    printf " ${C_BAD}┃ LOUX · INSTALLATION DIAGNOSTICS${CR}\n"
     while IFS= read -r l; do
         printf " ${C_BAD}┃${CR} %s\n" "${l:0:$(( UI_W - 4 ))}"
     done <<< "${lines:-No output was captured.}"
@@ -309,7 +309,7 @@ _cols() {
 # Banner: rules + left-aligned title (no full box)
 banner() {
     echo
-    _lr " ${C_OK}▌${CR} ${C_TITLE}YAZID${CR}  ${1:-${C_DIM}VPN subscription bot${CR}}" "${2:-} "
+    _lr " ${C_OK}▌${CR} ${C_TITLE}LOUX${CR}  ${1:-${C_DIM}VPN subscription bot${CR}}" "${2:-} "
     _drule
 }
 # Menu item row: [n] label  (left-aligned, no right border)
@@ -330,8 +330,8 @@ ensure_dns() {
     echo -e " ${C_WARN}!${CR} ${C_WARN}DNS resolution failed - configuring public DNS...${CR}"
     if [ -L "$RESOLV" ]; then
         rm -f "$RESOLV" 2>/dev/null
-    elif [ -f "$RESOLV" ] && [ ! -f "${RESOLV}.yazid.bak" ]; then
-        cp -a "$RESOLV" "${RESOLV}.yazid.bak" 2>/dev/null
+    elif [ -f "$RESOLV" ] && [ ! -f "${RESOLV}.loux.bak" ]; then
+        cp -a "$RESOLV" "${RESOLV}.loux.bak" 2>/dev/null
     fi
     { local d; for d in "${DNS_SERVERS[@]}"; do echo "nameserver $d"; done; } > "$RESOLV" 2>/dev/null
     if command -v resolvectl >/dev/null 2>&1; then
@@ -344,8 +344,8 @@ ensure_dns() {
     return 1
 }
 
-# Ensure /usr/local/bin/yazid points at the YAZID management script
-_link_yazid() {
+# Ensure /usr/local/bin/loux points at the LOUX management script
+_link_loux() {
     local master="$1" link="$2"
     chmod +x "$master" 2>/dev/null
     if [ ! -e "$link" ] || [ "$(readlink -f "$link" 2>/dev/null)" != "$(readlink -f "$master" 2>/dev/null)" ]; then
@@ -357,16 +357,16 @@ _link_yazid() {
 # Self-update exclusively through the authenticated private Git remote.
 function self_update_script() {
     local MASTER_PATH="/root/install.sh"
-    local BIN_LINK="/usr/local/bin/yazid"
-    local TEMP_FILE="/tmp/yazid_update.sh"
+    local BIN_LINK="/usr/local/bin/loux"
+    local TEMP_FILE="/tmp/loux_update.sh"
     echo -e "\e[33mChecking private GitHub installer version...\033[0m"
     rm -f "$TEMP_FILE"
-    git -C "$YAZID_SOURCE_REPO" show origin/main:install.sh > "$TEMP_FILE" 2>/dev/null || true
+    git -C "$LOUX_SOURCE_REPO" show origin/main:install.sh > "$TEMP_FILE" 2>/dev/null || true
     if [ ! -s "$TEMP_FILE" ] || ! head -n1 "$TEMP_FILE" | grep -q '^#!/bin/bash' \
        || ! grep -q 'process_arguments' "$TEMP_FILE" || ! bash -n "$TEMP_FILE" 2>/dev/null; then
         rm -f "$TEMP_FILE"
         echo "[ERROR] Could not read a valid install.sh from private origin/main." >&2
-        [ -f "$MASTER_PATH" ] && { _link_yazid "$MASTER_PATH" "$BIN_LINK"; return 0; }
+        [ -f "$MASTER_PATH" ] && { _link_loux "$MASTER_PATH" "$BIN_LINK"; return 0; }
         exit 1
     fi
     local LOCAL_HASH REMOTE_HASH
@@ -375,34 +375,34 @@ function self_update_script() {
     if [ "$LOCAL_HASH" != "$REMOTE_HASH" ]; then
         install -m 0755 "$TEMP_FILE" "$MASTER_PATH" || { rm -f "$TEMP_FILE"; return 1; }
         rm -f "$TEMP_FILE"
-        _link_yazid "$MASTER_PATH" "$BIN_LINK"
+        _link_loux "$MASTER_PATH" "$BIN_LINK"
         echo -e "\e[32mPrivate installer updated. Restarting...\033[0m"
         sleep 1
         exec bash "$MASTER_PATH" "$@"
     fi
     rm -f "$TEMP_FILE"
-    _link_yazid "$MASTER_PATH" "$BIN_LINK"
+    _link_loux "$MASTER_PATH" "$BIN_LINK"
     echo -e "\e[32mPrivate installer is up to date.\033[0m"
 }
 self_update_script "$@"
 
 # ── Repo / paths ─────────────────────────────────────────────
 LEGACY_BOT_DIR="/var/www/html/mirzaprobotconfig"
-YAZID_BOT_DIR="/var/www/html/yazidbotconfig"
-BOT_DIR_DEFAULT="$YAZID_BOT_DIR"
-[ -d "$LEGACY_BOT_DIR" ] && [ ! -d "$YAZID_BOT_DIR" ] && BOT_DIR_DEFAULT="$LEGACY_BOT_DIR"
+LOUX_BOT_DIR="/var/www/html/louxbotconfig"
+BOT_DIR_DEFAULT="$LOUX_BOT_DIR"
+[ -d "$LEGACY_BOT_DIR" ] && [ ! -d "$LOUX_BOT_DIR" ] && BOT_DIR_DEFAULT="$LEGACY_BOT_DIR"
 CONFIG_FILE_DEFAULT="$BOT_DIR_DEFAULT/config.php"
-GIT_REPO="mimi12356mimi-sudo/YAZID-VPN-SUITE"
-LATEST_CACHE="/tmp/.yazid_latest_version"
-IP_CACHE="/tmp/.yazid_server_ip"
+GIT_REPO="mimi12356mimi-sudo/LOUX-VPN-BOT"
+LATEST_CACHE="/tmp/.loux_latest_version"
+IP_CACHE="/tmp/.loux_server_ip"
 
 # ── Resumable-install state engine ───────────────────────────
 # Survives reboots / network drops. Lets a failed install resume
 # from the last completed phase instead of starting from scratch.
 LEGACY_STATE_DIR="/root/confmirza"
-STATE_DIR="/root/yazid"
+STATE_DIR="/root/loux"
 [ -d "$LEGACY_STATE_DIR" ] && [ ! -d "$STATE_DIR" ] && STATE_DIR="$LEGACY_STATE_DIR"
-STATE_FILE="$STATE_DIR/.yazid_install_state"
+STATE_FILE="$STATE_DIR/.loux_install_state"
 [ -f "$LEGACY_STATE_DIR/.mirza_install_state" ] && STATE_FILE="$LEGACY_STATE_DIR/.mirza_install_state"
 DB_ROOT_CREDENTIALS="$STATE_DIR/dbroot.txt"
 [ -f "$LEGACY_STATE_DIR/dbrootmirza.txt" ] && DB_ROOT_CREDENTIALS="$LEGACY_STATE_DIR/dbrootmirza.txt"
@@ -454,30 +454,30 @@ has_resumable_state() {
 
 state_clear() {
     rm -f "$STATE_FILE" 2>/dev/null
-    if [ -n "${YAZID_INSTALLER_STATE_FILE:-}" ]; then
-        rm -f "$YAZID_INSTALLER_STATE_FILE" 2>/dev/null
+    if [ -n "${LOUX_INSTALLER_STATE_FILE:-}" ]; then
+        rm -f "$LOUX_INSTALLER_STATE_FILE" 2>/dev/null
     fi
 }
 
-# ── YAZID installer core ─────────────────────────────────────
+# ── LOUX installer core ─────────────────────────────────────
 # Use the core from the authenticated private checkout; never fall back to raw URLs.
 ensure_installer_core() {
-    local core_dir="/usr/local/lib/yazid-installer"
+    local core_dir="/usr/local/lib/loux-installer"
     local core_file="$core_dir/core.sh"
     local tmp_file="$core_file.download"
-    local bundled="$BOT_DIR_DEFAULT/scripts/yazid-installer/core.sh"
+    local bundled="$BOT_DIR_DEFAULT/scripts/loux-installer/core.sh"
     install -d -m 0755 "$core_dir" || return 1
     if [ -s "$bundled" ]; then
         install -m 0644 "$bundled" "$tmp_file" || return 1
     else
-        git -C "$YAZID_SOURCE_REPO" show origin/main:scripts/yazid-installer/core.sh > "$tmp_file" 2>/dev/null || {
+        git -C "$LOUX_SOURCE_REPO" show origin/main:scripts/loux-installer/core.sh > "$tmp_file" 2>/dev/null || {
             echo "Could not read installer core from private origin/main." >&2; rm -f "$tmp_file"; return 1
         }
     fi
     if [ ! -s "$tmp_file" ] || ! head -n1 "$tmp_file" | grep -q '^#!/usr/bin/env bash' \
         || ! grep -q '^installer_lock()' "$tmp_file" \
         || ! grep -q '^installer_set_phase()' "$tmp_file" || ! bash -n "$tmp_file"; then
-        rm -f "$tmp_file"; echo "YAZID installer core failed integrity/syntax checks." >&2; return 1
+        rm -f "$tmp_file"; echo "LOUX installer core failed integrity/syntax checks." >&2; return 1
     fi
     if ! cmp -s "$tmp_file" "$core_file" 2>/dev/null; then mv -f "$tmp_file" "$core_file" || return 1; else rm -f "$tmp_file"; fi
     bash -n "$core_file" || return 1
@@ -488,7 +488,7 @@ ensure_installer_core() {
 
 run_locked_installer() {
     ensure_installer_core || {
-        echo -e "\${C_BAD}[ERROR]\${CR} Could not initialize the YAZID installer core." >&2
+        echo -e "\${C_BAD}[ERROR]\${CR} Could not initialize the LOUX installer core." >&2
         return 1
     }
     installer_require_root || return 1
@@ -529,7 +529,7 @@ apt_wait_for_lock() {
 apt_repair_state() {
     export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
     apt_wait_for_lock || return 1
-    echo "YAZID package recovery: configuring pending packages..."
+    echo "LOUX package recovery: configuring pending packages..."
     dpkg --configure -a --force-confdef --force-confold || {
         echo "DPKG configuration reported an error; attempting dependency repair..."
         apt-get -f install -y -o DPkg::Lock::Timeout=180 \
@@ -561,7 +561,7 @@ system_update_upgrade() {
     fi
     if ! apt-get upgrade -y -o DPkg::Lock::Timeout=180 \
         -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold; then
-        echo "Package upgrade failed; YAZID is repairing interrupted package configuration..."
+        echo "Package upgrade failed; LOUX is repairing interrupted package configuration..."
         apt_repair_state || return 1
         echo "Retrying the system upgrade after package repair..."
         apt-get upgrade -y -o DPkg::Lock::Timeout=180 || {
@@ -622,7 +622,7 @@ php_repo_disable() {
     for f in /etc/apt/sources.list.d/*ondrej*php*.sources /etc/apt/sources.list.d/*ondrej*php*.list \
              /etc/apt/sources.list.d/*sury*php*.sources /etc/apt/sources.list.d/*sury*php*.list; do
         [ -f "$f" ] || continue
-        mv -f "$f" "$f.disabled-by-yazid" && n=$((n + 1))
+        mv -f "$f" "$f.disabled-by-loux" && n=$((n + 1))
     done
     [ "$n" -gt 0 ]
 }
@@ -718,7 +718,7 @@ select_php_target() {
             return 0
         fi
     done
-    echo "No compatible PHP package set found. YAZID requires PHP >= 8.4.27 (PHP 8.5 is also supported)."
+    echo "No compatible PHP package set found. LOUX requires PHP >= 8.4.27 (PHP 8.5 is also supported)."
     return 1
 }
 
@@ -846,10 +846,10 @@ upgrade_php_if_needed() {
 setup_mysql_root() {
     # Defensive defaults: this function runs in run_step's child Bash process.
     # Fail clearly rather than ever attempting mkdir "" or writing to an empty path.
-    : "${STATE_DIR:=/root/yazid}"
+    : "${STATE_DIR:=/root/loux}"
     : "${DB_ROOT_CREDENTIALS:=$STATE_DIR/dbroot.txt}"
     if [ -z "$STATE_DIR" ] || [ -z "$DB_ROOT_CREDENTIALS" ]; then
-        echo "YAZID state paths are empty; refusing to continue MySQL setup." >&2
+        echo "LOUX state paths are empty; refusing to continue MySQL setup." >&2
         return 1
     fi
     sudo mkdir -p -- "$STATE_DIR" || return 1
@@ -884,7 +884,7 @@ setup_mysql_root() {
         [ -d "$d" ] && { dropin_dir="$d"; break; }
     done
     [ -n "$dropin_dir" ] || return 1
-    local dropin="$dropin_dir/zz-yazid-recovery.cnf"
+    local dropin="$dropin_dir/zz-loux-recovery.cnf"
     printf '[mysqld]\nskip-grant-tables\n' | sudo tee "$dropin" >/dev/null || return 1
     sudo systemctl restart "${DB_SERVICE:-mysql}"
     sudo mysql <<EOF
@@ -1136,7 +1136,7 @@ precheck_fresh_server() {
         clear
         banner
         _sec "Compatibility check"
-        printf " ${C_BAD}●${CR} ${C_BAD}This server has software that may conflict with YAZID:${CR}\n"
+        printf " ${C_BAD}●${CR} ${C_BAD}This server has software that may conflict with LOUX:${CR}\n"
         local f
         for f in "${found[@]}"; do printf "      ${C_WARN}-${CR} ${C_TXT}%s${CR}\n" "$f"; done
         echo ""
@@ -1174,7 +1174,7 @@ install_pause() {
     [ "${LAST_STEP_RC:-0}" -ne 0 ] && [ -n "$LAST_STEP_CMD" ] && retry=1
     while true; do
         echo ""
-        printf " ${C_OK}●${CR} ${C_DIM}YAZID recovery · Completed phases are saved and will not run twice.${CR}\n\n"
+        printf " ${C_OK}●${CR} ${C_DIM}LOUX recovery · Completed phases are saved and will not run twice.${CR}\n\n"
         if [ "$retry" = 1 ]; then
             printf "   ${C_KEY}[R]${CR} Retry    ${C_KEY}[L]${CR} Show full log    ${C_KEY}[Q]${CR} Quit and resume later\n\n"
             printf " ${C_PROMPT}❯${CR} Choose ${C_DIM}[R/l/q]${CR}: "
@@ -1200,8 +1200,8 @@ install_pause() {
     done
     echo ""
     _drule
-    printf " ${C_WARN}●${CR} ${C_TITLE}YAZID setup paused safely${CR} ${C_DIM}(%s)${CR}\n" "$where"
-    printf " ${C_TXT}Run it again to continue from this step:${CR} ${C_KEY}yazid install${CR}\n"
+    printf " ${C_WARN}●${CR} ${C_TITLE}LOUX setup paused safely${CR} ${C_DIM}(%s)${CR}\n" "$where"
+    printf " ${C_TXT}Run it again to continue from this step:${CR} ${C_KEY}loux install${CR}\n"
     printf " ${C_DIM}Values you already entered (domain, token, ...) will not be asked again.${CR}\n"
     _drule
     echo ""
@@ -1241,7 +1241,7 @@ get_latest_version() {
     if [ -n "$v" ]; then echo "$v" > "$LATEST_CACHE"; echo "$v"; fi
 }
 list_tags_desc() {
-    git -C "$YAZID_SOURCE_REPO" tag --list 2>/dev/null | sort -Vr
+    git -C "$LOUX_SOURCE_REPO" tag --list 2>/dev/null | sort -Vr
 }
 
 # Choose which source to download.
@@ -1266,7 +1266,7 @@ choose_source() {
     if [ -n "$ARG_CHANNEL" ]; then
         case "$ARG_CHANNEL" in
             beta|main|auto|latest)
-                SRC_ZIP_URL="$beta"; SRC_LABEL="YAZID customization (latest main branch)"; return 0 ;;
+                SRC_ZIP_URL="$beta"; SRC_LABEL="LOUX customization (latest main branch)"; return 0 ;;
             release|stable)
                 local l; l=$(get_latest_version)
                 if [ -n "$l" ]; then SRC_ZIP_URL="git:${l}"; SRC_LABEL="Release ${l}";
@@ -1278,7 +1278,7 @@ choose_source() {
 
     # ── Interactive ──────────────────────────────────────────
     _sec "Select version"
-    _mi "1" "YAZID customization  ${C_OK}(recommended · latest fixes)${CR}"
+    _mi "1" "LOUX customization  ${C_OK}(recommended · latest fixes)${CR}"
     _mi "2" "Latest stable release"
     _mi "3" "Choose a specific release version"
     _mi "0" "Back to menu"
@@ -1290,7 +1290,7 @@ choose_source() {
         0) return 2 ;;
         1)
             SRC_ZIP_URL="$beta"
-            SRC_LABEL="YAZID customization (latest main branch)"
+            SRC_LABEL="LOUX customization (latest main branch)"
             return 0 ;;
         2)
             local l; l=$(get_latest_version)
@@ -1422,7 +1422,7 @@ function show_logo() {
     fi
     if [ -n "$inst" ] && [ -n "$latest" ] && [ "$inst" != "$latest" ] && [ "$(printf '%s\n%s\n' "$inst" "$latest" | sort -V | tail -1)" = "$latest" ]; then
         DASH_UPDATE=1
-        al_text+=("${C_KEY}●${CR} ${C_TITLE}YAZID ${latest} is available.${CR} ${C_DIM}You have ${inst}.${CR}"); al_key+=("${C_KEY}[2] update${CR}")
+        al_text+=("${C_KEY}●${CR} ${C_TITLE}LOUX ${latest} is available.${CR} ${C_DIM}You have ${inst}.${CR}"); al_key+=("${C_KEY}[2] update${CR}")
     fi
     if [ -n "$ssl_days" ] && [ "$ssl_days" -le 14 ]; then
         DASH_SSL=1
@@ -1437,7 +1437,7 @@ function show_logo() {
         al_text+=("${C_KEY}●${CR} ${C_TITLE}No SSL certificate found for ${domain}.${CR}"); al_key+=("${C_KEY}[5] renew${CR}")
     fi
     if [ "$installed" = 0 ]; then
-        al_text+=("${C_KEY}●${CR} ${C_TITLE}YAZID is not installed on this server.${CR}"); al_key+=("${C_KEY}[1] install${CR}")
+        al_text+=("${C_KEY}●${CR} ${C_TITLE}LOUX is not installed on this server.${CR}"); al_key+=("${C_KEY}[1] install${CR}")
     fi
     if [ "${#al_text[@]}" -eq 0 ]; then
         al_text+=("${C_OK}● All good. Nothing needs attention.${CR}"); al_key+=("")
@@ -1462,7 +1462,7 @@ function show_logo() {
     clear
     echo
     if [ "$UI_W" -ge 80 ]; then
-        _lr " ${C_OK}▌${CR} ${C_TITLE}YAZID${CR}  ${C_DIM}VPN subscription bot${CR}" "${inst:+${C_DIM}installed${CR} ${C_OK}${inst}${CR}  }${C_DIM}latest${CR} ${C_KEY}${latest:-unknown}${CR} "
+        _lr " ${C_OK}▌${CR} ${C_TITLE}LOUX${CR}  ${C_DIM}VPN subscription bot${CR}" "${inst:+${C_DIM}installed${CR} ${C_OK}${inst}${CR}  }${C_DIM}latest${CR} ${C_KEY}${latest:-unknown}${CR} "
         _lr "   ${C_DIM}${domain:+https://$domain}${CR}" "${C_DIM}${os} · ${ip}${CR} "
         _drule
         for i in "${!al_text[@]}"; do
@@ -1479,7 +1479,7 @@ function show_logo() {
         _cols 41 " ${C_DIM}RAM   ${CR} $(_bar "$mem_p" 14) ${mem_p}% ${C_DIM}${mem_txt}${CR}" 39 "${C_DIM}Disk  ${CR} $(_bar "$disk_p" 14) ${disk_p}% ${C_DIM}${disk_u}/${disk_t}G${CR}"
         _cols 41 " ${C_DIM}Load  ${CR} ${load} ${C_DIM}· ${cores} cores${CR}" 39 "${C_DIM}Up    ${CR} ${up}"
     else
-        printf " ${C_OK}▌${CR} ${C_TITLE}YAZID${CR}  ${C_OK}%s${CR}\n" "${inst:-not installed}"
+        printf " ${C_OK}▌${CR} ${C_TITLE}LOUX${CR}  ${C_OK}%s${CR}\n" "${inst:-not installed}"
         _drule
         for i in "${!al_text[@]}"; do
             [ "$i" -ge 3 ] && break
@@ -1508,7 +1508,7 @@ function renew_ssl() {
     echo -e " $C_DIM Current domain: $current_domain $CR"
     _mi 1 "Keep current domain and renew/check SSL"
     _mi 2 "Add another domain and issue a new SSL"
-    _mi 3 "Remove a domain's YAZID Apache/SSL setup"
+    _mi 3 "Remove a domain's LOUX Apache/SSL setup"
     _mi 0 "Return"
     printf " $C_PROMPT Select [0-3]: "; read -r action
     if [ "$action" = "0" ] || [ -z "$action" ]; then show_menu; return 0; fi
@@ -1527,7 +1527,7 @@ function renew_ssl() {
         if [ "$domain" = "$primary_domain" ]; then
             printf "This is the primary domain. Enter an already-installed replacement domain (blank cancels): "; local replacement_domain; read -r replacement_domain
             if [[ ! "$replacement_domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]] || [ ! -f "/etc/letsencrypt/live/$replacement_domain/fullchain.pem" ] || [ ! -f "/etc/apache2/sites-available/$replacement_domain-ssl.conf" ]; then
-                echo -e " $C_BAD Replacement domain has no verified YAZID SSL vhost; old domain kept. $CR"
+                echo -e " $C_BAD Replacement domain has no verified LOUX SSL vhost; old domain kept. $CR"
                 printf "Press Enter... "; read -r _; show_menu; return 1
             fi
             sed -i "s|^\\\$domainhosts[[:space:]]*=.*|\\\$domainhosts = '$replacement_domain';|" "$cfg" || { echo "Could not switch primary domain; old domain kept."; return 1; }
@@ -1538,11 +1538,11 @@ function renew_ssl() {
             fi
             primary_domain="$replacement_domain"
         fi
-        printf "Remove this domain's YAZID vhosts and certificate? [y/N]: "; local confirm; read -r confirm
+        printf "Remove this domain's LOUX vhosts and certificate? [y/N]: "; local confirm; read -r confirm
         if [[ ! "$confirm" =~ ^[Yy]$ ]]; then echo "Cancelled."; sleep 1; show_menu; return 0; fi
         for vf in "$http_vhost" "$ssl_vhost"; do
             if [ -f "$vf" ] && { ! grep -Fq "ServerName $domain" "$vf" || ! grep -Fq "DocumentRoot $BOT_DIR_DEFAULT" "$vf"; }; then
-                echo -e " $C_BAD Refusing to remove a vhost not owned by this YAZID install: $vf $CR"
+                echo -e " $C_BAD Refusing to remove a vhost not owned by this LOUX install: $vf $CR"
                 printf "Press Enter... "; read -r _; show_menu; return 1
             fi
         done
@@ -1553,7 +1553,7 @@ function renew_ssl() {
         if command -v certbot >/dev/null 2>&1 && [ -d "/etc/letsencrypt/live/$domain" ]; then
             certbot delete --cert-name "$domain" --non-interactive || { echo -e " $C_BAD Certbot certificate deletion failed. $CR"; printf "Press Enter... "; read -r _; show_menu; return 1; }
         fi
-        if apachectl configtest; then systemctl reload apache2; echo -e " $C_OK YAZID vhosts/certificate removed; application data was not touched. $CR"; else echo -e " $C_BAD Apache config test failed; inspect error.log. $CR"; fi
+        if apachectl configtest; then systemctl reload apache2; echo -e " $C_OK LOUX vhosts/certificate removed; application data was not touched. $CR"; else echo -e " $C_BAD Apache config test failed; inspect error.log. $CR"; fi
         [ "$domain" = "$primary_domain" ] && echo -e " $C_WARN Configure a replacement domain in config.php and refresh the Telegram webhook. $CR"
         printf "Press Enter... "; read -r _; show_menu; return 0
     fi
@@ -1628,7 +1628,7 @@ EOF
     systemctl reload apache2 2>/dev/null || systemctl restart apache2
     _sec "SSL operation completed"; _kv "Domain" "$domain"
     if [ "$action" = "2" ]; then
-        printf "Make this the primary YAZID domain and update the Telegram webhook now? [Y/n]: "; local promote_answer; read -r promote_answer
+        printf "Make this the primary LOUX domain and update the Telegram webhook now? [Y/n]: "; local promote_answer; read -r promote_answer
         if [[ ! "$promote_answer" =~ ^[Nn]$ ]]; then
             local old_primary="$current_domain"
             if [ -f "$cfg" ]; then
@@ -1655,7 +1655,7 @@ function backup_bot() {
 
     CONFIG_PATH="$BOT_DIR_DEFAULT/config.php"
     if [ ! -f "$CONFIG_PATH" ]; then
-        printf " ${C_BAD}●${CR} ${C_BAD}YAZID is not installed. config.php not found.${CR}\n"
+        printf " ${C_BAD}●${CR} ${C_BAD}LOUX is not installed. config.php not found.${CR}\n"
         echo ""
         printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
         read -r _
@@ -1688,7 +1688,7 @@ function backup_bot() {
 
     local backup_date
     backup_date=$(date +"%Y-%m-%d_%H-%M-%S")
-    local backup_file="/root/yazid_backup_${backup_date}.sql"
+    local backup_file="/root/loux_backup_${backup_date}.sql"
 
     # MariaDB's dump has no --ssl-mode; --skip-ssl is its equivalent.
     local _dump_ssl="--ssl-mode=DISABLED"
@@ -1708,7 +1708,7 @@ function backup_bot() {
         send_result=$(curl -s -o /dev/null -w "%{http_code}" \
             -F "chat_id=${admin_id}" \
             -F "document=@${backup_file}" \
-            -F "caption=📦 YAZID DB Backup (${backup_date})" \
+            -F "caption=📦 LOUX DB Backup (${backup_date})" \
             "https://api.telegram.org/bot${bot_token}/sendDocument" 2>/dev/null)
         if [ "$send_result" = "200" ]; then
             _kv "Telegram" "$(_dot ok) ${C_OK}Backup sent to admin chat (${admin_id})${CR}"
@@ -1736,7 +1736,7 @@ function import_bot() {
 
     CONFIG_PATH="$BOT_DIR_DEFAULT/config.php"
     if [ ! -f "$CONFIG_PATH" ]; then
-        printf " ${C_BAD}●${CR} ${C_BAD}YAZID is not installed. config.php not found.${CR}\n"
+        printf " ${C_BAD}●${CR} ${C_BAD}LOUX is not installed. config.php not found.${CR}\n"
         echo ""
         printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
         read -r _
@@ -1774,7 +1774,7 @@ function import_bot() {
         sz=$(du -h "$f" 2>/dev/null | awk '{print $1}')
         printf " ${C_KEY}[%d]${CR}  ${C_TXT}%s${CR}  ${C_DIM}(%s)${CR}\n" "$i" "$(basename "$f")" "$sz"
         i=$((i + 1))
-    done < <(find /root -maxdepth 1 -type f \( -name 'yazid_backup_*.sql' -o -name 'yazidbot_before_reset_*.sql' -o -name 'backup_bot_*.sql' -o -name 'yazidbot_before_restore.sql' \) 2>/dev/null | sort -r)
+    done < <(find /root -maxdepth 1 -type f \( -name 'loux_backup_*.sql' -o -name 'louxbot_before_reset_*.sql' -o -name 'backup_bot_*.sql' -o -name 'louxbot_before_restore.sql' \) 2>/dev/null | sort -r)
 
     if [ "${#files[@]}" -eq 0 ]; then
         printf " ${C_WARN}!${CR} ${C_WARN}No backup files found in /root/${CR}\n"
@@ -1901,9 +1901,9 @@ function show_menu() {
 
         if [ "$UI_W" -ge 72 ]; then
             _cols 36 " ${C_BORDER}01  DEPLOYMENT${CR}" 36 "${C_BORDER}02  SERVER CARE${CR}"
-            _cols 36 " ${C_KEY}[1]${CR}  Install YAZID" 36 "${C_KEY}[4]${CR}  PHP Runtime"
-            _cols 36 " ${C_KEY}[2]${CR}  Update YAZID" 36 "${C_KEY}[5]${CR}  SSL Certificate"
-            _cols 36 " ${C_KEY}[3]${CR}  Remove YAZID" 36 "${C_KEY}[6]${CR}  Database Backup"
+            _cols 36 " ${C_KEY}[1]${CR}  Install LOUX" 36 "${C_KEY}[4]${CR}  PHP Runtime"
+            _cols 36 " ${C_KEY}[2]${CR}  Update LOUX" 36 "${C_KEY}[5]${CR}  SSL Certificate"
+            _cols 36 " ${C_KEY}[3]${CR}  Remove LOUX" 36 "${C_KEY}[6]${CR}  Database Backup"
             echo
             _cols 36 " ${C_BORDER}03  DATA & RECOVERY${CR}" 36 "${C_BORDER}04  ADVANCED TOOLS${CR}"
             _cols 36 " ${C_KEY}[9]${CR}  Import Database ${C_DIM}(Beta)${CR}" 36 "${C_KEY}[7]${CR}  Free → Pro Migration ${C_DIM}(Beta)${CR}"
@@ -1911,9 +1911,9 @@ function show_menu() {
             echo
         else
             _sec "DEPLOYMENT"
-            _mi 1 "Install YAZID"
-            _mi 2 "Update YAZID"
-            _mi 3 "Remove YAZID"
+            _mi 1 "Install LOUX"
+            _mi 2 "Update LOUX"
+            _mi 3 "Remove LOUX"
             _sec "SERVER CARE"
             _mi 4 "PHP Runtime"
             _mi 5 "SSL Certificate"
@@ -1924,7 +1924,7 @@ function show_menu() {
             _mi 9 "Import Database (Beta)"
         fi
         _rule
-        printf " ${C_PROMPT}YAZID ❯${CR} Select an option ${C_DIM}[0-9]${CR}  ${C_DIM}· 0 to exit${CR}: "
+        printf " ${C_PROMPT}LOUX ❯${CR} Select an option ${C_DIM}[0-9]${CR}  ${C_DIM}· 0 to exit${CR}: "
         read -r option || exit 0
         case "$option" in
             1) install_bot ;;
@@ -1936,7 +1936,7 @@ function show_menu() {
             7) migrate_to_pro ;;
             8) show_help_screen ;;
             9) import_bot ;;
-            0) echo -e "\n${C_OK}YAZID session closed. See you soon.${CR}"; exit 0 ;;
+            0) echo -e "\n${C_OK}LOUX session closed. See you soon.${CR}"; exit 0 ;;
             *) echo -e "\n${C_BAD}Invalid selection. Choose an option from 0 to 9.${CR}"; sleep 1 ;;
         esac
     done
@@ -1944,7 +1944,7 @@ function show_menu() {
 
 function update_php() {
     clear
-    banner "Update PHP" "${C_DIM}yazid update-php${CR}"
+    banner "Update PHP" "${C_DIM}loux update-php${CR}"
     upgrade_php_if_needed || printf " ${C_BAD}●${CR} ${C_BAD}PHP was not updated.${CR}\n"
     echo ""
     printf " ${C_PROMPT}❯${CR} Press Enter to return to the menu... "
@@ -1958,9 +1958,9 @@ function show_help_screen() {
     banner
 
     _sec "Commands"
-    _kv "install" "${C_DIM}Install YAZID${CR}"
-    _kv "update" "${C_DIM}Update YAZID (choose channel / version)${CR}"
-    _kv "remove" "${C_DIM}Remove YAZID and its services${CR}"
+    _kv "install" "${C_DIM}Install LOUX${CR}"
+    _kv "update" "${C_DIM}Update LOUX (choose channel / version)${CR}"
+    _kv "remove" "${C_DIM}Remove LOUX and its services${CR}"
     _kv "migrate" "${C_DIM}Migrate Free -> Pro${CR}"
     _kv "renew" "${C_DIM}Renew the bot domain SSL certificate${CR}"
     _kv "backup" "${C_DIM}Backup database & send to Telegram${CR}"
@@ -1981,14 +1981,14 @@ function show_help_screen() {
     _kv "-h, --help" "${C_DIM}Show CLI help and exit${CR}"
 
     _sec "Examples"
-    printf " ${C_KEY}yazid install --channel auto${CR}\n"
-    printf " ${C_KEY}yazid install --token 123:ABC \\\\${CR}\n"
+    printf " ${C_KEY}loux install --channel auto${CR}\n"
+    printf " ${C_KEY}loux install --token 123:ABC \\\\${CR}\n"
     printf " ${C_DIM}            --admin 111 --domain bot.example.com --version 0.1.7${CR}\n"
-    printf " ${C_KEY}yazid update --version 0.1.6${CR}\n"
-    printf " ${C_KEY}yazid update --channel release${CR}\n"
-    printf " ${C_KEY}yazid remove${CR}\n"
-    printf " ${C_KEY}yazid backup${CR}\n"
-    printf " ${C_KEY}yazid import${CR}\n"
+    printf " ${C_KEY}loux update --version 0.1.6${CR}\n"
+    printf " ${C_KEY}loux update --channel release${CR}\n"
+    printf " ${C_KEY}loux remove${CR}\n"
+    printf " ${C_KEY}loux backup${CR}\n"
+    printf " ${C_KEY}loux import${CR}\n"
 
     echo ""
     _rule
@@ -2213,7 +2213,7 @@ move_extracted_files() {
 }
 
 # vpnbot instance dirs (not Default/update). update_bot wipes BOT_DIR.
-VPNBOT_BACKUP="/tmp/yazid_vpnbot_backup"
+VPNBOT_BACKUP="/tmp/loux_vpnbot_backup"
 
 vpnbot_instance_count() {
     local dir="$1" n=0 d
@@ -2289,7 +2289,7 @@ sync_vpnbot_runtime_files() {
         for file in "${files[@]}"; do
             [ -f "$source/$file" ] || { echo "Missing template runtime file: $file"; failed=1; continue; }
             if ! cmp -s "$source/$file" "$child/$file"; then
-                tmp="$child/.yazid-${file}.tmp.${BASHPID}.${RANDOM}"
+                tmp="$child/.loux-${file}.tmp.${BASHPID}.${RANDOM}"
                 if cp -f "$source/$file" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$child/$file"; then
                     echo "Updated $name/$file"
                 else
@@ -2324,7 +2324,7 @@ export -f sync_vpnbot_runtime_files
 # these entrypoint files as well so partial/legacy updates cannot leave the
 # primary bot dispatching the reseller setup after another handler.
 sync_main_reseller_sales_runtime() {
-    local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" file target tmp failed=0
+    local bot_dir="$1" source="${LOUX_SOURCE_REPO:-}" file target tmp failed=0
     [ -n "$source" ] && [ -d "$source" ] || { echo "Main runtime source repository is unavailable"; return 1; }
     local files=(index.php botapi.php keyboard.php api/keyboard.php panel/keyboard.php panel/button_styles.php panel/js/sort_keyboard.js panel/inc/layout_head.php panel/reseller_sales.php vpnbot/Default/keyboard.php vpnbot/Default/reseller_sales.php panels/Api/vpn_ui.php panels/Api/vpn_ui_reseller.php panels/Api/pasarguard_reseller.php)
     for file in "${files[@]}"; do
@@ -2337,7 +2337,7 @@ sync_main_reseller_sales_runtime() {
             continue
         fi
         if ! cmp -s "$source/$file" "$target"; then
-            tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
+            tmp="$target.loux.tmp.${BASHPID}.${RANDOM}"
             if cp -f "$source/$file" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then
                 echo "Updated primary bot runtime: $file"
             else
@@ -2358,7 +2358,7 @@ export -f sync_main_reseller_sales_runtime
 
 # Factory-created bots live under /bots and must survive the full-directory
 # replacement performed by update_bot, just like vpnbot instances.
-FACTORY_BOTS_BACKUP="/root/yazid_factory_bots_backup"
+FACTORY_BOTS_BACKUP="/root/loux_factory_bots_backup"
 
 factory_bot_instance_count() {
     local dir="$1"
@@ -2399,10 +2399,10 @@ restore_factory_bots() {
 }
 export -f restore_factory_bots
 
-# Keep factory bot runtime and reseller sales files current on every `yazid update`.
+# Keep factory bot runtime and reseller sales files current on every `loux update`.
 # Customer-specific config, data, and payment records are deliberately not touched.
 sync_factory_keyboard_editor_files() {
-    local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child file target tmp failed=0
+    local bot_dir="$1" source="${LOUX_SOURCE_REPO:-}" child file target tmp failed=0
     [ -n "$source" ] && [ -d "$source" ] || { echo "Factory runtime source repository is unavailable"; return 1; }
     [ -d "$bot_dir/bots" ] || return 0
     local files=(admin.php index.php botapi.php keyboard.php vpnbot/Default/keyboard.php api/keyboard.php panel/keyboard.php panel/js/sort_keyboard.js panel/reseller_sales.php panel/product.php panel/button_styles.php panel/js/product.js panel/inc/layout_head.php vpnbot/Default/reseller_sales.php panels/Api/vpn_ui.php panels/Api/vpn_ui_reseller.php panels/Api/pasarguard_reseller.php panel/keyboard.php panel/js/sort_keyboard.js app/assets/index-C-2a0Dur.js)
@@ -2414,7 +2414,7 @@ sync_factory_keyboard_editor_files() {
             target="$child/$file"
             mkdir -p "$(dirname "$target")" || { failed=1; continue; }
             if ! cmp -s "$source/$file" "$target"; then
-                tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
+                tmp="$target.loux.tmp.${BASHPID}.${RANDOM}"
                 if cp -f "$source/$file" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then
                     echo "Updated factory bot $(basename "$child")/panel/$file"
                 else
@@ -2433,7 +2433,7 @@ export -f sync_factory_keyboard_editor_files
 # Keep Telegram Mini App signature verification consistent across all Suite bot instances.
 # The verifier reads each instance's own $APIKEY; no bot tokens or customer data are changed.
 sync_all_miniapp_verify_apis() {
-    local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child target tmp name failed=0 updated=0
+    local bot_dir="$1" source="${LOUX_SOURCE_REPO:-}" child target tmp name failed=0 updated=0
     [ -n "$source" ] && [ -f "$source/api/verify.php" ] || { echo "Suite API verification source missing"; return 1; }
     shopt -s nullglob
     for child in "$bot_dir"/bots/* "$bot_dir"/vpnbot/*; do
@@ -2446,7 +2446,7 @@ sync_all_miniapp_verify_apis() {
         if cmp -s "$source/api/verify.php" "$target"; then
             continue
         fi
-        tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
+        tmp="$target.loux.tmp.${BASHPID}.${RANDOM}"
         if cp -f "$source/api/verify.php" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then
             echo "Updated Mini App verification: $name"
             updated=$((updated + 1))
@@ -2464,7 +2464,7 @@ export -f sync_all_miniapp_verify_apis
 
 # Sync Mini App API and frontend into existing bot instances without touching bot data.
 sync_all_miniapp_runtime() {
-    local bot_dir="$1" source="${YAZID_SOURCE_REPO:-}" child name rel target tmp failed=0 updated=0 src_file
+    local bot_dir="$1" source="${LOUX_SOURCE_REPO:-}" child name rel target tmp failed=0 updated=0 src_file
     [ -n "$source" ] && [ -f "$source/api/miniapp.php" ] && [ -d "$source/app" ] || { echo "Mini App runtime source is incomplete"; return 1; }
     shopt -s nullglob
     for child in "$bot_dir"/bots/* "$bot_dir"/vpnbot/*; do
@@ -2477,7 +2477,7 @@ sync_all_miniapp_runtime() {
             [ -f "$source/api/$rel" ] || { echo "Missing Mini App API source: $rel"; failed=1; continue; }
             target="$child/api/$rel"
             if ! cmp -s "$source/api/$rel" "$target"; then
-                tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
+                tmp="$target.loux.tmp.${BASHPID}.${RANDOM}"
                 if cp -f "$source/api/$rel" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then echo "Updated Mini App API: $name/$rel"; updated=$((updated + 1));
                 else rm -f "$tmp"; echo "Failed Mini App API update: $name/$rel"; failed=1; fi
             fi
@@ -2487,7 +2487,7 @@ sync_all_miniapp_runtime() {
             target="$child/app/$rel"
             mkdir -p "$(dirname "$target")" || { failed=1; continue; }
             if ! cmp -s "$src_file" "$target"; then
-                tmp="$target.yazid.tmp.${BASHPID}.${RANDOM}"
+                tmp="$target.loux.tmp.${BASHPID}.${RANDOM}"
                 if cp -f "$src_file" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then updated=$((updated + 1));
                 else rm -f "$tmp"; echo "Failed Mini App asset update: $name/$rel"; failed=1; fi
             fi
@@ -2516,9 +2516,9 @@ set_vpnbot_webhooks() {
     [ -n "$dbname" ] && [ -n "$dbuser" ] && [ -n "$domain" ] || { echo "Webhook update skipped: database or domain settings are incomplete."; return 1; }
     command -v mysql >/dev/null 2>&1 || { echo "Webhook update failed: mysql client is unavailable."; return 1; }
     rows=$(mysql -h "$dbhost" -u "$dbuser" -p"$dbpass" -N -B \
-        -e "SELECT id_user, username, bot_token, IFNULL(NULLIF(webhook_secret, ''), '__YAZID_EMPTY_SECRET__'), IFNULL(setting, '{}') FROM botsaz;" "$dbname" 2>/dev/null) \
+        -e "SELECT id_user, username, bot_token, IFNULL(NULLIF(webhook_secret, ''), '__LOUX_EMPTY_SECRET__'), IFNULL(setting, '{}') FROM botsaz;" "$dbname" 2>/dev/null) \
         || rows=$(mysql -h "$dbhost" -u "$dbuser" -p"$dbpass" -N -B \
-            -e "SELECT id_user, username, bot_token, '__YAZID_EMPTY_SECRET__', IFNULL(setting, '{}') FROM botsaz;" "$dbname" 2>/dev/null) \
+            -e "SELECT id_user, username, bot_token, '__LOUX_EMPTY_SECRET__', IFNULL(setting, '{}') FROM botsaz;" "$dbname" 2>/dev/null) \
         || { echo "Webhook update failed: could not read botsaz table (database credentials, table, or columns)."; return 1; }
     [ -n "$rows" ] || return 0
     while IFS=$'\t' read -r id user token secret setting; do
@@ -2528,7 +2528,7 @@ set_vpnbot_webhooks() {
             echo "Keeping reseller bot $user paused; webhook not re-registered."
             continue
         fi
-        if [ -z "$secret" ] || [ "$secret" = "NULL" ] || [ "$secret" = "__YAZID_EMPTY_SECRET__" ]; then
+        if [ -z "$secret" ] || [ "$secret" = "NULL" ] || [ "$secret" = "__LOUX_EMPTY_SECRET__" ]; then
             secret=$(openssl rand -hex 24)
             mysql -h "$dbhost" -u "$dbuser" -p"$dbpass" \
                 -e "UPDATE botsaz SET webhook_secret = '$secret' WHERE bot_token = '$token';" "$dbname" >/dev/null 2>&1 \
@@ -2662,7 +2662,7 @@ function install_bot() {
         clear
         banner
         _sec "Install blocked"
-        printf " ${C_BAD}●${CR} ${C_BAD}YAZID is already installed on this server.${CR}\n"
+        printf " ${C_BAD}●${CR} ${C_BAD}LOUX is already installed on this server.${CR}\n"
         printf " ${C_DIM}Path:${CR} %s\n" "$BOT_DIR_DEFAULT"
         echo ""
         printf " ${C_DIM}To upgrade, use option ${CR}${C_KEY}2 (Update)${CR}${C_DIM}.${CR}\n"
@@ -2760,7 +2760,7 @@ function install_bot() {
 
         if ! run_step "Refreshing repositories & upgrading system" "system_update_upgrade"; then
             show_step_error
-            install_pause "YAZID system package preparation"
+            install_pause "LOUX system package preparation"
         fi
 
         # software-properties-common (only pulled for add-apt-repository) was
@@ -2869,15 +2869,15 @@ function install_bot() {
         if [[ "$ZIP_URL" == *"/refs/tags/"* ]]; then
             SOURCE_REF="${ZIP_URL##*/refs/tags/}"; SOURCE_REF="${SOURCE_REF%.zip}"
             ZIP_URL="git:$SOURCE_REF"
-        elif [[ "$ZIP_URL" != git:* ]] || [[ "$SRC_LABEL_RESUME" == "YAZID customization"* ]]; then
+        elif [[ "$ZIP_URL" != git:* ]] || [[ "$SRC_LABEL_RESUME" == "LOUX customization"* ]]; then
             SOURCE_REF="main"; ZIP_URL="git:main"
-            SRC_LABEL_RESUME="YAZID customization (latest main branch)"
+            SRC_LABEL_RESUME="LOUX customization (latest main branch)"
         else
             SOURCE_REF="${ZIP_URL#git:}"
         fi
         [ -n "$SOURCE_REF" ] || SOURCE_REF="main"
         if [ "$SOURCE_REF" = "main" ]; then SOURCE_GIT_REF="origin/main"; else SOURCE_GIT_REF="$SOURCE_REF"; fi
-        git -C "$YAZID_SOURCE_REPO" rev-parse --verify "${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
+        git -C "$LOUX_SOURCE_REPO" rev-parse --verify "${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
             echo -e "\e[91mSelected source ref '$SOURCE_REF' is not available in the private repository.\033[0m"
             install_pause "Verifying private source ref"
         }
@@ -2894,21 +2894,21 @@ function install_bot() {
             echo -e "\e[91mError: Failed to create directory $BOT_DIR.\033[0m"
             install_pause "Creating bot directory"
         fi
-        TEMP_DIR="/tmp/yazid_install"
+        TEMP_DIR="/tmp/loux_install"
         rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR/source"
-        run_step "Downloading YAZID (${SRC_LABEL_RESUME})" "set -o pipefail; git -C '$YAZID_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
+        run_step "Downloading LOUX (${SRC_LABEL_RESUME})" "set -o pipefail; git -C '$LOUX_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
             || { show_step_error; install_pause "Downloading bot files"; }
         EXTRACTED_DIR="$TEMP_DIR/source"
         if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
             echo -e "\e[91mError: Extracted source folder not found (bad or empty download).\033[0m"
             install_pause "Locating extracted files"
         fi
-        # Never silently install an older release when the YAZID branch was selected.
-        if [[ "$SRC_LABEL_RESUME" == "YAZID customization"* ]]; then
-            source_marker="$(tr -d '[:space:]' < "$EXTRACTED_DIR/YAZID_BUILD_CHANNEL" 2>/dev/null || true)"
+        # Never silently install an older release when the LOUX branch was selected.
+        if [[ "$SRC_LABEL_RESUME" == "LOUX customization"* ]]; then
+            source_marker="$(tr -d '[:space:]' < "$EXTRACTED_DIR/LOUX_BUILD_CHANNEL" 2>/dev/null || true)"
             if [ "$source_marker" != "main" ]; then
-                echo -e "\e[91mError: Downloaded source is not the latest YAZID customization branch.\033[0m"
-                install_pause "Verifying YAZID source version"
+                echo -e "\e[91mError: Downloaded source is not the latest LOUX customization branch.\033[0m"
+                install_pause "Verifying LOUX source version"
             fi
         fi
 
@@ -3154,7 +3154,7 @@ EOF
 
     randomdbpass=$(openssl rand -base64 10 | tr -dc 'a-zA-Z0-9' | cut -c1-8)
     randomdbdb=$(openssl rand -base64 10 | tr -dc 'a-zA-Z' | cut -c1-8)
-    dbname="yazidbot"
+    dbname="louxbot"
 
     # ╭──────────────────────── PHASE: DB ──────────────────────────╮
     if ! phase_done DB; then
@@ -3258,9 +3258,9 @@ EOF
 
         # Install the narrowly-scoped root helper after config.php and schema are ready.
         if [ -f "$BOT_DIR/panel/install_factory_db_helper.sh" ]; then
-            run_step "Installing YAZID factory database helper" \
+            run_step "Installing LOUX factory database helper" \
                 "bash '$BOT_DIR/panel/install_factory_db_helper.sh' '$BOT_DIR'" \
-                || { show_step_error; install_pause "Installing YAZID factory database helper"; }
+                || { show_step_error; install_pause "Installing LOUX factory database helper"; }
         fi
 
         # Verify the HTTPS endpoint before enabling Telegram delivery.
@@ -3317,7 +3317,7 @@ PY
             done
         fi
 
-        MESSAGE="✅ YAZID bot is installed! Send /start to begin."
+        MESSAGE="✅ LOUX bot is installed! Send /start to begin."
         curl -fsS --connect-timeout 8 --max-time 15 -X POST \
             "https://api.telegram.org/bot${YOUR_BOT_TOKEN}/sendMessage" \
             -d chat_id="${YOUR_CHAT_ID}" --data-urlencode "text=$MESSAGE" >/dev/null \
@@ -3332,7 +3332,7 @@ PY
     banner "${C_OK}Installed${CR}" "${C_DIM}took $(_fmt_secs $(( $(date +%s) - INSTALL_STARTED )))${CR}"
     _phase_line COMPLETE
     _rule
-    printf " ${C_OK}✔${CR} ${C_TITLE}YAZID %s is running. Send /start to %s to open the admin panel.${CR}\n" \
+    printf " ${C_OK}✔${CR} ${C_TITLE}LOUX %s is running. Send /start to %s to open the admin panel.${CR}\n" \
         "$(get_installed_version)" "$([ -n "$YOUR_BOTNAME" ] && echo "@${YOUR_BOTNAME#@}" || echo "your bot")"
     _sec "Open"
     [ -n "$YOUR_BOTNAME" ] && _kv "Bot" "https://t.me/${YOUR_BOTNAME#@}"
@@ -3344,14 +3344,14 @@ PY
     _kv "DB root credentials" "$DB_ROOT_CREDENTIALS"
     _kv "Config" "${BOT_DIR}/config.php"
     _sec "Next"
-    printf " ${C_KEY}%-14s${CR} %s\n" "yazid" "open the YAZID menu any time"
-    printf " ${C_KEY}%-14s${CR} %s\n" "yazid backup" "send a database backup to Telegram"
+    printf " ${C_KEY}%-14s${CR} %s\n" "loux" "open the LOUX menu any time"
+    printf " ${C_KEY}%-14s${CR} %s\n" "loux backup" "send a database backup to Telegram"
     echo ""
     _rule
     echo ""
 
     chmod +x /root/install.sh
-    ln -sf /root/install.sh /usr/local/bin/yazid
+    ln -sf /root/install.sh /usr/local/bin/loux
     rm -f /usr/local/bin/mirza
     self_update_script
 }
@@ -3361,7 +3361,7 @@ function update_bot() {
     BOT_DIR="$BOT_DIR_DEFAULT"
     if [ ! -d "$BOT_DIR" ]; then
         _sec "Update"
-        printf " ${C_BAD}●${CR} ${C_BAD}YAZID is not installed. Install it first.${CR}\n"
+        printf " ${C_BAD}●${CR} ${C_BAD}LOUX is not installed. Install it first.${CR}\n"
         sleep 2
         show_menu
         return 1
@@ -3386,27 +3386,27 @@ function update_bot() {
     local ZIP_URL="$SRC_ZIP_URL" TARGET_LABEL="$SRC_LABEL"
     local SOURCE_REF="${ZIP_URL#git:}" SOURCE_GIT_REF
     [ "$SOURCE_REF" = "main" ] && SOURCE_GIT_REF="origin/main" || SOURCE_GIT_REF="$SOURCE_REF"
-    git -C "$YAZID_SOURCE_REPO" rev-parse --verify "${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
+    git -C "$LOUX_SOURCE_REPO" rev-parse --verify "${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
         echo -e "\e[91mSelected source ref is not available in the private repository.\033[0m"
         sleep 2; show_menu; return 1
     }
 
     echo ""
     echo -e " ${C_DIM}Update target:${CR} ${C_KEY}${TARGET_LABEL}${CR}"
-    _sec "Updating YAZID"
+    _sec "Updating LOUX"
     run_step "Refreshing repositories & repairing system packages" "system_update_upgrade" \
         || { show_step_error; echo -e "\e[91mError updating the server. Exiting...\033[0m"; exit 1; }
     run_step "Ensuring cron is installed and running" "ensure_cron" \
         || { show_step_error; echo -e "\e[91mError: Failed to install or start cron.\033[0m"; exit 1; }
-    echo -e "\e[92mYAZID: server package preparation completed successfully.\033[0m\n"
+    echo -e "\e[92mLOUX: server package preparation completed successfully.\033[0m\n"
     if ! upgrade_php_if_needed; then
-        echo -e "\e[91mError: this YAZID version requires PHP ${PHP_MIN_VERSION}+. The update was aborted and your bot files were left untouched.\033[0m"
+        echo -e "\e[91mError: this LOUX version requires PHP ${PHP_MIN_VERSION}+. The update was aborted and your bot files were left untouched.\033[0m"
         sleep 2; show_menu; return 1
     fi
-    TEMP_DIR="/tmp/yazid_install_update"
+    TEMP_DIR="/tmp/loux_install_update"
     rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR"
     mkdir -p "$TEMP_DIR/source"
-    run_step "Downloading ${TARGET_LABEL}" "set -o pipefail; git -C '$YAZID_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
+    run_step "Downloading ${TARGET_LABEL}" "set -o pipefail; git -C '$LOUX_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
         || { show_step_error; echo -e "\e[91mError: Failed to download update package from the private repository.\033[0m"; exit 1; }
     EXTRACTED_DIR="$TEMP_DIR/source"
     if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
@@ -3421,7 +3421,7 @@ function update_bot() {
              echo -e "\e[91mError: Failed to install PHP dependencies. The update was aborted and your current installation was left untouched.\033[0m"
              rm -rf "$TEMP_DIR"; sleep 2; show_menu; return 1; }
     CONFIG_PATH="$BOT_DIR/config.php"
-    TEMP_CONFIG="/root/yazid_config_backup.php"
+    TEMP_CONFIG="/root/loux_config_backup.php"
     if [ -f "$CONFIG_PATH" ]; then
         cp "$CONFIG_PATH" "$TEMP_CONFIG" || {
             echo -e "\e[91mConfig file backup failed!\033[0m"
@@ -3430,10 +3430,10 @@ function update_bot() {
     else
         echo -e "\e[93mWarning: config.php not found. Proceeding without backup.\033[0m"
     fi
-    LANG_OVERRIDE_BACKUP="/root/yazid_lang_override_backup"
+    LANG_OVERRIDE_BACKUP="/root/loux_lang_override_backup"
     rm -rf "$LANG_OVERRIDE_BACKUP"
     [ -d "$BOT_DIR/lang/override" ] && cp -a "$BOT_DIR/lang/override" "$LANG_OVERRIDE_BACKUP"
-    QR_BACKGROUND_BACKUP="/root/yazid_custom_qr.jpg"
+    QR_BACKGROUND_BACKUP="/root/loux_custom_qr.jpg"
     rm -f "$QR_BACKGROUND_BACKUP"
     [ -f "$BOT_DIR/custom.jpg" ] && cp "$BOT_DIR/custom.jpg" "$QR_BACKGROUND_BACKUP"
     run_step "Backing up vpnbots" "backup_vpnbots '$BOT_DIR'" \
@@ -3519,10 +3519,10 @@ function update_bot() {
         rm -rf "$VPNBOT_BACKUP"
     fi
     LATEST_INSTALLER="$TEMP_DIR/latest-install.sh"
-    if git -C "$YAZID_SOURCE_REPO" show origin/main:install.sh > "$LATEST_INSTALLER" 2>/dev/null && bash -n "$LATEST_INSTALLER"; then
+    if git -C "$LOUX_SOURCE_REPO" show origin/main:install.sh > "$LATEST_INSTALLER" 2>/dev/null && bash -n "$LATEST_INSTALLER"; then
         cp -a /root/install.sh "/root/install.sh.backup.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
         install -m 755 "$LATEST_INSTALLER" /root/install.sh
-        ln -sf /root/install.sh /usr/local/bin/yazid
+        ln -sf /root/install.sh /usr/local/bin/loux
         echo -e "\n\e[92mLatest private main installer installed and syntax-checked.\033[0m"
     else
         echo -e "\n\e[91mCould not fetch/validate the latest GitHub installer; existing installer preserved.\033[0m"
@@ -3599,7 +3599,7 @@ EOF
     # Refresh the restricted root DB helper after every code update so
     # newly added factory actions are available to the web process.
     if [ -f "$BOT_DIR/panel/install_factory_db_helper.sh" ] && [ -f "$CONFIG_PATH" ]; then
-        run_step "Updating YAZID factory database helper" \
+        run_step "Updating LOUX factory database helper" \
             "bash '$BOT_DIR/panel/install_factory_db_helper.sh' '$BOT_DIR'" \
             || { show_step_error; echo -e "\\e[93mWarning: factory helper update failed; check the factory healthcheck before creating bots.\\033[0m"; }
     fi
@@ -3622,12 +3622,12 @@ EOF
             || echo -e "\e[93mWarning: could not restart ${_php_fpm_service}.\033[0m"
     done < <(systemctl list-unit-files --type=service --no-legend 2>/dev/null | awk '$1 ~ /^php([0-9.]+-)?fpm\.service$/ {print $1}')
     rm -rf "$TEMP_DIR"
-    echo -e "\n\e[92mYAZID bot updated successfully!\033[0m"
+    echo -e "\n\e[92mLOUX bot updated successfully!\033[0m"
     if [ -f "/root/install.sh" ]; then
         sudo chmod +x /root/install.sh
-        sudo ln -sf /root/install.sh /usr/local/bin/yazid
+        sudo ln -sf /root/install.sh /usr/local/bin/loux
         sudo rm -f /usr/local/bin/mirza
-        echo -e "\e[92mEnsured /root/install.sh is executable and 'yazid' command is linked.\033[0m"
+        echo -e "\e[92mEnsured /root/install.sh is executable and 'loux' command is linked.\033[0m"
         exec /root/install.sh menu
     else
         echo -e "\e[91mError: /root/install.sh not found after update attempt.\033[0m"
@@ -3635,14 +3635,14 @@ EOF
 }
 function remove_bot() {
     clear
-    banner "Remove YAZID" "${C_DIM}safe application removal${CR}"
+    banner "Remove LOUX" "${C_DIM}safe application removal${CR}"
     _sec "Review before removal"
     local BOT_DIR="$BOT_DIR_DEFAULT" CONFIG_PATH="$BOT_DIR_DEFAULT/config.php"
-    local LOG_FILE="/var/log/yazid-remove.log" DOMAIN="" DB_NAME="" DB_USER=""
+    local LOG_FILE="/var/log/loux-remove.log" DOMAIN="" DB_NAME="" DB_USER=""
     local ROOT_USER="root" ROOT_PASS="" MYSQL_CMD=() CRON_BIN="" CRON_TMP="" VHOST="" _cron_user
 
     if [ ! -d "$BOT_DIR" ] && [ ! -f "$CONFIG_PATH" ]; then
-        printf " ${C_WARN}YAZID files were not found at %s.${CR}\n" "$BOT_DIR"
+        printf " ${C_WARN}LOUX files were not found at %s.${CR}\n" "$BOT_DIR"
         printf " ${C_DIM}Nothing was changed.${CR}\n"
         printf "\n ${C_PROMPT}Press Enter to return...${CR} "
         read -r _
@@ -3656,7 +3656,7 @@ function remove_bot() {
     fi
 
     echo
-    printf " ${C_TITLE}This action removes only the YAZID application.${CR}\n"
+    printf " ${C_TITLE}This action removes only the LOUX application.${CR}\n"
     printf " ${C_DIM}Application directory:${CR} %s\n" "$BOT_DIR"
     [ -n "$DOMAIN" ] && printf " ${C_DIM}Domain configuration:${CR} %s\n" "$DOMAIN"
     [ -n "$DB_NAME" ] && printf " ${C_DIM}Application database:${CR} %s\n" "$DB_NAME"
@@ -3674,7 +3674,7 @@ function remove_bot() {
     fi
 
     : > "$LOG_FILE"
-    echo "YAZID removal started: $(date -Is)" >> "$LOG_FILE"
+    echo "LOUX removal started: $(date -Is)" >> "$LOG_FILE"
 
     if [ -x /usr/bin/crontab ]; then CRON_BIN=/usr/bin/crontab
     elif command -v crontab >/dev/null 2>&1; then CRON_BIN="$(command -v crontab)"
@@ -3700,7 +3700,7 @@ function remove_bot() {
     if [[ "$DOMAIN" =~ ^[A-Za-z0-9.-]+$ ]]; then
         for VHOST in "/etc/apache2/sites-available/${DOMAIN}.conf" "/etc/apache2/sites-available/${DOMAIN}-le-ssl.conf"; do
             [ -f "$VHOST" ] || continue
-            # Only disable a vhost whose DocumentRoot exactly matches YAZID.
+            # Only disable a vhost whose DocumentRoot exactly matches LOUX.
             if awk -v dir="$BOT_DIR" '$1 == "DocumentRoot" { gsub(/["\\047]/, "", $2); if ($2 == dir) found=1 } END { exit(found ? 0 : 1) }' "$VHOST"; then
                 a2dissite "$(basename "$VHOST")" >>"$LOG_FILE" 2>&1 || true
                 rm -f -- "$VHOST"
@@ -3722,15 +3722,15 @@ function remove_bot() {
 
     systemctl reload apache2 >>"$LOG_FILE" 2>&1 || systemctl restart apache2 >>"$LOG_FILE" 2>&1 || true
 
-    printf "\n ${C_OK}YAZID application files and its own configuration have been removed.${CR}\n"
+    printf "\n ${C_OK}LOUX application files and its own configuration have been removed.${CR}\n"
     printf " ${C_OK}Shared server services and unrelated websites were preserved.${CR}\n"
     printf " ${C_DIM}Log: %s${CR}\n" "$LOG_FILE"
     printf "\n ${C_PROMPT}Press Enter to finish uninstall...${CR} "
     read -r _
-    # Remove management entry points too, otherwise `yazid` would reopen the menu.
-    rm -f -- /usr/local/bin/yazid /root/install.sh
-    printf " ${C_OK}YAZID management command and installer have been removed.${CR}\n"
-    printf " ${C_DIM}To install again, use the official command from the YAZID repository.${CR}\n"
+    # Remove management entry points too, otherwise `loux` would reopen the menu.
+    rm -f -- /usr/local/bin/loux /root/install.sh
+    printf " ${C_OK}LOUX management command and installer have been removed.${CR}\n"
+    printf " ${C_DIM}To install again, use the official command from the LOUX repository.${CR}\n"
     exit 0
 }
 function migrate_to_pro() {
@@ -3766,10 +3766,10 @@ function migrate_to_pro() {
         echo -e "\033[31mPlease create a backup first!\033[0m"
         exit 1
     fi
-    BACKUP_FILE="/root/yazid_backup.sql"
+    BACKUP_FILE="/root/loux_backup.sql"
     if [ ! -f "$BACKUP_FILE" ]; then
         echo -e "\033[31m[ERROR] Backup file not found at $BACKUP_FILE\033[0m"
-        echo -e "\033[33mPlease run the 'yazid' command (YAZID installer) and use option 4 to create a backup.\033[0m"
+        echo -e "\033[33mPlease run the 'loux' command (LOUX installer) and use option 4 to create a backup.\033[0m"
         exit 1
     else
         echo -e "\033[32mBackup file found.\033[0m"
@@ -3818,7 +3818,7 @@ function migrate_to_pro() {
     fi
     echo -e "\033[32mDatabase connection successful.\033[0m"
     OLD_DB="mirzabot"
-    NEW_DB="yazidbot"
+    NEW_DB="louxbot"
     if ! mysql -u "$ROOT_USER" -p"$ROOT_PASS" -e "USE $OLD_DB;" &>/dev/null; then
         echo -e "\033[31m[ERROR] Database '$OLD_DB' not found!\033[0m"
         exit 1
@@ -3859,13 +3859,13 @@ function migrate_to_pro() {
     OLD_DOMAIN_FULL=$(grep '$domainhosts' "$OLD_CONFIG" | cut -d"'" -f2)
     DOMAIN_NAME=$(echo "$OLD_DOMAIN_FULL" | cut -d'/' -f1)
     echo -e "\033[32mDomain detected: $DOMAIN_NAME\033[0m"
-    NEW_BOT_DIR="/var/www/html/yazidbotconfig"
+    NEW_BOT_DIR="/var/www/html/louxbotconfig"
     rm -rf "$OLD_BOT_DIR"
     mkdir -p "$NEW_BOT_DIR"
-    TEMP_DIR="/tmp/yazid_migration"
+    TEMP_DIR="/tmp/loux_migration"
     rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR/source"
-    run_step "Downloading YAZID source" "set -o pipefail; git -C '$YAZID_SOURCE_REPO' archive --format=tar origin/main | tar -xf - -C '$TEMP_DIR/source'" \
-        || { show_step_error; echo -e "\033[31mError: Failed to download YAZID source from the private repository.\033[0m"; exit 1; }
+    run_step "Downloading LOUX source" "set -o pipefail; git -C '$LOUX_SOURCE_REPO' archive --format=tar origin/main | tar -xf - -C '$TEMP_DIR/source'" \
+        || { show_step_error; echo -e "\033[31mError: Failed to download LOUX source from the private repository.\033[0m"; exit 1; }
     EXTRACTED_DIR="$TEMP_DIR/source"
     if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
         echo -e "\033[31mError: Extracted source folder not found. Aborting migration.\033[0m"
@@ -3948,8 +3948,8 @@ EOF
     ensure_cron || echo -e "\033[33mWarning: cron is not installed or not running.\033[0m"
     sed -i 's/\r$//' /root/install.sh
     chmod +x /root/install.sh
-    rm -f /usr/local/bin/yazid /usr/local/bin/mirza
-    ln -sf /root/install.sh /usr/local/bin/yazid
+    rm -f /usr/local/bin/loux /usr/local/bin/mirza
+    ln -sf /root/install.sh /usr/local/bin/loux
      rm -f /usr/local/bin/mirza
     clear
     echo -e "\033[32m====================================================\033[0m"
@@ -3959,7 +3959,7 @@ EOF
     echo -e "\033[36mNew User:\033[0m     $NEW_DB_USER"
     echo -e "\033[36mNew Pass:\033[0m     $NEW_DB_PASS"
     echo -e "\033[36mBot Domain:\033[0m   https://$DOMAIN_NAME"
-    echo -e "\033[33mUse command 'yazid' to manage YAZID from now on.\033[0m"
+    echo -e "\033[33mUse command 'loux' to manage LOUX from now on.\033[0m"
     echo ""
 }
 
@@ -3971,15 +3971,15 @@ ARG_DBUSER=""   ARG_DBPASS=""  ARG_VERSION=""  ARG_CHANNEL=""
 print_usage() {
     cat <<USAGE
 
-  YAZID SUITE - management console
+  LOUX SUITE - management console
 
   Usage:
-    yazid [command] [options]
+    loux [command] [options]
 
   Commands:
-    install            Install YAZID
-    update             Update YAZID
-    remove             Remove YAZID
+    install            Install LOUX
+    update             Update LOUX
+    remove             Remove LOUX
     migrate            Migrate Free -> Pro
     renew              Renew the bot domain SSL certificate
     backup             Backup database & send to Telegram
@@ -3998,10 +3998,10 @@ print_usage() {
     -h, --help         Show this help and exit
 
   Examples:
-    yazid install --channel auto
-    yazid install --token 123:ABC --admin 111 --domain bot.example.com --version 0.1.7
-    yazid update --channel release
-    yazid update --version 0.1.6
+    loux install --channel auto
+    loux install --token 123:ABC --admin 111 --domain bot.example.com --version 0.1.7
+    loux update --channel release
+    loux update --version 0.1.6
 
 USAGE
 }
