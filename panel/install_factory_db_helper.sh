@@ -24,7 +24,15 @@ command -v tar >/dev/null
 command -v python3 >/dev/null
 command -v php >/dev/null
 
-BRIDGE_SECRET="${LOUX_FACTORY_BRIDGE_SECRET:-}"
+BRIDGE_SECRET="${LOUX_FACTORY_BRIDGE_SECRET:-${YAZID_FACTORY_BRIDGE_SECRET:-}}"
+# Carry forward an already-provisioned bridge key without requiring the operator
+# to re-enter it during an in-place upgrade.
+if [[ ! -e /etc/loux-factory-bridge.secret && -r /etc/yazid-factory-bridge.secret ]]; then
+  install -o root -g www-data -m 0640 /etc/yazid-factory-bridge.secret /etc/loux-factory-bridge.secret
+fi
+if [[ -z "$BRIDGE_SECRET" && -r /etc/loux-factory-bridge.secret ]]; then
+  BRIDGE_SECRET="$(tr -d '\\r\\n' < /etc/loux-factory-bridge.secret)"
+fi
 if [[ -z "$BRIDGE_SECRET" && -t 0 ]]; then
   echo "Configure the private Factory bridge HMAC key (optional; leave blank to configure later)."
   read -r -s -p "Shared HMAC secret (64-128 hexadecimal characters): " BRIDGE_SECRET
