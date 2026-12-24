@@ -41,3 +41,21 @@ jobs:
           grep -q 'show origin/main:install.sh' install.sh
           grep -q 'git@github-suite:mimi12356mimi-sudo/Loux-VPN-Bot.git' scripts/install-new-vps.sh
           ! grep -q 'raw.githubusercontent.com' install.sh scripts/install-new-vps.sh
+
+      - name: Capture installer diagnostics
+        if: always()
+        run: |
+          set +e
+          bash -x tests/installer_core_test.sh > /tmp/loux-installer-diagnostics.log 2>&1
+          echo "installer_core_exit=$?" >> /tmp/loux-installer-diagnostics.log
+          bash -x tests/installer_entrypoint_contract_test.sh >> /tmp/loux-installer-diagnostics.log 2>&1
+          echo "installer_entrypoint_exit=$?" >> /tmp/loux-installer-diagnostics.log
+          bash -n install.sh >> /tmp/loux-installer-diagnostics.log 2>&1
+          echo "installer_syntax_exit=$?" >> /tmp/loux-installer-diagnostics.log
+      - name: Upload installer diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loux-installer-diagnostics
+          path: /tmp/loux-installer-diagnostics.log
+          if-no-files-found: warn
