@@ -12,9 +12,8 @@
   <p>از ربات تلگرام و تجربه خرید در Mini App تا پنل مدیریت، نمایندگی‌ها و اتصال چندپنلی</p>
 
   <p>
-    <a href="https://t.me/vpnloux">کانال رسمی</a> ·
-    <a href="https://t.me/LouxSup">پشتیبانی</a> ·
-    <a href="https://github.com/mimi12356mimi-sudo/LOUX-VPN-BOT">مخزن رسمی LOUX SUITE</a>
+    <a href="https://t.me/LouxRoBot">کانال رسمی</a> ·
+    <a href="https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot">مخزن رسمی LOUX SUITE</a>
   </p>
 
   <p>
@@ -230,7 +229,7 @@ LOUX اسکریپت نصب و ابزار مدیریتی اختصاصی دارد 
 برای دریافت و اجرای نصب‌کننده از شاخه اصلی:
 
 ```bash
-bash <(curl -fsSL "https://raw.githubusercontent.com/mimi12356mimi-sudo/LOUX-VPN-BOT/main/scripts/install-new-vps.sh")
+bash <(curl -fsSL "https://raw.githubusercontent.com/mimi12356mimi-sudo/Loux-VPN-Bot/main/scripts/install-new-vps.sh")
 ```
 
 ### فرمان‌های مدیریت
@@ -296,9 +295,9 @@ LOUX به‌صورت مستمر توسعه داده می‌شود. برای جل
 
 ## ارتباط با تیم LOUX
 
-- **کانال رسمی:** [@vpnloux](https://t.me/vpnloux)
-- **پشتیبانی:** [@LouxSup](https://t.me/LouxSup)
-- **مخزن پروژه:** [LOUX-VPN-BOT](https://github.com/mimi12356mimi-sudo/LOUX-VPN-BOT)
+- **کانال رسمی:** [@LouxRoBot](https://t.me/LouxRoBot)
+- **پشتیبانی:** []()
+- **مخزن پروژه:** [Loux-VPN-Bot](https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot)
 
 ## حمایت از توسعه
 
@@ -325,8 +324,8 @@ LOUX با هویت مستقل LOUX توسعه داده می‌شود و در ع�
 <div align="center">
   <strong>LOUX</strong>
   <p>یک مرکز مدیریت برای فروش، نمایندگی، پنل‌ها و زیرساخت سرویس‌های VPN</p>
-  <a href="https://t.me/vpnloux">Telegram</a> ·
-  <a href="https://t.me/LouxSup">Support</a>
+  <a href="https://t.me/LouxRoBot">Telegram</a> ·
+  <a href="">Support</a>
 </div>
 
 
@@ -349,7 +348,7 @@ cat /root/.ssh/loux_suite_deploy.pub
 
 ### ۲. ثبت Deploy Key در GitHub
 
-در مخزن خصوصی LOUX-VPN-BOT وارد مسیر **Settings → Deploy keys → Add deploy key** شوید، کلید عمومی را ثبت کنید و گزینه **Allow write access** را فعال نکنید. این کلید فقط برای خواندن سورس است.
+در مخزن خصوصی Loux-VPN-Bot وارد مسیر **Settings → Deploy keys → Add deploy key** شوید، کلید عمومی را ثبت کنید و گزینه **Allow write access** را فعال نکنید. این کلید فقط برای خواندن سورس است.
 
 سپس روی VPS فایل SSH config را بسازید:
 
@@ -370,7 +369,7 @@ ssh -T git@github.com
 ### ۳. دریافت سورس و اجرای نصب‌کننده
 
 ```bash
-git clone git@github.com:mimi12356mimi-sudo/LOUX-VPN-BOT.git /opt/loux-suite-source
+git clone git@github.com:mimi12356mimi-sudo/Loux-VPN-Bot.git /opt/loux-suite-source
 cd /opt/loux-suite-source
 bash install.sh
 ```
