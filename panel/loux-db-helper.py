@@ -58,6 +58,20 @@ try:
         fail("Invalid bot ID")
 
     db = "loux_bot_" + bot_id
+    legacy_db = "yazid_bot_" + bot_id
+    # Prefer the exact migrated registry name; older customer schemas keep their
+    # original database name until a separately verified migration is performed.
+    registered_db = run_sql(
+        "SELECT db_name FROM " + Q + parent_db + Q + ".loux_bot_instances "
+        "WHERE bot_id=" + bot_id + " LIMIT 1"
+    )
+    if re.fullmatch(r"[A-Za-z0-9_]{1,64}", registered_db):
+        db = registered_db
+    else:
+        new_exists = run_sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE schema_name='" + db + "'")
+        legacy_exists = run_sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE schema_name='" + legacy_db + "'")
+        if new_exists != "1" and legacy_exists == "1":
+            db = legacy_db
     user = "yzb_" + bot_id
     account = "'" + user + "'@'localhost'"
 
