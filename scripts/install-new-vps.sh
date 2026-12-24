@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPO_SSH="git@github-suite:mimi12356mimi-sudo/YAZID-VPN-SUITE.git"
-SOURCE_DIR="/opt/yazid-suite-source"
+REPO_SSH="git@github-suite:mimi12356mimi-sudo/LOUX-VPN-BOT.git"
+SOURCE_DIR="/opt/loux-suite-source"
 SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 if git -C "$SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
   SOURCE_DIR="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel)"
@@ -30,14 +30,14 @@ if [[ ! -d "$SOURCE_DIR/.git" ]]; then
   fi
   mkdir -p "$(dirname "$SOURCE_DIR")"
   rmdir "$SOURCE_DIR" 2>/dev/null || true
-  git clone "$REPO_SSH" "$SOURCE_DIR" || fail "Private GitHub access failed. Check the YAZID SUITE read-only Deploy Key and github-suite SSH alias."
+  git clone "$REPO_SSH" "$SOURCE_DIR" || fail "Private GitHub access failed. Check the LOUX SUITE read-only Deploy Key and github-suite SSH alias."
 fi
 
 git -C "$SOURCE_DIR" remote set-url origin "$REPO_SSH"
-git -C "$SOURCE_DIR" ls-remote origin refs/heads/main >/dev/null 2>&1 || fail "GitHub denied access. Check the YAZID SUITE Deploy Key."
+git -C "$SOURCE_DIR" ls-remote origin refs/heads/main >/dev/null 2>&1 || fail "GitHub denied access. Check the LOUX SUITE Deploy Key."
 git -C "$SOURCE_DIR" fetch --prune --tags origin +refs/heads/main:refs/remotes/origin/main
 
-INSTALLER="/root/yazid-install.sh"
+INSTALLER="/root/loux-install.sh"
 TEMP_FILE="${INSTALLER}.download"
 git -C "$SOURCE_DIR" show origin/main:install.sh > "$TEMP_FILE" || fail "Could not read install.sh from private origin/main."
 [[ -s "$TEMP_FILE" ]] || fail "The private installer is empty."
@@ -47,5 +47,5 @@ bash -n "$TEMP_FILE" || fail "Installer syntax validation failed."
 install -m 0700 "$TEMP_FILE" "$INSTALLER"
 rm -f "$TEMP_FILE"
 
-printf 'YAZID SUITE private source verified. Launching installer...\n'
+printf 'LOUX SUITE private source verified. Launching installer...\n'
 exec bash "$INSTALLER" "$@"
