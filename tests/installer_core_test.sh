@@ -3,10 +3,10 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-export YAZID_INSTALLER_STATE_DIR="$TMP/state"
-export YAZID_INSTALLER_STATE_FILE="$TMP/state/progress.tsv"
-export YAZID_INSTALLER_LOG="$TMP/installer.log"
-export YAZID_INSTALLER_LOCK="$TMP/installer.lock"
+export LOUX_INSTALLER_STATE_DIR="$TMP/state"
+export LOUX_INSTALLER_STATE_FILE="$TMP/state/progress.tsv"
+export LOUX_INSTALLER_LOG="$TMP/installer.log"
+export LOUX_INSTALLER_LOCK="$TMP/installer.lock"
 # shellcheck source=../scripts/yazid-installer/core.sh
 source "$ROOT/scripts/yazid-installer/core.sh"
 
@@ -36,4 +36,4 @@ if installer_set_phase '../unsafe' done 0; then
     exit 1
 fi
 
-echo "YAZID installer core tests passed."
+echo "LOUX installer core tests passed."
