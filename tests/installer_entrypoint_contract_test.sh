@@ -8,9 +8,9 @@ grep -q 'installer_phase_done "\$1"' "$ROOT/install.sh"
 grep -q 'installer_set_phase "\$1" done 0' "$ROOT/install.sh"
 grep -q 'run_locked_installer install_bot' "$ROOT/install.sh"
 grep -q 'run_locked_installer update_bot' "$ROOT/install.sh"
-grep -q 'scripts/yazid-installer/core.sh' "$ROOT/install.sh"
+grep -q 'scripts/loux-installer/core.sh' "$ROOT/install.sh"
 grep -q 'Use the core from the authenticated private checkout' "$ROOT/install.sh"
-bash -n "$ROOT/scripts/yazid-installer/core.sh"
+bash -n "$ROOT/scripts/loux-installer/core.sh"
 echo "Installer core entrypoint integration checks passed."
 
 # The production installer must have one final dispatcher. A duplicated tail
@@ -21,23 +21,23 @@ grep -q 'installer_lock || return 1' "$ROOT/install.sh"
 ! grep -q 'zz-mirza-recovery.cnf\|disabled-by-mirza\|\.mirza\.bak' "$ROOT/install.sh"
 
 # Fresh installs select the exact branch whose build marker they validate.
-[[ "$(tr -d '[:space:]' < "$ROOT/YAZID_BUILD_CHANNEL")" == "main" ]]
+[[ "$(tr -d '[:space:]' < "$ROOT/LOUX_BUILD_CHANNEL")" == "main" ]]
 grep -q 'source_marker" != "main"' "$ROOT/install.sh"
 
 # Noninteractive package repair and Composer must never stop for terminal input.
-grep -q '99yazid-noninteractive' "$ROOT/install.sh"
+grep -q '99loux-noninteractive' "$ROOT/install.sh"
 grep -q -- '--force-confdef' "$ROOT/install.sh"
 grep -q -- '--force-confold' "$ROOT/install.sh"
 grep -q -- '--no-interaction' "$ROOT/install.sh"
 
 # Private deployment must use SSH/Git for every Suite-owned source file.
 grep -q 'ensure_private_repository || exit 1' "$ROOT/install.sh"
-grep -q 'git -C "\$YAZID_SOURCE_REPO" show origin/main:install.sh' "$ROOT/install.sh"
-grep -q 'git -C .*YAZID_SOURCE_REPO.*archive --format=tar' "$ROOT/install.sh"
+grep -q 'git -C "\$LOUX_SOURCE_REPO" show origin/main:install.sh' "$ROOT/install.sh"
+grep -q 'git -C .*LOUX_SOURCE_REPO.*archive --format=tar' "$ROOT/install.sh"
 grep -q 'SRC_ZIP_URL="git:\${l}"' "$ROOT/install.sh"
 ! grep -q 'tagbase' "$ROOT/install.sh"
 ! grep -q 'raw.githubusercontent.com' "$ROOT/install.sh"
-! grep -q 'api.github.com/repos/.*YAZID-VPN-SUITE.*tags' "$ROOT/install.sh"
-! grep -q 'YAZID-VPN-SUITE/archive' "$ROOT/install.sh"
-grep -q 'git@github-suite:mimi12356mimi-sudo/YAZID-VPN-SUITE.git' "$ROOT/scripts/install-new-vps.sh"
+! grep -q 'api.github.com/repos/.*LOUX-VPN-SUITE.*tags' "$ROOT/install.sh"
+! grep -q 'LOUX-VPN-SUITE/archive' "$ROOT/install.sh"
+grep -q 'git@github-suite:mimi12356mimi-sudo/LOUX-VPN-SUITE.git' "$ROOT/scripts/install-new-vps.sh"
 ! grep -q 'raw.githubusercontent.com' "$ROOT/scripts/install-new-vps.sh"
