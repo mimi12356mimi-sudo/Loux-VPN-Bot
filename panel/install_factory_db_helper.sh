@@ -73,6 +73,12 @@ CREATE TABLE IF NOT EXISTS yazid_bot_instances (
 SQL
 
 install -d -o www-data -g www-data -m 0700 /var/lib/loux-factory/backups
+# Migrate file-backed encrypted backups while retaining the original directory for rollback.
+if [[ -d /var/lib/yazid-factory/backups ]] && [[ -z "$(find /var/lib/loux-factory/backups -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
+  cp -a /var/lib/yazid-factory/backups/. /var/lib/loux-factory/backups/
+  chown -R www-data:www-data /var/lib/loux-factory/backups
+  chmod 0700 /var/lib/loux-factory/backups
+fi
 install -o root -g root -m 0750 "$HELPER_SOURCE" /usr/local/sbin/loux-db-helper
 printf '{"parent_db":"%s"}\n' "$PARENT_DB" > /etc/loux-db-helper.json
 chown root:root /etc/loux-db-helper.json
