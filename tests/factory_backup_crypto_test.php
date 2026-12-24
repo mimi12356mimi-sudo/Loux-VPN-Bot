@@ -19,7 +19,7 @@ if (!is_string($ownerRecoverySource)
     throw new RuntimeException('Backup import/restore/reset must preserve or safely recover the registry owner account');
 }
 
-$expiryBackupContract = yazid_bridge_validate_payload([
+$expiryBackupContract = loux_bridge_validate_payload([
     'action' => 'backup_create_expiry',
     'bot_id' => '123456789',
     'customer_telegram_id' => '987654321',
@@ -28,7 +28,7 @@ if ($expiryBackupContract !== null) {
     throw new RuntimeException('Automatic expiry backup payload was rejected: ' . $expiryBackupContract);
 }
 
-$downloadContract = yazid_bridge_validate_payload([
+$downloadContract = loux_bridge_validate_payload([
     'action' => 'backup_download',
     'bot_id' => '123456789',
     'customer_telegram_id' => '987654321',
