@@ -2,10 +2,10 @@
 declare(strict_types=1);
 
 /**
- * Validate the exact public payload contract shared by YAZID BOT FACTORY.
+ * Validate the exact public payload contract shared by LOUX BOT FACTORY.
  * Returns a safe error message, or null when the payload is valid.
  */
-function yazid_bridge_validate_payload(array $payload): ?string
+function loux_bridge_validate_payload(array $payload): ?string
 {
     $action = $payload['action'] ?? null;
     $customerId = $payload['customer_telegram_id'] ?? null;
