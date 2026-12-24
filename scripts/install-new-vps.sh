@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPO_SSH="git@github-suite:mimi12356mimi-sudo/LOUX-VPN-BOT.git"
+REPO_SSH="git@github-suite:mimi12356mimi-sudo/Loux-VPN-Bot.git"
 SOURCE_DIR="/opt/yazid-suite-source"
 SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 if git -C "$SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
