@@ -12,7 +12,7 @@
   <p>از ربات تلگرام و تجربه خرید در Mini App تا پنل مدیریت، نمایندگی‌ها و اتصال چندپنلی</p>
 
   <p>
-    <a href="https://t.me/LouxRoBot">کانال رسمی</a> ·
+    <a href="https://t.me/LouxRoBot">ربات رسمی</a> ·
     <a href="https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot">مخزن رسمی LOUX SUITE</a>
   </p>
 
@@ -296,7 +296,6 @@ LOUX به‌صورت مستمر توسعه داده می‌شود. برای جل
 ## ارتباط با تیم LOUX
 
 - **کانال رسمی:** [@LouxRoBot](https://t.me/LouxRoBot)
-- **پشتیبانی:** []()
 - **مخزن پروژه:** [Loux-VPN-Bot](https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot)
 
 ## حمایت از توسعه
@@ -325,7 +324,6 @@ LOUX با هویت مستقل LOUX توسعه داده می‌شود و در ع�
   <strong>LOUX</strong>
   <p>یک مرکز مدیریت برای فروش، نمایندگی، پنل‌ها و زیرساخت سرویس‌های VPN</p>
   <a href="https://t.me/LouxRoBot">Telegram</a> ·
-  <a href="">Support</a>
 </div>
 
 
