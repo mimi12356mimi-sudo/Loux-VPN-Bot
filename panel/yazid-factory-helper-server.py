@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Restricted local socket broker for the YAZID Factory database helper."""
+"""Restricted local socket broker for the LOUX Factory database helper."""
 import grp
 import json
 import os
@@ -10,9 +10,9 @@ import struct
 import subprocess
 import sys
 
-SOCKET_DIR = "/run/yazid-factory-helper"
+SOCKET_DIR = "/run/loux-factory-helper"
 SOCKET_PATH = SOCKET_DIR + "/helper.sock"
-HELPER = "/usr/local/sbin/yazid-db-helper"
+HELPER = "/usr/local/sbin/loux-db-helper"
 WEB_UID = 33
 MAX_REQUEST = 4096
 ALLOWED_ACTIONS = {
