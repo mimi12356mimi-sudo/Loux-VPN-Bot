@@ -6,10 +6,10 @@ error_reporting(E_ALL);
 
 $root = dirname(__DIR__);
 chdir($root);
-$host = getenv('YAZID_TEST_DB_HOST') ?: '127.0.0.1';
-$db = getenv('YAZID_TEST_DB_NAME') ?: 'yazid_factory_ci';
-$user = getenv('YAZID_TEST_DB_USER') ?: 'root';
-$pass = getenv('YAZID_TEST_DB_PASS') ?: 'root';
+$host = getenv('LOUX_TEST_DB_HOST') ?: '127.0.0.1';
+$db = getenv('LOUX_TEST_DB_NAME') ?: 'loux_factory_ci';
+$user = getenv('LOUX_TEST_DB_USER') ?: 'root';
+$pass = getenv('LOUX_TEST_DB_PASS') ?: 'root';
 $adminId = '123456789';
 $configPath = $root . '/config.php';
 $sourceDb = substr(preg_replace('/[^A-Za-z0-9_]/', '', $db), 0, 48) . '_source';
@@ -51,7 +51,7 @@ try {
     fclose($pipes[1]);
     fclose($pipes[2]);
     $exit = proc_close($process);
-    if ($exit !== 0 || !str_contains((string) $stdout, 'YAZID_CHILD_INIT_OK')) {
+    if ($exit !== 0 || !str_contains((string) $stdout, 'LOUX_CHILD_INIT_OK')) {
         throw new RuntimeException("Child schema initialization failed (exit {$exit}): " . trim((string) $stderr . ' ' . (string) $stdout));
     }
 
