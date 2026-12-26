@@ -427,24 +427,30 @@ try {
     }
     config_set('setting', 'button_icons', null);
 
-    $inlineStyleId = yazidButtonIdentity(['text' => 'Inline style', 'callback_data' => 'ci-style-inline'], 'inline');
-    $replyStyleId = yazidButtonIdentity(['text' => 'Reply style', 'request_contact' => true], 'reply');
+    $inlineStyleId = yazidButtonIdentity(['text' => 'Buy', 'callback_data' => 'buy'], 'inline');
+    $replyStyleId = yazidButtonIdentity(['text' => '🛍 خرید پنل نمایندگی'], 'reply');
+    $internalStyleId = yazidButtonIdentity(['text' => 'Internal action', 'callback_data' => 'ci-internal'], 'inline');
     config_set('setting', 'button_styles', json_encode([
         $inlineStyleId => 'success',
-        $replyStyleId => 'primary',
+        $replyStyleId => 'danger',
+        $internalStyleId => 'danger',
     ], JSON_UNESCAPED_UNICODE));
     $styleMarkup = json_encode([
-        'inline_keyboard' => [[['text' => 'Inline style', 'callback_data' => 'ci-style-inline']]],
-        'keyboard' => [[['text' => 'Reply style', 'request_contact' => true]]],
+        'inline_keyboard' => [[
+            ['text' => 'Buy', 'callback_data' => 'buy'],
+            ['text' => 'Internal action', 'callback_data' => 'ci-internal'],
+        ]],
+        'keyboard' => [[['text' => '🛍 خرید پنل نمایندگی']]],
     ], JSON_UNESCAPED_UNICODE);
     $styledMarkup = json_decode(applyDefaultButtonStyleToMarkup($styleMarkup), true);
     if (($styledMarkup['inline_keyboard'][0][0]['style'] ?? '') !== 'success'
-        || ($styledMarkup['keyboard'][0][0]['style'] ?? '') !== 'primary') {
-        throw new RuntimeException('Per-button styles must apply to both supported inline and reply buttons');
+        || ($styledMarkup['keyboard'][0][0]['style'] ?? '') !== 'danger'
+        || ($styledMarkup['inline_keyboard'][0][1]['style'] ?? '') !== 'primary') {
+        throw new RuntimeException('Saved colors must apply to main-menu buttons while internal buttons stay primary');
     }
     $catalog = json_decode((string) config_get('setting', 'button_catalog', '{}'), true);
-    if (!isset($catalog[$inlineStyleId], $catalog[$replyStyleId])) {
-        throw new RuntimeException('Dynamic button catalog did not discover both keyboard types');
+    if (!isset($catalog[$inlineStyleId], $catalog[$replyStyleId], $catalog[$internalStyleId])) {
+        throw new RuntimeException('Dynamic button catalog did not discover inline, reply and internal buttons');
     }
 
     // The standalone registry must accept only its exact per-bot DB/folder layout.
