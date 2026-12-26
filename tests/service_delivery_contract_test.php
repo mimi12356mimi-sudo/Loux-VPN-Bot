@@ -103,6 +103,14 @@ $checks = [
         strpos($function, 'function sendServiceQrCodes(') !== false
         && strpos($function, '$receiptHasQr = sendServiceQrCodes(') !== false
         && strpos($function, "telegram('sendphoto'") !== false,
+    'main and reseller service delivery do not add legacy duplicate buttons or post-delivery prompts' =>
+        strpos($main, '$Shoppinginfo') === false
+        && strpos($main, '$usertestinfo') === false
+        && strpos($main, '$testDeliveryButtons') === false
+        && strpos($main, '$deliveryButtons') === false
+        && strpos($agent, '$usertestinfo') === false
+        && strpos($agent, '$Shoppinginfo') === false
+        && strpos($agent, "sendmessage(\$from_id, \$textbotlang['users']['selectoption'], \$keyboard, 'HTML');") === false,
     'purchase and test receipts rely on one shared subscription copy action' =>
         strpos($function, 'sendMessageService($marzban_list_get, $dataoutput[\'configs\']') !== false
         && strpos($function, "\$deliveryButtons[] = ['text' => \$textbotlang['users']['status']['linksub']") === false
