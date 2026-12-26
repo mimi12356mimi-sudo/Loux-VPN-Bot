@@ -6034,7 +6034,7 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
             return;
         }
     } else {
-        $DataUserOut['configs'] = $DataUserOut['links'];
+        $DataUserOut['configs'] = louxNormalizeConfigItems($DataUserOut);
         $paid = false;
     }
     $invoicePrice = $paid ? $orderPrice : 0;
@@ -6094,7 +6094,7 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
         $textcreatuser = str_replace('{password}', $DataUserOut['subscription_url'], $textcreatuser);
         update("invoice", "user_info", $DataUserOut['subscription_url'], "id_invoice", $randomString);
     }
-    sendMessageService($marzban_list_get, $DataUserOut['configs'], $output_config_link, $DataUserOut['username'], $Shoppinginfo, $textcreatuser, $randomString, $user['Processing_value'], wireguard: $DataUserOut['wireguard'] ?? [], openvpn: $DataUserOut['openvpn'] ?? []);
+    sendMessageService($marzban_list_get, louxNormalizeConfigItems($DataUserOut), $output_config_link, $DataUserOut['username'], $Shoppinginfo, $textcreatuser, $randomString, $user['Processing_value'], wireguard: $DataUserOut['wireguard'] ?? [], openvpn: $DataUserOut['openvpn'] ?? []);
     $doneResult = sendmessage($from_id, $textbotlang['Admin']['addorder']['stepFive'], $keyboardadmin, 'HTML');
     if (!is_array($doneResult) || empty($doneResult['ok'])) {
         error_log('admin add-order: confirmation to admin ' . $from_id . ' was not delivered: ' . json_encode($doneResult));
@@ -6553,7 +6553,7 @@ if ($datain == "settimecornremove" && $adminrulecheck['rule'] == "administrator"
             $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
             update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
         }
-        sendMessageService($panel, $dataoutput['configs'], $output_config_link, $dataoutput['username'], null, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
+        sendMessageService($panel, louxNormalizeConfigItems($dataoutput), $output_config_link, $dataoutput['username'], null, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
     }
     update("user", "Processing_value", $panel['name_panel'], "id", $from_id);
     outtypepanel($panel['type'], $textbotlang['users']['selectoption']);
