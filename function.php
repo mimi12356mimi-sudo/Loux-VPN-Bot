@@ -1114,7 +1114,7 @@ function generateUsername($from_id, $Metode, $username, $randomString, $text, $n
     if ($randomString === '')
         $randomString = bin2hex(random_bytes(4));
     // Never expose the Telegram account ID inside customer-facing VPN usernames.
-    $fallback = 'yzd_' . bin2hex(random_bytes(5));
+    $fallback = bin2hex(random_bytes(5));
     switch (usernameMethodKey($Metode)) {
         case 'usernameSequential':
             if ($username == "NOT_USERNAME" && preg_match('/^\w{3,32}$/', (string) $namecustome))
@@ -1134,7 +1134,7 @@ function generateUsername($from_id, $Metode, $username, $randomString, $text, $n
             $generated = $namecustome . "_" . $setting['numbercount'];
             break;
         case 'numericIdSequential':
-            $generated = 'yzd_' . $randomString . "_" . $user['number_username'];
+            $generated = $randomString . "_" . $user['number_username'];
             break;
         case 'agentCustomTextSequential':
             if ($usernamecustom == "none")
