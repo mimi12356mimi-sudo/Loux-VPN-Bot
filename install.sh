@@ -3471,7 +3471,7 @@ function update_bot() {
     }
     # Validate the deployed core PHP entrypoint before continuing the update.
     # This prevents a successful update from leaving an older username generator live.
-    run_step "Validating deployed service username generator" "test -s '$BOT_DIR/function.php' && php -l '$BOT_DIR/function.php' >/dev/null && grep -Fq '\$fallback = bin2hex(random_bytes(5));' '$BOT_DIR/function.php' && ! grep -Fq \"\$fallback = 'yzd_'\" '$BOT_DIR/function.php' && ! grep -Fq \"\$generated = 'yzd_'\" '$BOT_DIR/function.php'" \\
+    run_step "Validating deployed service username generator" "test -s '$BOT_DIR/function.php' && php -l '$BOT_DIR/function.php' >/dev/null && grep -Fq '\$fallback = bin2hex(random_bytes(5));' '$BOT_DIR/function.php' && ! grep -Fq \"\$fallback = 'yzd_'\" '$BOT_DIR/function.php' && ! grep -Fq \"\$generated = 'yzd_'\" '$BOT_DIR/function.php'" \
         || { show_step_error; echo -e "\e[91mCore service username generator validation failed. Update stopped.\033[0m"; exit 1; }
     purge_installer_dir "$BOT_DIR"
     if [ -f "$TEMP_CONFIG" ]; then
