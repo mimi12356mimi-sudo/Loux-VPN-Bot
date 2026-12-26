@@ -952,7 +952,7 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
         $dataoutput['configs'] ?? [],
         $output_config_link,
         $dataoutput['username'],
-        $usertestinfo,
+        null,
         $textcreatuser,
         $randomString,
         wireguard: $dataoutput['wireguard'] ?? [],
