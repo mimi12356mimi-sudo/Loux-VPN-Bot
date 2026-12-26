@@ -103,10 +103,13 @@ $checks = [
         strpos($function, 'function sendServiceQrCodes(') !== false
         && strpos($function, '$receiptHasQr = sendServiceQrCodes(') !== false
         && strpos($function, "telegram('sendphoto'") !== false,
-    'purchase receipts expose only the single copyable subscription action' =>
+    'purchase and test receipts rely on one shared subscription copy action' =>
         strpos($function, 'sendMessageService($marzban_list_get, $dataoutput[\'configs\']') !== false
         && strpos($function, "\$deliveryButtons[] = ['text' => \$textbotlang['users']['status']['linksub']") === false
-        && strpos($function, "'copy_text' => ['text' => \$subscription]") !== false,
+        && strpos($function, "'copy_text' => ['text' => \$subscription]") !== false
+        && strpos($function, "\$Shoppinginfo") === false
+        && strpos($agent, "\$usertestinfo,") === false
+        && strpos($agent, "        null,\n        \$textcreatuser") !== false,
     'new generated service usernames never include the Telegram user ID or forced legacy prefix' =>
         strpos($function, "\$fallback = bin2hex(random_bytes(5));") !== false
         && strpos($function, "\$generated = \$randomString . \"_\" . \$user['number_username'];") !== false
