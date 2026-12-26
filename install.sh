@@ -365,7 +365,7 @@ function self_update_script() {
     if [ ! -s "$TEMP_FILE" ] || ! head -n1 "$TEMP_FILE" | grep -q '^#!/bin/bash' \
        || ! grep -q 'process_arguments' "$TEMP_FILE" || ! bash -n "$TEMP_FILE" 2>/dev/null; then
         rm -f "$TEMP_FILE"
-        echo "[ERROR] Could not read a valid install.sh from private origin/rebrand/loux-complete." >&2
+        echo "[ERROR] Could not read a valid install.sh from public origin/rebrand/loux-complete." >&2
         [ -f "$MASTER_PATH" ] && { _link_loux "$MASTER_PATH" "$BIN_LINK"; return 0; }
         exit 1
     fi
@@ -471,7 +471,7 @@ ensure_installer_core() {
         install -m 0644 "$bundled" "$tmp_file" || return 1
     else
         git -C "$LOUX_SOURCE_REPO" show origin/rebrand/loux-complete:scripts/loux-installer/core.sh > "$tmp_file" 2>/dev/null || {
-            echo "Could not read installer core from private origin/rebrand/loux-complete." >&2; rm -f "$tmp_file"; return 1
+            echo "Could not read installer core from public origin/rebrand/loux-complete." >&2; rm -f "$tmp_file"; return 1
         }
     fi
     if [ ! -s "$tmp_file" ] || ! head -n1 "$tmp_file" | grep -q '^#!/usr/bin/env bash' \
@@ -2879,7 +2879,7 @@ function install_bot() {
         if [ "$SOURCE_REF" = "main" ]; then SOURCE_GIT_REF="origin/rebrand/loux-complete"; else SOURCE_GIT_REF="$SOURCE_REF"; fi
         git -C "$LOUX_SOURCE_REPO" rev-parse --verify "${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
             echo -e "\e[91mSelected source ref '$SOURCE_REF' is not available in the public repository.\033[0m"
-            install_pause "Verifying private source ref"
+            install_pause "Verifying public source ref"
         }
         state_set SRC_ZIP_URL "git:$SOURCE_REF"
         state_set SRC_LABEL "$SRC_LABEL_RESUME"
