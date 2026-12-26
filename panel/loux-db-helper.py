@@ -48,7 +48,7 @@ try:
             fail("Invalid healthcheck fields")
         if run_sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE schema_name='" + parent_db + "'") != "1":
             fail("Parent database is missing")
-        if run_sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='" + parent_db + "' AND TABLE_NAME='loux_bot_instances'") != "1":
+        if run_sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='" + parent_db + "' AND TABLE_NAME='yazid_bot_instances'") != "1":
             fail("Factory lifecycle table is missing")
         print("LOUX_DB_HEALTH_OK")
         sys.exit(0)
@@ -62,7 +62,7 @@ try:
     # Prefer the exact migrated registry name; older customer schemas keep their
     # original database name until a separately verified migration is performed.
     registered_db = run_sql(
-        "SELECT db_name FROM " + Q + parent_db + Q + ".loux_bot_instances "
+        "SELECT db_name FROM " + Q + parent_db + Q + ".yazid_bot_instances "
         "WHERE bot_id=" + bot_id + " LIMIT 1"
     )
     if re.fullmatch(r"[A-Za-z0-9_]{1,64}", registered_db):
@@ -138,7 +138,7 @@ try:
         if not re.fullmatch(r"[1-9][0-9]{4,19}", admin_id):
             fail("Invalid reset owner")
         row = run_sql(
-            "SELECT CONCAT(db_name, '|', status) FROM " + Q + parent_db + Q + ".loux_bot_instances "
+            "SELECT CONCAT(db_name, '|', status) FROM " + Q + parent_db + Q + ".yazid_bot_instances "
             "WHERE bot_id=" + bot_id + " AND admin_id=" + admin_id + " LIMIT 1"
         )
         if row != db + "|paused":
@@ -166,7 +166,7 @@ try:
         if not re.fullmatch(r"[a-f0-9]{32}", backup_id):
             fail("Invalid backup ID")
         row = run_sql(
-            "SELECT CONCAT(db_name, '|', status) FROM " + Q + parent_db + Q + ".loux_bot_instances "
+            "SELECT CONCAT(db_name, '|', status) FROM " + Q + parent_db + Q + ".yazid_bot_instances "
             "WHERE bot_id=" + bot_id + " AND admin_id=" + admin_id + " LIMIT 1"
         )
         if row not in (db + "|active", db + "|paused"):
@@ -235,7 +235,7 @@ try:
 
     # A matching lifecycle row is mandatory for BOTH provisioning and deletion.
     registered = run_sql(
-        "SELECT status FROM " + Q + parent_db + Q + ".loux_bot_instances "
+        "SELECT status FROM " + Q + parent_db + Q + ".yazid_bot_instances "
         "WHERE bot_id=" + bot_id + " AND db_name='" + db + "' LIMIT 1"
     )
     if action == "create" and registered != "provisioning":
