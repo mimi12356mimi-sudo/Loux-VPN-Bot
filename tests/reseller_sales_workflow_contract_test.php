@@ -21,7 +21,7 @@ $checks=[
  'admin can approve or reject receipt orders'=>str_contains($sales,"reseller_(approve|reject)")&&str_contains($sales,"status='pending'")&&str_contains($sales,"SET status='rejected'")&&str_contains($sales,'yazidVpnUiCreateReseller'),
  'reseller package duration is accepted directly as 0..365 days independent of quota'=>str_contains($sales,'$step===\'pkg_days\'')&&str_contains($sales,'$totalDays>365')&&str_contains($sales,'$daysPerGb=$totalDays')&&!str_contains($sales,'$totalDays%$quotaGb')&&str_contains($sales,'$totalDays>0?$totalDays.\' روز\''),
  'approval provisions through the existing VPN-UI login session'=>str_contains($sales,'yazidVpnUiLogin')&&str_contains($sales,'yazidVpnUiCreateReseller')&&str_contains($sales,'yazidVpnUiLogout'),
- 'customer can choose package and submit username and password'=>str_contains($bot,'reseller_product_')&&str_contains($bot,"status IN ('username','password','receipt')")&&str_contains($bot,'password'),
+ 'customer can choose package and submit username and password'=>str_contains($bot,'reseller_product_')&&str_contains($bot,"status IN ('invoice','username','password','receipt')")&&str_contains($bot,'password'),
  'customer receipt is forwarded to admins for review'=>str_contains($bot,'receipt_file_id')&&str_contains($bot,'sendphoto')&&str_contains($bot,'reseller_approve_'),
  'admin approval creates account and delivers panel credentials'=>str_contains($bot,'reseller_approve_')&&str_contains($bot,'yazidVpnUiCreateReseller')&&str_contains($bot,'نماینده ساخته شد'),
  'main menu item is independently controlled by panel setting'=>str_contains($keyboard,'menu_enabled')&&str_contains($keyboard,'text_reseller_sales'),
