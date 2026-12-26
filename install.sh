@@ -460,7 +460,7 @@ state_clear() {
 }
 
 # ── LOUX installer core ─────────────────────────────────────
-# Use the core from the authenticated private checkout; never fall back to raw URLs.
+# Use the core from the authenticated public checkout; never fall back to raw URLs.
 ensure_installer_core() {
     local core_dir="/usr/local/lib/loux-installer"
     local core_file="$core_dir/core.sh"
