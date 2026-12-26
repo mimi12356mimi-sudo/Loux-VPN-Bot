@@ -22,20 +22,22 @@ if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
         || { echo -e "\033[31m[ERROR]\033[0m Neither curl nor wget is available and apt install failed. Install curl manually and re-run."; exit 1; }
 fi
 
-# Private GitHub repository bootstrap. Install a read-only Deploy Key before use.
-LOUX_REPO_SSH="git@github-suite:mimi12356mimi-sudo/Loux-VPN-Bot.git"
-LOUX_SOURCE_REPO="/opt/yazid-suite-source"
+# Public GitHub repository bootstrap. No SSH key or Deploy Key is required.
+LOUX_REPO_URL="https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot.git"
+LOUX_SOURCE_BRANCH="rebrand/loux-complete"
+LOUX_SOURCE_REF="origin/${LOUX_SOURCE_BRANCH}"
+LOUX_SOURCE_REPO="/opt/loux-vpn-bot"
 LOUX_SCRIPT_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
 if git -C "$LOUX_SCRIPT_DIR" rev-parse --show-toplevel >/dev/null 2>&1; then
     LOUX_SOURCE_REPO="$(git -C "$LOUX_SCRIPT_DIR" rev-parse --show-toplevel)"
 fi
-export LOUX_SOURCE_REPO
-export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
-ensure_private_repository() {
-    if ! command -v git >/dev/null 2>&1 || ! command -v ssh >/dev/null 2>&1; then
+export LOUX_SOURCE_REPO LOUX_SOURCE_BRANCH LOUX_SOURCE_REF
+
+ensure_public_repository() {
+    if ! command -v git >/dev/null 2>&1; then
         apt-get update -o DPkg::Lock::Timeout=180 >/dev/null 2>&1 &&
-            apt-get install -y -o DPkg::Lock::Timeout=180 git openssh-client ca-certificates >/dev/null 2>&1 || {
-                echo "[ERROR] Could not install git/openssh-client." >&2; return 1;
+            apt-get install -y -o DPkg::Lock::Timeout=180 git ca-certificates >/dev/null 2>&1 || {
+                echo "[ERROR] Could not install git." >&2; return 1;
             }
     fi
     if [ ! -d "$LOUX_SOURCE_REPO/.git" ]; then
@@ -44,19 +46,17 @@ ensure_private_repository() {
         fi
         mkdir -p "$(dirname "$LOUX_SOURCE_REPO")" || return 1
         rmdir "$LOUX_SOURCE_REPO" 2>/dev/null || true
-        git clone "$LOUX_REPO_SSH" "$LOUX_SOURCE_REPO" || {
-            echo "[ERROR] Private GitHub access failed. Add this VPS SSH public key as a read-only Deploy Key, then retry." >&2; return 1
+        git clone --branch "$LOUX_SOURCE_BRANCH" --single-branch "$LOUX_REPO_URL" "$LOUX_SOURCE_REPO" || {
+            echo "[ERROR] Could not clone the public LOUX repository over HTTPS. Check DNS/network access to github.com." >&2; return 1;
         }
     fi
-    git -C "$LOUX_SOURCE_REPO" remote set-url origin "$LOUX_REPO_SSH" || return 1
-    git -C "$LOUX_SOURCE_REPO" ls-remote origin refs/heads/main >/dev/null 2>&1 || {
-        echo "[ERROR] GitHub denied access to the private LOUX repository. Check the VPS Deploy Key." >&2; return 1
+    git -C "$LOUX_SOURCE_REPO" remote set-url origin "$LOUX_REPO_URL" || return 1
+    git -C "$LOUX_SOURCE_REPO" fetch --prune --tags origin "+refs/heads/$LOUX_SOURCE_BRANCH:refs/remotes/$LOUX_SOURCE_REF" || {
+        echo "[ERROR] Could not fetch public LOUX source over HTTPS." >&2; return 1;
     }
-    git -C "$LOUX_SOURCE_REPO" fetch --prune --tags origin +refs/heads/main:refs/remotes/origin/main || {
-        echo "[ERROR] Could not fetch private LOUX source from origin/main." >&2; return 1
-    }
+    git -C "$LOUX_SOURCE_REPO" checkout -B "$LOUX_SOURCE_BRANCH" "$LOUX_SOURCE_REF" || return 1
 }
-ensure_private_repository || exit 1
+ensure_public_repository || exit 1
 
 INSTALL_LOG="/tmp/loux_install.log"
 
@@ -361,11 +361,11 @@ function self_update_script() {
     local TEMP_FILE="/tmp/loux_update.sh"
     echo -e "\e[33mChecking private GitHub installer version...\033[0m"
     rm -f "$TEMP_FILE"
-    git -C "$LOUX_SOURCE_REPO" show origin/main:install.sh > "$TEMP_FILE" 2>/dev/null || true
+    git -C "$LOUX_SOURCE_REPO" show origin/rebrand/loux-complete:install.sh > "$TEMP_FILE" 2>/dev/null || true
     if [ ! -s "$TEMP_FILE" ] || ! head -n1 "$TEMP_FILE" | grep -q '^#!/bin/bash' \
        || ! grep -q 'process_arguments' "$TEMP_FILE" || ! bash -n "$TEMP_FILE" 2>/dev/null; then
         rm -f "$TEMP_FILE"
-        echo "[ERROR] Could not read a valid install.sh from private origin/main." >&2
+        echo "[ERROR] Could not read a valid install.sh from private origin/rebrand/loux-complete." >&2
         [ -f "$MASTER_PATH" ] && { _link_loux "$MASTER_PATH" "$BIN_LINK"; return 0; }
         exit 1
     fi
@@ -470,8 +470,8 @@ ensure_installer_core() {
     if [ -s "$bundled" ]; then
         install -m 0644 "$bundled" "$tmp_file" || return 1
     else
-        git -C "$LOUX_SOURCE_REPO" show origin/main:scripts/loux-installer/core.sh > "$tmp_file" 2>/dev/null || {
-            echo "Could not read installer core from private origin/main." >&2; rm -f "$tmp_file"; return 1
+        git -C "$LOUX_SOURCE_REPO" show origin/rebrand/loux-complete:scripts/loux-installer/core.sh > "$tmp_file" 2>/dev/null || {
+            echo "Could not read installer core from private origin/rebrand/loux-complete." >&2; rm -f "$tmp_file"; return 1
         }
     fi
     if [ ! -s "$tmp_file" ] || ! head -n1 "$tmp_file" | grep -q '^#!/usr/bin/env bash' \
@@ -2876,9 +2876,9 @@ function install_bot() {
             SOURCE_REF="${ZIP_URL#git:}"
         fi
         [ -n "$SOURCE_REF" ] || SOURCE_REF="main"
-        if [ "$SOURCE_REF" = "main" ]; then SOURCE_GIT_REF="origin/main"; else SOURCE_GIT_REF="$SOURCE_REF"; fi
+        if [ "$SOURCE_REF" = "main" ]; then SOURCE_GIT_REF="origin/rebrand/loux-complete"; else SOURCE_GIT_REF="$SOURCE_REF"; fi
         git -C "$LOUX_SOURCE_REPO" rev-parse --verify "${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
-            echo -e "\e[91mSelected source ref '$SOURCE_REF' is not available in the private repository.\033[0m"
+            echo -e "\e[91mSelected source ref '$SOURCE_REF' is not available in the public repository.\033[0m"
             install_pause "Verifying private source ref"
         }
         state_set SRC_ZIP_URL "git:$SOURCE_REF"
@@ -3385,9 +3385,9 @@ function update_bot() {
     if [ "$_rc" -ne 0 ]; then sleep 2; show_menu; return 1; fi
     local ZIP_URL="$SRC_ZIP_URL" TARGET_LABEL="$SRC_LABEL"
     local SOURCE_REF="${ZIP_URL#git:}" SOURCE_GIT_REF
-    [ "$SOURCE_REF" = "main" ] && SOURCE_GIT_REF="origin/main" || SOURCE_GIT_REF="$SOURCE_REF"
+    [ "$SOURCE_REF" = "main" ] && SOURCE_GIT_REF="origin/rebrand/loux-complete" || SOURCE_GIT_REF="$SOURCE_REF"
     git -C "$LOUX_SOURCE_REPO" rev-parse --verify "${SOURCE_GIT_REF}^{commit}" >/dev/null 2>&1 || {
-        echo -e "\e[91mSelected source ref is not available in the private repository.\033[0m"
+        echo -e "\e[91mSelected source ref is not available in the public repository.\033[0m"
         sleep 2; show_menu; return 1
     }
 
@@ -3407,7 +3407,7 @@ function update_bot() {
     rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR"
     mkdir -p "$TEMP_DIR/source"
     run_step "Downloading ${TARGET_LABEL}" "set -o pipefail; git -C '$LOUX_SOURCE_REPO' archive --format=tar '$SOURCE_GIT_REF' | tar -xf - -C '$TEMP_DIR/source'" \
-        || { show_step_error; echo -e "\e[91mError: Failed to download update package from the private repository.\033[0m"; exit 1; }
+        || { show_step_error; echo -e "\e[91mError: Failed to download update package from the public repository.\033[0m"; exit 1; }
     EXTRACTED_DIR="$TEMP_DIR/source"
     if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
         echo -e "\e[91mError: Extracted update folder not found. Aborting before touching the current install.\033[0m"
@@ -3519,7 +3519,7 @@ function update_bot() {
         rm -rf "$VPNBOT_BACKUP"
     fi
     LATEST_INSTALLER="$TEMP_DIR/latest-install.sh"
-    if git -C "$LOUX_SOURCE_REPO" show origin/main:install.sh > "$LATEST_INSTALLER" 2>/dev/null && bash -n "$LATEST_INSTALLER"; then
+    if git -C "$LOUX_SOURCE_REPO" show origin/rebrand/loux-complete:install.sh > "$LATEST_INSTALLER" 2>/dev/null && bash -n "$LATEST_INSTALLER"; then
         cp -a /root/install.sh "/root/install.sh.backup.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
         install -m 755 "$LATEST_INSTALLER" /root/install.sh
         ln -sf /root/install.sh /usr/local/bin/loux
@@ -3864,8 +3864,8 @@ function migrate_to_pro() {
     mkdir -p "$NEW_BOT_DIR"
     TEMP_DIR="/tmp/loux_migration"
     rm -rf "$TEMP_DIR"; mkdir -p "$TEMP_DIR/source"
-    run_step "Downloading LOUX source" "set -o pipefail; git -C '$LOUX_SOURCE_REPO' archive --format=tar origin/main | tar -xf - -C '$TEMP_DIR/source'" \
-        || { show_step_error; echo -e "\033[31mError: Failed to download LOUX source from the private repository.\033[0m"; exit 1; }
+    run_step "Downloading LOUX source" "set -o pipefail; git -C '$LOUX_SOURCE_REPO' archive --format=tar origin/rebrand/loux-complete | tar -xf - -C '$TEMP_DIR/source'" \
+        || { show_step_error; echo -e "\033[31mError: Failed to download LOUX source from the public repository.\033[0m"; exit 1; }
     EXTRACTED_DIR="$TEMP_DIR/source"
     if [ -z "$EXTRACTED_DIR" ] || [ ! -d "$EXTRACTED_DIR" ]; then
         echo -e "\033[31mError: Extracted source folder not found. Aborting migration.\033[0m"
