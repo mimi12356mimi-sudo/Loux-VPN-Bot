@@ -3450,18 +3450,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
     $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') ? (string) ($dataoutput['subscription_url'] ?? '') : '';
     // Subscription and configuration are delivered separately by sendMessageService.
 
-    // Give test users direct access to their subscription and individual configs.
-    $testDeliveryButtons = [];
-    if (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') {
-        $testDeliveryButtons[] = ['text' => $textbotlang['users']['status']['linksub'], 'callback_data' => 'subscriptionurl_' . $randomString];
-    }
-    if (($marzban_list_get['config'] ?? '') === 'onconfig' && !empty($dataoutput['configs']) && is_array($dataoutput['configs']) && ($marzban_list_get['type'] ?? '') !== 'WGDashboard') {
-        $testDeliveryButtons[] = ['text' => $textbotlang['users']['status']['config'], 'callback_data' => 'config_' . $randomString];
-    }
-    if (!empty($testDeliveryButtons)) {
-        $testDeliveryButtons = array_chunk($testDeliveryButtons, 1);
-    }
-    $usertestinfo = json_encode(['inline_keyboard' => $testDeliveryButtons], JSON_UNESCAPED_UNICODE);
+    // sendMessageService creates the only subscription/config actions.
     // Test receipts use their own hour/MB template, including panels that require a password.
     $textbotlang['textbot']['afterText'] = in_array(($marzban_list_get['type'] ?? ''), ['ibsng', 'mikrotik'], true)
         ? ($textbotlang['textbot']['afterTextIbsng'] ?? $textbotlang['textbot']['afterText'])
@@ -3478,8 +3467,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
         update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
     }
-    sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $usertestinfo, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
-    sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
+    sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], null, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
     step('home', $from_id);
     if (in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customTextSequential', 'usernameSequential', 'numericIdSequential', 'agentCustomTextSequential'], true)) {
         $value = intval($user['number_username']) + 1;
@@ -4449,13 +4437,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         'username' => $username,
         'type' => 'buy'
     );
-    $Shoppinginfo = [
-        'inline_keyboard' => [
-            [
-                ['text' => $textbotlang['users']['help']['btninlinebuy'], 'callback_data' => "helpbtn"],
-            ]
-        ]
-    ];
+    // Delivery actions are generated centrally by sendMessageService.
     $dataoutput = $ManagePanel->createUser($marzban_list_get['name_panel'], $info_product['code_product'], $username_ac, $datac);
     if (!isset($dataoutput['username']) || $dataoutput['username'] === null || $dataoutput['username'] === '') {
         $errorMessage = $dataoutput['msg'] ?? 'unknown error';
@@ -4492,20 +4474,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
             $config .= "\n" . $link;
         }
     }
-    // Dedicated delivery actions are attached to the successful purchase message.
-    $deliveryButtons = [];
-    if (($marzban_list_get['sublink'] ?? '') === 'onsublink' || in_array(($marzban_list_get['type'] ?? ''), ['WGDashboard', 'ibsng', 'mikrotik'], true)) {
-        $deliveryButtons[] = ['text' => $textbotlang['users']['status']['linksub'], 'callback_data' => 'subscriptionurl_' . $randomString];
-    }
-    if (($marzban_list_get['config'] ?? '') === 'onconfig' && !empty($dataoutput['configs']) && is_array($dataoutput['configs']) && ($marzban_list_get['type'] ?? '') !== 'WGDashboard') {
-        $deliveryButtons[] = ['text' => $textbotlang['users']['status']['config'], 'callback_data' => 'config_' . $randomString];
-    }
-    if (!empty($deliveryButtons)) {
-        $Shoppinginfo = ['inline_keyboard' => array_chunk($deliveryButtons, 1)];
-    } else {
-        $Shoppinginfo = ['inline_keyboard' => []];
-    }
-    $Shoppinginfo = json_encode($Shoppinginfo, JSON_UNESCAPED_UNICODE);
+    // sendMessageService owns subscription, config and tutorial delivery actions.
     $textbotlang['textbot']['afterPay'] = $marzban_list_get['type'] == "Manualsale" ? $textbotlang['textbot']['manual'] : $textbotlang['textbot']['afterPay'];
     $textbotlang['textbot']['afterPay'] = $marzban_list_get['type'] == "WGDashboard" ? $textbotlang['textbot']['wgDashboard'] : $textbotlang['textbot']['afterPay'];
     $textbotlang['textbot']['afterPay'] = $marzban_list_get['type'] == "ibsng" || $marzban_list_get['type'] == "mikrotik" ? $textbotlang['textbot']['afterPayIbsng'] : $textbotlang['textbot']['afterPay'];
@@ -4528,8 +4497,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
         update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
     }
-    sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
-    sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
+    sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], null, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
     if (in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customTextSequential', 'usernameSequential', 'numericIdSequential', 'agentCustomTextSequential'], true)) {
         $value = intval($user['number_username']) + 1;
         update("user", "number_username", $value, "id", $from_id);
@@ -5030,13 +4998,6 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         'volume' => false,
         'time' => false,
     ));
-    $Shoppinginfo = json_encode([
-        'inline_keyboard' => [
-            [
-                ['text' => $textbotlang['users']['help']['btninlinebuy'], 'callback_data' => "helpbtn"],
-            ]
-        ]
-    ]);
     for ($i = 0; $i < $user['Processing_value_four']; $i++) {
         $random_number = rand(1000000, 9999999);
         $username_acc = $username_ac . "_" . $i;
@@ -5089,9 +5050,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $textcreatuser = str_replace('{config}', '', $textcreatuser);
         $textcreatuser = str_replace('{links}', '', $textcreatuser);
         $textcreatuser = str_replace('{links2}', '', $textcreatuser);
-        sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
+        sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], null, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
     }
-    sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
     $balanceformatsell = number_format(select("user", "Balance", "id", $from_id, "select")['Balance'], 0);
     $balanceformatsellbefore = number_format($user['Balance'], 0);
     $count_service = $user['Processing_value_four'];
