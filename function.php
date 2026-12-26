@@ -1413,10 +1413,9 @@ function DirectPayment($order_id, $image = 'images.jpg')
             return;
         }
         $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') ? (string) ($dataoutput['subscription_url'] ?? '') : '';
+        // sendMessageService adds the single copyable subscription action itself.
+        // Do not add a second callback button for the same subscription here.
         $deliveryButtons = [];
-        if ($output_config_link !== '') {
-            $deliveryButtons[] = ['text' => $textbotlang['users']['status']['linksub'], 'callback_data' => 'subscriptionurl_' . $get_invoice['id_invoice']];
-        }
         $hasOpenVpnProfiles = !empty($dataoutput['openvpn']['profiles']) || !empty($dataoutput['openvpn']['content']);
         $hasOtherConfigs = is_array($dataoutput['configs'] ?? null) && count(array_filter($dataoutput['configs'], static fn($item) => is_string($item) && trim($item) !== '' && strcasecmp(trim($item), 'OpenVPN') !== 0)) > 0;
         if ($marzban_list_get['config'] == "onconfig" && ($hasOpenVpnProfiles || $hasOtherConfigs || !empty($dataoutput['wireguard']))) {
