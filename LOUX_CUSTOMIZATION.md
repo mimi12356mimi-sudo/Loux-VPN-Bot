@@ -75,7 +75,7 @@ The global emoji map requires a real Telegram custom-emoji ID and applies to mes
 - [x] The Persian payment-gateway management intro is `مدیریت درگاه ها`; the LOUX legal/about notice remains in the About screen, not the gateway settings page.
 - [x] The default customer inline menu and LOUX administrator control center use Telegram's supported blue `primary` button style. Telegram does not support custom background colors on native reply-keyboard buttons.
 - [x] Payment order IDs are generated as random numeric invoice codes and linked to the corresponding user/order. Migration `018_payment_order_unique.php` adds a database-enforced unique index to close concurrent allocation races without rewriting legacy payment IDs. If duplicate legacy IDs are detected, the migration logs and skips the index rather than modifying historical payment records.
-- [x] Add a one-command wrapper for fresh VPS installation at `scripts/install-new-vps.sh`; it downloads and syntax-checks the official suite installer before launching it.
+- [x] Add a one-command wrapper for fresh VPS installation at `scripts/install-new-vps.sh`; it downloads and syntax-checks the official LOUX installer before launching it.
 
 Fresh VPS command:
 
