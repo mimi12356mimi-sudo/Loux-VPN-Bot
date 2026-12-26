@@ -190,7 +190,7 @@ try {
             ];
         } elseif ($action === 'text_catalog') {
             $botId = (string) $decoded['bot_id'];
-            $find = $pdo->prepare('SELECT * FROM louxbot.loux_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find = $pdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
@@ -286,7 +286,7 @@ try {
             ];
         } elseif ($action === 'source_update') {
             $botId = (string) $decoded['bot_id'];
-            $find = $pdo->prepare('SELECT * FROM louxbot.loux_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find = $pdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
@@ -322,7 +322,7 @@ try {
             ];
         } elseif ($action === 'settings_get') {
             $botId = (string) $decoded['bot_id'];
-            $find = $pdo->prepare('SELECT * FROM louxbot.loux_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find = $pdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
@@ -348,7 +348,7 @@ try {
                 throw new RuntimeException('توکن جدید توسط تلگرام تأیید نشد.');
             }
             $botId = (string) $identity['result']['id'];
-            $find = $pdo->prepare('SELECT * FROM louxbot.loux_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find = $pdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) {
@@ -364,7 +364,7 @@ try {
             $encryptedToken = ybf_encrypt($token);
             $pdo->beginTransaction();
             try {
-                $save = $pdo->prepare('UPDATE louxbot.loux_bot_instances SET token_cipher = ?, bot_username = ? WHERE bot_id = ? AND admin_id = ?');
+                $save = $pdo->prepare('UPDATE yazidbot.yazid_bot_instances SET token_cipher = ?, bot_username = ? WHERE bot_id = ? AND admin_id = ?');
                 $save->execute([$encryptedToken, $username, (int) $validatedBotId, $customerId]);
                 if ($save->rowCount() !== 1) throw new RuntimeException('ذخیره توکن جدید ناموفق بود.');
                 if ($instanceStatus !== 'deleting') {
@@ -411,7 +411,7 @@ try {
             ] + $credentials;
         } elseif (in_array($action, ['token_rotate', 'admin_change', 'transfer'], true)) {
             $botId = (string) $decoded['bot_id'];
-            $find = $pdo->prepare('SELECT * FROM louxbot.loux_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find = $pdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
@@ -432,7 +432,7 @@ try {
                 $encryptedNewToken = ybf_encrypt($newToken);
                 $pdo->beginTransaction();
                 try {
-                    $saveToken = $pdo->prepare('UPDATE louxbot.loux_bot_instances SET token_cipher = ?, bot_username = ? WHERE bot_id = ? AND admin_id = ?');
+                    $saveToken = $pdo->prepare('UPDATE yazidbot.yazid_bot_instances SET token_cipher = ?, bot_username = ? WHERE bot_id = ? AND admin_id = ?');
                     $saveToken->execute([$encryptedNewToken, $newUsername, (int) $validatedBotId, $customerId]);
                     if ($saveToken->rowCount() !== 1) throw new RuntimeException('ذخیره توکن جدید در Suite ناموفق بود.');
                     if ((string) $instance['status'] === 'active') {
@@ -476,7 +476,7 @@ try {
                     $adminChange = $childPdo->prepare('UPDATE admin SET id_admin = ? WHERE id_admin = ?');
                     $adminChange->execute([(int) $newOwner, (int) $customerId]);
                     if ($adminChange->rowCount() !== 1) throw new RuntimeException('مدیر فعلی در دیتابیس اختصاصی ربات پیدا نشد.');
-                    $change = $pdo->prepare('UPDATE louxbot.loux_bot_instances SET admin_id = ? WHERE bot_id = ? AND admin_id = ?');
+                    $change = $pdo->prepare('UPDATE yazidbot.yazid_bot_instances SET admin_id = ? WHERE bot_id = ? AND admin_id = ?');
                     $change->execute([$newOwner, (int) $validatedBotId, $customerId]);
                     if ($change->rowCount() !== 1) throw new RuntimeException('انتقال مالکیت در Suite ثبت نشد.');
                     $childPdo->commit();
@@ -529,7 +529,7 @@ try {
         } elseif ($action === 'orphan_delete') {
             $botId = (string) $decoded['bot_id'];
             $adminId = $customerId;
-            $registeredCheck = $pdo->prepare('SELECT COUNT(*) FROM louxbot.loux_bot_instances WHERE bot_id = ?');
+            $registeredCheck = $pdo->prepare('SELECT COUNT(*) FROM yazidbot.yazid_bot_instances WHERE bot_id = ?');
             $registeredCheck->execute([(int) $botId]);
             if ((int) $registeredCheck->fetchColumn() !== 0) {
                 throw new RuntimeException('این ربات رکورد مرکزی دارد؛ مسیر حذف عادی باید استفاده شود.');
@@ -553,7 +553,7 @@ try {
             $result = ['bot_id' => $botId, 'deleted' => true, 'orphan' => true];
         } elseif (str_starts_with($action, 'backup_')) {
             $botId = (string) $decoded['bot_id'];
-            $find = $pdo->prepare('SELECT * FROM louxbot.loux_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find = $pdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
@@ -583,7 +583,7 @@ try {
             }
         } elseif ($action === 'settings_update') {
             $botId = (string) $decoded['bot_id'];
-            $find = $pdo->prepare('SELECT * FROM louxbot.loux_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find = $pdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
@@ -680,7 +680,7 @@ try {
         } else {
             $botId = (string) $decoded['bot_id'];
             $operation = (string) $decoded['operation'];
-            $find = $pdo->prepare('SELECT * FROM louxbot.loux_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
+            $find = $pdo->prepare('SELECT * FROM yazidbot.yazid_bot_instances WHERE bot_id = ? AND admin_id = ? LIMIT 1');
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) {
@@ -707,7 +707,7 @@ try {
                     if (empty($hook['ok']) && stripos((string) ($hook['description'] ?? ''), 'webhook is not set') === false) {
                         throw new RuntimeException('توقف وب‌هوک ربات ناموفق بود.');
                     }
-                    $pdo->prepare("UPDATE louxbot.loux_bot_instances SET status = 'paused' WHERE bot_id = ? AND admin_id = ?")
+                    $pdo->prepare("UPDATE yazidbot.yazid_bot_instances SET status = 'paused' WHERE bot_id = ? AND admin_id = ?")
                         ->execute([(int) $validatedBotId, $customerId]);
                 } elseif ($operation === 'resume' || $operation === 'restart') {
                     if ($operation === 'restart') {
@@ -715,7 +715,7 @@ try {
                     }
                     $hook = ybf_telegram('setWebhook', ['url' => $hookUrl], $botToken);
                     if (empty($hook['ok'])) throw new RuntimeException('فعال‌سازی وب‌هوک ربات ناموفق بود.');
-                    $pdo->prepare("UPDATE louxbot.loux_bot_instances SET status = 'active' WHERE bot_id = ? AND admin_id = ?")
+                    $pdo->prepare("UPDATE yazidbot.yazid_bot_instances SET status = 'active' WHERE bot_id = ? AND admin_id = ?")
                         ->execute([(int) $validatedBotId, $customerId]);
                 } else {
                     loux_factory_admin_delete($pdo, $instance, (string) $APIKEY);
