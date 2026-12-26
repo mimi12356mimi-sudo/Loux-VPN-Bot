@@ -1886,8 +1886,8 @@ function show_menu() {
 
         echo
         _drule
-        _lr " ${C_VIOLET}╔═╗${CR}  ${C_TITLE}Y A Z I D${CR}  ${C_NEON}S U I T E${CR}" " ${C_GOLD}✦ CORE ✦${CR} "
-        _lr " ${C_MAGENTA}N E O N   S E R V E R   C O N T R O L${CR}" " "
+        _lr " ${C_VIOLET}╔═╗${CR}  ${C_TITLE}L O U X${CR}  ${C_NEON}V P N${CR}" " ${C_GOLD}✦ CORE ✦${CR} "
+        _lr " ${C_MAGENTA}V P N   S E R V E R   C O N T R O L${CR}" " "
         _rule
         _lr " ${menu_status}" " ${C_DIM}NODE  ${server_name:-$(hostname -s 2>/dev/null)}${CR} "
         _lr " ${C_DIM}${os_line}${CR}" " "
