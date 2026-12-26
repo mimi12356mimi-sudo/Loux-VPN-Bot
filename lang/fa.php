@@ -270,7 +270,7 @@ return [
 ❌  نام کاربری های نادرست :   ali_ |  tele@  |  _mahdi | محسن',
                 'text_start' => 'سلام خوش آمدید',
                 'aboutButton' => 'ℹ️ درباره ربات',
-                'aboutBot' => "ℹ️ <b>درباره ربات</b>\n\n💎 | Version Bot : <code>%s</code>\n📌 | Version Mini App: <code>%s</code>\n\n🔹 | این ربات توسط ALIREZA ریفکتور شده است.",
+                'aboutBot' => "ℹ️ <b>درباره ربات</b>\n\n💎 | Version Bot : <code>%s</code>\n📌 | Version Mini App: <code>%s</code>\n\n🔹 | این ربات توسط تیم LOUX توسعه داده شده است.",
                 'Balance' => [
                         'addBalanceUser' => '⭕️ اضافه کردن دستی موجودی',
                         'blockedfake' => '⭕️ بلاک کردن کاربر',
