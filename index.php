@@ -4465,6 +4465,33 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         step('home', $from_id);
         return;
     }
+    // Paid createUser responses may omit connection links even when the panel has created the account.
+    // Reload the newly-created account and use its returned configs for the normal delivery routine.
+    if (($marzban_list_get['config'] ?? '') === 'onconfig'
+        && empty($dataoutput['configs'])
+        && !in_array(($marzban_list_get['type'] ?? ''), ['Manualsale', 'ibsng', 'mikrotik'], true)) {
+        try {
+            $createdUserData = $ManagePanel->DataUser($marzban_list_get['name_panel'], $dataoutput['username']);
+            if (is_array($createdUserData) && !in_array(($createdUserData['status'] ?? ''), ['Unsuccessful', false], true)) {
+                foreach (['configs', 'links'] as $configField) {
+                    if (!empty($createdUserData[$configField]) && is_array($createdUserData[$configField])) {
+                        $dataoutput['configs'] = $createdUserData[$configField];
+                        break;
+                    }
+                }
+                foreach (['wireguard', 'openvpn', 'subscription_url'] as $extraField) {
+                    if (empty($dataoutput[$extraField]) && !empty($createdUserData[$extraField])) {
+                        $dataoutput[$extraField] = $createdUserData[$extraField];
+                    }
+                }
+            }
+        } catch (Throwable $deliveryReadError) {
+            error_log('[LOUX] Paid purchase config reload failed for invoice ' . (string) $randomString . ': ' . $deliveryReadError->getMessage());
+        }
+    }
+    if (empty($dataoutput['configs']) && empty($dataoutput['wireguard']) && empty($dataoutput['openvpn'])) {
+        error_log('[LOUX] Paid purchase created without delivery configs; invoice=' . (string) $randomString . '; panel=' . (string) ($marzban_list_get['name_panel'] ?? '') . '; type=' . (string) ($marzban_list_get['type'] ?? '') . '; keys=' . implode(',', array_keys($dataoutput)));
+    }
     update("invoice", "Status", "active", "username", $username_ac);
     $output_config_link = "";
     $config = "";
