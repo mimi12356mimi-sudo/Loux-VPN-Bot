@@ -109,6 +109,8 @@ $checks = [
         && strpos($function, "\$fallback = 'yzd_'") === false
         && strpos($function, "\$generated = 'yzd_'") === false
         && strpos($language, "'numericIdRandom' => 'شناسه تصادفی خصوصی (بدون آیدی تلگرام)'") !== false,
+    'installer validates the deployed core username generator during every update' =>
+        strpos($installer, 'Validating deployed service username generator') !== false,
     'checkout invoices preserve the exact sprintf placeholder count' =>
         substr_count(substr($language, strpos($language, "'preInvoice' => '🧾 <b>پیش‌فاکتور سفارش</b>"), strpos($language, "'preInvoice2' =>") - strpos($language, "'preInvoice' => '🧾 <b>پیش‌فاکتور سفارش</b>")), '%s') === 7
         && strpos($language, "'preInvoice2' => '🧾 <b>پیش‌فاکتور خرید چندسرویسی</b>") !== false,
