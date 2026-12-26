@@ -111,6 +111,10 @@ $checks = [
         && strpos($agent, '$usertestinfo') === false
         && strpos($agent, '$Shoppinginfo') === false
         && strpos($agent, "sendmessage(\$from_id, \$textbotlang['users']['selectoption'], \$keyboard, 'HTML');") === false,
+    'paid purchases reload missing config links from the created panel account' =>
+        strpos($function, '$createdUserData = $ManagePanel->DataUser($marzban_list_get[\'name_panel\'], $dataoutput[\'username\']);') !== false
+        && strpos($function, '$dataoutput[\'configs\'] = $createdUserData[\'links\'];') !== false
+        && strpos($function, 'Could not reload configs after paid service creation') !== false,
     'purchase and test receipts rely on one shared subscription copy action' =>
         strpos($function, 'sendMessageService($marzban_list_get, $dataoutput[\'configs\']') !== false
         && strpos($function, "\$deliveryButtons[] = ['text' => \$textbotlang['users']['status']['linksub']") === false
