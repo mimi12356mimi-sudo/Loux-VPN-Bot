@@ -958,7 +958,6 @@ if ($user['step'] == "createusertest" || preg_match('/locationtest_(.*)/', $data
         wireguard: $dataoutput['wireguard'] ?? [],
         openvpn: $dataoutput['openvpn'] ?? []
     );
-    sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
     step('home', $from_id);
     if (in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customTextSequential', 'usernameSequential', 'numericIdSequential', 'agentCustomTextSequential'], true)) {
         $value = intval($user['number_username']) + 1;
@@ -1556,7 +1555,6 @@ if (($text == $text_bot_var['btn_keyboard']['buy'] || $datain == 'buy') && $sett
         wireguard: $dataoutput['wireguard'] ?? [],
         openvpn: $dataoutput['openvpn'] ?? []
     );
-    sendmessage($from_id, $textbotlang['users']['selectoption'], $keyboard, 'HTML');
     if (intval($userbotbalance['pricediscount']) != 0) {
         $resultper = ($datafactor['price_productMain'] * $userbotbalance['pricediscount']) / 100;
         $datafactor['price_productMain'] = $datafactor['price_productMain'] - $resultper;
