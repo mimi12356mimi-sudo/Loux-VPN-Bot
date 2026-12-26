@@ -387,7 +387,7 @@ function self_update_script() {
 self_update_script "$@"
 
 # ── Repo / paths ─────────────────────────────────────────────
-LEGACY_BOT_DIR="/var/www/html/yazidbotconfig"
+LEGACY_BOT_DIR="/var/www/html/louxbotconfig"
 LOUX_BOT_DIR="/var/www/html/louxbotconfig"
 BOT_DIR_DEFAULT="$LOUX_BOT_DIR"
 [ -d "$LEGACY_BOT_DIR" ] && [ ! -d "$LOUX_BOT_DIR" ] && BOT_DIR_DEFAULT="$LEGACY_BOT_DIR"
@@ -2430,11 +2430,11 @@ sync_factory_keyboard_editor_files() {
 }
 export -f sync_factory_keyboard_editor_files
 
-# Keep Telegram Mini App signature verification consistent across all Suite bot instances.
+# Keep Telegram Mini App signature verification consistent across all LOUX bot instances.
 # The verifier reads each instance's own $APIKEY; no bot tokens or customer data are changed.
 sync_all_miniapp_verify_apis() {
     local bot_dir="$1" source="${LOUX_SOURCE_REPO:-}" child target tmp name failed=0 updated=0
-    [ -n "$source" ] && [ -f "$source/api/verify.php" ] || { echo "Suite API verification source missing"; return 1; }
+    [ -n "$source" ] && [ -f "$source/api/verify.php" ] || { echo "LOUX API verification source missing"; return 1; }
     shopt -s nullglob
     for child in "$bot_dir"/bots/* "$bot_dir"/vpnbot/*; do
         [ -d "$child" ] || continue
@@ -3971,7 +3971,7 @@ ARG_DBUSER=""   ARG_DBPASS=""  ARG_VERSION=""  ARG_CHANNEL=""
 print_usage() {
     cat <<USAGE
 
-  LOUX SUITE - management console
+  LOUX - management console
 
   Usage:
     loux [command] [options]
