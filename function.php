@@ -1420,11 +1420,8 @@ function DirectPayment($order_id, $image = 'images.jpg')
             try {
                 $createdUserData = $ManagePanel->DataUser($marzban_list_get['name_panel'], $dataoutput['username']);
                 if (is_array($createdUserData) && ($createdUserData['status'] ?? '') !== 'Unsuccessful') {
-                    if (!empty($createdUserData['configs']) && is_array($createdUserData['configs'])) {
-                        $dataoutput['configs'] = $createdUserData['configs'];
-                    } elseif (!empty($createdUserData['links']) && is_array($createdUserData['links'])) {
-                        $dataoutput['configs'] = $createdUserData['links'];
-                    }
+                    $reloadedConfigs = louxNormalizeConfigItems($createdUserData);
+                    if (!empty($reloadedConfigs)) $dataoutput['configs'] = $reloadedConfigs;
                     if (empty($dataoutput['wireguard']) && !empty($createdUserData['wireguard'])) {
                         $dataoutput['wireguard'] = $createdUserData['wireguard'];
                     }
@@ -1464,7 +1461,7 @@ function DirectPayment($order_id, $image = 'images.jpg')
             $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
             update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $get_invoice['id_invoice']);
         }
-        sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], null, $textcreatuser, $get_invoice['id_invoice'], $get_invoice['id_user'], $image, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
+        sendMessageService($marzban_list_get, louxNormalizeConfigItems($dataoutput), $output_config_link, $dataoutput['username'], null, $textcreatuser, $get_invoice['id_invoice'], $get_invoice['id_user'], $image, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
         if (!empty($get_invoice['discount_code'])) {
             $text_report = sprintf($textbotlang['Admin']['reportgroup']['discountCodeUsed'], $Balance_id['username'], $Balance_id['id'], $get_invoice['discount_code']);
             if (strlen($setting['Channel_Report']) > 0) {
@@ -3071,6 +3068,32 @@ function isBase64($string)
     }
     return false;
 }
+if (!function_exists('louxNormalizeConfigItems')) {
+    function louxNormalizeConfigItems($source): array
+    {
+        if (is_array($source)) {
+            foreach (['configs', 'links'] as $field) {
+                if (array_key_exists($field, $source) && !empty($source[$field])) { $source = $source[$field]; break; }
+            }
+        }
+        if (is_string($source)) {
+            $trimmed = trim($source);
+            if ($trimmed === '') return [];
+            $isRawProfile = preg_match('/^\\s*\\[Interface\\]/mi', $trimmed) === 1
+                || (preg_match('/^\\s*remote\\s+\\S+/mi', $trimmed) === 1 && preg_match('/^\\s*proto\\s+(?:udp|tcp)(?:-client)?\\b/mi', $trimmed) === 1);
+            $source = $isRawProfile ? [$trimmed] : (preg_split('/\\r\\n|\\r|\\n/', $trimmed) ?: []);
+        }
+        if (!is_array($source)) return [];
+        $items = [];
+        $walk = static function ($value) use (&$walk, &$items): void {
+            if (is_string($value)) { $value = trim($value); if ($value !== '') $items[] = $value; }
+            elseif (is_array($value)) { foreach ($value as $nested) $walk($nested); }
+        };
+        $walk($source);
+        return array_values(array_unique($items));
+    }
+}
+
 function sendMessageService($panel_info, $config, $sub_link, $username_service, $reply_markup, $caption, $invoice_id, $user_id = null, $image = 'images.jpg', $wireguard = [], $openvpn = [])
 {
     global $from_id, $textbotlang;
