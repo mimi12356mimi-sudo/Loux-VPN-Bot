@@ -32,7 +32,7 @@ grep -q -- '--no-interaction' "$ROOT/install.sh"
 
 # Public deployment must use HTTPS/Git for every Suite-owned source file.
 grep -q 'ensure_public_repository || exit 1' "$ROOT/install.sh"
-grep -q 'git -C "\$LOUX_SOURCE_REPO" show origin/main:install.sh' "$ROOT/install.sh"
+grep -q 'git -C "\$LOUX_SOURCE_REPO" show origin/rebrand/loux-complete:install.sh' "$ROOT/install.sh"
 grep -q 'git -C .*LOUX_SOURCE_REPO.*archive --format=tar' "$ROOT/install.sh"
 grep -q 'SRC_ZIP_URL="git:\${l}"' "$ROOT/install.sh"
 ! grep -q 'tagbase' "$ROOT/install.sh"
