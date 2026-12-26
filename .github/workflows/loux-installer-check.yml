@@ -38,8 +38,8 @@ jobs:
         run: |
           grep -q 'local BIN_LINK="/usr/local/bin/loux"' install.sh
           grep -q 'loux \[command\] \[options\]' install.sh
-          grep -q 'show origin/main:install.sh' install.sh
-          grep -q 'git@github-suite:mimi12356mimi-sudo/Loux-VPN-Bot.git' scripts/install-new-vps.sh
+          grep -q 'show origin/rebrand/loux-complete:install.sh' install.sh
+          grep -q 'https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot.git' scripts/install-new-vps.sh
           ! grep -q 'raw.githubusercontent.com' install.sh scripts/install-new-vps.sh
 
       - name: Capture installer diagnostics
