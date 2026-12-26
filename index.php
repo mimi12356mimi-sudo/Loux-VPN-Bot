@@ -3467,7 +3467,7 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
         update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $randomString);
     }
-    sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], null, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
+    sendMessageService($marzban_list_get, louxNormalizeConfigItems($dataoutput), $output_config_link, $dataoutput['username'], null, $textcreatuser, $randomString, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
     step('home', $from_id);
     if (in_array(usernameMethodKey($marzban_list_get['MethodUsername']), ['customTextSequential', 'usernameSequential', 'numericIdSequential', 'agentCustomTextSequential'], true)) {
         $value = intval($user['number_username']) + 1;
@@ -4473,12 +4473,8 @@ if ($text == "/start" || $datain == "start" || $text == "start") {
         try {
             $createdUserData = $ManagePanel->DataUser($marzban_list_get['name_panel'], $dataoutput['username']);
             if (is_array($createdUserData) && !in_array(($createdUserData['status'] ?? ''), ['Unsuccessful', false], true)) {
-                foreach (['configs', 'links'] as $configField) {
-                    if (!empty($createdUserData[$configField]) && is_array($createdUserData[$configField])) {
-                        $dataoutput['configs'] = $createdUserData[$configField];
-                        break;
-                    }
-                }
+                $reloadedConfigs = louxNormalizeConfigItems($createdUserData);
+                if (!empty($reloadedConfigs)) $dataoutput['configs'] = $reloadedConfigs;
                 foreach (['wireguard', 'openvpn', 'subscription_url'] as $extraField) {
                     if (empty($dataoutput[$extraField]) && !empty($createdUserData[$extraField])) {
                         $dataoutput[$extraField] = $createdUserData[$extraField];
