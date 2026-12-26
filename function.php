@@ -1412,6 +1412,30 @@ function DirectPayment($order_id, $image = 'images.jpg')
             }
             return;
         }
+        // Some panel drivers return the created username/subscription but omit config links.
+        // Read the newly-created account once so paid purchases receive the same configs as tests.
+        if (($marzban_list_get['config'] ?? 'offconfig') === 'onconfig'
+            && empty($dataoutput['configs'])
+            && !in_array(($marzban_list_get['type'] ?? ''), ['Manualsale', 'ibsng', 'mikrotik', 'WGDashboard'], true)) {
+            try {
+                $createdUserData = $ManagePanel->DataUser($marzban_list_get['name_panel'], $dataoutput['username']);
+                if (is_array($createdUserData) && ($createdUserData['status'] ?? '') !== 'Unsuccessful') {
+                    if (!empty($createdUserData['configs']) && is_array($createdUserData['configs'])) {
+                        $dataoutput['configs'] = $createdUserData['configs'];
+                    } elseif (!empty($createdUserData['links']) && is_array($createdUserData['links'])) {
+                        $dataoutput['configs'] = $createdUserData['links'];
+                    }
+                    if (empty($dataoutput['wireguard']) && !empty($createdUserData['wireguard'])) {
+                        $dataoutput['wireguard'] = $createdUserData['wireguard'];
+                    }
+                    if (empty($dataoutput['openvpn']) && !empty($createdUserData['openvpn'])) {
+                        $dataoutput['openvpn'] = $createdUserData['openvpn'];
+                    }
+                }
+            } catch (Throwable $deliveryReadError) {
+                error_log('[LOUX] Could not reload configs after paid service creation for invoice ' . (string) $get_invoice['id_invoice'] . ': ' . $deliveryReadError->getMessage());
+            }
+        }
         $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') ? (string) ($dataoutput['subscription_url'] ?? '') : '';
         // sendMessageService owns the receipt actions and the separate config/tutorial message.
         $config = "";
