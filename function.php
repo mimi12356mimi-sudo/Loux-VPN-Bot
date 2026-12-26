@@ -1413,16 +1413,7 @@ function DirectPayment($order_id, $image = 'images.jpg')
             return;
         }
         $output_config_link = (($marzban_list_get['sublink'] ?? '') === 'onsublink' || ($marzban_list_get['type'] ?? '') === 'WGDashboard') ? (string) ($dataoutput['subscription_url'] ?? '') : '';
-        // sendMessageService adds the single copyable subscription action itself.
-        // Do not add a second callback button for the same subscription here.
-        $deliveryButtons = [];
-        $hasOpenVpnProfiles = !empty($dataoutput['openvpn']['profiles']) || !empty($dataoutput['openvpn']['content']);
-        $hasOtherConfigs = is_array($dataoutput['configs'] ?? null) && count(array_filter($dataoutput['configs'], static fn($item) => is_string($item) && trim($item) !== '' && strcasecmp(trim($item), 'OpenVPN') !== 0)) > 0;
-        if ($marzban_list_get['config'] == "onconfig" && ($hasOpenVpnProfiles || $hasOtherConfigs || !empty($dataoutput['wireguard']))) {
-            $deliveryButtons[] = ['text' => $textbotlang['users']['status']['config'], 'callback_data' => 'config_' . $get_invoice['id_invoice']];
-        }
-        $deliveryButtons[] = ['text' => $textbotlang['keyboard']['viewTutorial'], 'callback_data' => 'helpbtn'];
-        $Shoppinginfo = json_encode(['inline_keyboard' => array_map(static fn($button) => [$button], $deliveryButtons)], JSON_UNESCAPED_UNICODE);
+        // sendMessageService owns the receipt actions and the separate config/tutorial message.
         $config = "";
         if ($marzban_list_get['config'] == "onconfig" && is_array($dataoutput['configs'])) {
             foreach ($dataoutput['configs'] as $link) {
@@ -1449,7 +1440,7 @@ function DirectPayment($order_id, $image = 'images.jpg')
             $textcreatuser = str_replace('{password}', $dataoutput['subscription_url'], $textcreatuser);
             update("invoice", "user_info", $dataoutput['subscription_url'], "id_invoice", $get_invoice['id_invoice']);
         }
-        sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], $Shoppinginfo, $textcreatuser, $get_invoice['id_invoice'], $get_invoice['id_user'], $image, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
+        sendMessageService($marzban_list_get, $dataoutput['configs'], $output_config_link, $dataoutput['username'], null, $textcreatuser, $get_invoice['id_invoice'], $get_invoice['id_user'], $image, wireguard: $dataoutput['wireguard'] ?? [], openvpn: $dataoutput['openvpn'] ?? []);
         if (!empty($get_invoice['discount_code'])) {
             $text_report = sprintf($textbotlang['Admin']['reportgroup']['discountCodeUsed'], $Balance_id['username'], $Balance_id['id'], $get_invoice['discount_code']);
             if (strlen($setting['Channel_Report']) > 0) {
