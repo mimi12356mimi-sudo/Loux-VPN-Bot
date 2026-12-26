@@ -182,10 +182,10 @@ $checks = [
         && strpos($vpnUi, "strtolower((string) (\$loaded['inbound']['protocol'] ?? '')) !== 'openvpn'") !== false
         && strpos($vpnUi, "\$updateIdentity = \$isOpenVpn ?") !== false,
     'default generated usernames do not force the legacy yzd prefix' =>
-        strpos($function, "$fallback = bin2hex(random_bytes(5));") !== false
-        && strpos($function, "$generated = $randomString . \"_\" . $user['number_username'];") !== false
-        && strpos($function, "$fallback = 'yzd_'") === false
-        && strpos($function, "$generated = 'yzd_'") === false,
+        strpos($function, "\$fallback = bin2hex(random_bytes(5));") !== false
+        && strpos($function, "\$generated = \$randomString . \"_\" . \$user['number_username'];") !== false
+        && strpos($function, "\$fallback = 'yzd_'") === false
+        && strpos($function, "\$generated = 'yzd_'") === false,
 ];
 foreach ($checks as $name => $ok) {
     if (!$ok) {
