@@ -69,7 +69,6 @@ CREATE TABLE IF NOT EXISTS yazid_bot_instances (
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Compatibility view: new LOUX helper code and legacy Suite routines share one registry.\nCREATE OR REPLACE VIEW loux_bot_instances AS SELECT * FROM yazid_bot_instances;
 SQL
 
 install -d -o www-data -g www-data -m 0700 /var/lib/loux-factory/backups
