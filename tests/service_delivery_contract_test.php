@@ -103,9 +103,11 @@ $checks = [
         strpos($function, 'function sendServiceQrCodes(') !== false
         && strpos($function, '$receiptHasQr = sendServiceQrCodes(') !== false
         && strpos($function, "telegram('sendphoto'") !== false,
-    'new generated service usernames never include the Telegram user ID' =>
-        strpos($function, "\$fallback = 'yzd_' . bin2hex(random_bytes(5));") !== false
-        && strpos($function, "\$generated = 'yzd_' . \$randomString . \"_\" . \$user['number_username'];") !== false
+    'new generated service usernames never include the Telegram user ID or forced legacy prefix' =>
+        strpos($function, "\$fallback = bin2hex(random_bytes(5));") !== false
+        && strpos($function, "\$generated = \$randomString . \"_\" . \$user['number_username'];") !== false
+        && strpos($function, "\$fallback = 'yzd_'") === false
+        && strpos($function, "\$generated = 'yzd_'") === false
         && strpos($language, "'numericIdRandom' => 'شناسه تصادفی خصوصی (بدون آیدی تلگرام)'") !== false,
     'checkout invoices preserve the exact sprintf placeholder count' =>
         substr_count(substr($language, strpos($language, "'preInvoice' => '🧾 <b>پیش‌فاکتور سفارش</b>"), strpos($language, "'preInvoice2' =>") - strpos($language, "'preInvoice' => '🧾 <b>پیش‌فاکتور سفارش</b>")), '%s') === 7
