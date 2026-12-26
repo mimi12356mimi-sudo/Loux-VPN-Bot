@@ -33,7 +33,7 @@ $checks=[
  'main menu visibility can be independently configured from Telegram'=>str_contains($sales,'reseller_admin_toggle')&&str_contains($sales,'yazid_main_menu_visibility')&&str_contains($keyboard,'yazid_main_menu_visibility'),
  'PasarGuard max-user package limits are persisted to orders'=>str_contains($sales,'max_users')&&str_contains($bot,'max_users')&&str_contains($pasar,"'max_users'=>\$maxUsers"),
  'legacy bot update package carries the complete reseller workflow'=>str_contains($legacyIndex,'yazidResellerSalesHandle()')&&str_contains($legacyKeyboard,'yazid_main_menu_visibility')&&str_contains($legacyHelper,'yazidResellerSalesHandle'),
- 'legacy update package and new bot template share version 0.2.13'=>trim(file_get_contents($root.'/vpnbot/update/version'))==='0.2.13'&&trim(file_get_contents($root.'/vpnbot/Default/version'))==='0.2.13',
+ 'legacy update package and new bot template share version 0.2.14'=>trim(file_get_contents($root.'/vpnbot/update/version'))==='0.2.14'&&trim(file_get_contents($root.'/vpnbot/Default/version'))==='0.2.14',
  'standalone factory bots use the reseller storefront and menu visibility'=>str_contains($rootIndex,'yazidResellerSalesHandle()')&&str_contains($rootKeyboard,'text_reseller_sales')&&str_contains($rootKeyboard,'yazid_main_menu_visibility'),
  'yazid update synchronizes reseller code to all existing factory and reseller bots'=>str_contains($installer,'panel/reseller_sales.php')&&str_contains($installer,'panels/Api/pasarguard_reseller.php')&&str_contains($installer,'reseller_sales.php support_media.php version'),
  'admin keyboard exposes the buyer-management handler'=>str_contains($keyboard,'👥 مدیریت خریداران نمایندگی')&&str_contains($bot,'مدیریت خریداران نمایندگی'),
