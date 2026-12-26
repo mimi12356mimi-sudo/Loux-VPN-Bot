@@ -7,17 +7,17 @@
 <div align="center">
   <img src="assets/loux-logo.svg" alt="LOUX" width="170">
 
-  <h1>LOUX SUITE</h1>
+  <h1>LOUX</h1>
   <p><strong>سامانه یکپارچه مدیریت فروش، اشتراک و زیرساخت سرویس‌های VPN</strong></p>
   <p>از ربات تلگرام و تجربه خرید در Mini App تا پنل مدیریت، نمایندگی‌ها و اتصال چندپنلی</p>
 
   <p>
     <a href="https://t.me/LouxRoBot">ربات رسمی</a> ·
-    <a href="https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot">مخزن رسمی LOUX SUITE</a>
+    <a href="https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot">مخزن رسمی LOUX</a>
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Project-LOUX--SUITE-8A2BE2?style=for-the-badge" alt="LOUX">
+    <img src="https://img.shields.io/badge/Project-LOUX-8A2BE2?style=for-the-badge" alt="LOUX">
     <img src="https://img.shields.io/badge/Platform-Telegram-229ED9?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram">
     <img src="https://img.shields.io/badge/Language-PHP-777BB4?style=for-the-badge&logo=php&logoColor=white" alt="PHP">
     <img src="https://img.shields.io/badge/License-AGPL--3.0-green?style=for-the-badge" alt="AGPL-3.0">
@@ -44,9 +44,9 @@
 
 ---
 
-## معرفی LOUX SUITE
+## معرفی LOUX
 
-**LOUX SUITE** یک مجموعه نرم‌افزاری برای راه‌اندازی و مدیریت کسب‌وکار فروش سرویس‌های VPN و پروکسی است. هدف پروژه این است که ابزارهای موردنیاز فروشنده در یک سامانه منسجم کنار هم قرار بگیرند: ارتباط با مشتری در تلگرام، مدیریت از طریق پنل وب، تجربه خرید در Mini App، مدیریت نمایندگان، اتصال به پنل‌های سرویس‌دهنده و نگهداری نصب روی سرور.
+**LOUX** یک مجموعه نرم‌افزاری برای راه‌اندازی و مدیریت کسب‌وکار فروش سرویس‌های VPN و پروکسی است. هدف پروژه این است که ابزارهای موردنیاز فروشنده در یک سامانه منسجم کنار هم قرار بگیرند: ارتباط با مشتری در تلگرام، مدیریت از طریق پنل وب، تجربه خرید در Mini App، مدیریت نمایندگان، اتصال به پنل‌های سرویس‌دهنده و نگهداری نصب روی سرور.
 
 LOUX به یک پنل VPN خاص محدود نیست. لایه Driver برای اتصال به سرویس‌دهنده‌های مختلف طراحی شده تا مدیر بتواند متناسب با زیرساخت خود پنل‌های موردنیازش را به سامانه متصل کند. تنظیمات فروش، محصولات، کاربران، پرداخت‌ها و محتوای ربات نیز از بخش‌های مدیریتی قابل کنترل هستند.
 
@@ -329,7 +329,7 @@ LOUX با هویت مستقل LOUX توسعه داده می‌شود و در ع�
 
 ## نصب و به‌روزرسانی مخزن خصوصی
 
-مخزن LOUX SUITE خصوصی است؛ بنابراین دریافت سورس، فهرست نسخه‌ها و به‌روزرسانی نصب‌کننده فقط از طریق SSH و یک **Deploy Key فقط‌خواندنی** انجام می‌شود. از لینک‌های عمومی `raw.githubusercontent.com` یا ZIP آرشیو برای نصب استفاده نکنید.
+مخزن LOUX خصوصی است؛ بنابراین دریافت سورس، فهرست نسخه‌ها و به‌روزرسانی نصب‌کننده فقط از طریق SSH و یک **Deploy Key فقط‌خواندنی** انجام می‌شود. از لینک‌های عمومی `raw.githubusercontent.com` یا ZIP آرشیو برای نصب استفاده نکنید.
 
 ### ۱. ساخت کلید اختصاصی روی VPS
 
@@ -338,8 +338,8 @@ LOUX با هویت مستقل LOUX توسعه داده می‌شود و در ع�
 ```bash
 mkdir -p /root/.ssh
 chmod 700 /root/.ssh
-ssh-keygen -t ed25519 -C "loux-suite-deploy" -f /root/.ssh/loux_suite_deploy -N ""
-cat /root/.ssh/loux_suite_deploy.pub
+ssh-keygen -t ed25519 -C "loux-deploy" -f /root/.ssh/loux_deploy -N ""
+cat /root/.ssh/loux_deploy.pub
 ```
 
 متن کلید عمومی نمایش‌داده‌شده را کپی کنید. فایل بدون پسوند `.pub` خصوصی است؛ آن را ارسال یا منتشر نکنید.
@@ -355,7 +355,7 @@ cat > /root/.ssh/config <<'EOF'
 Host github.com
   HostName github.com
   User git
-  IdentityFile /root/.ssh/loux_suite_deploy
+  IdentityFile /root/.ssh/loux_deploy
   IdentitiesOnly yes
 EOF
 chmod 600 /root/.ssh/config
@@ -367,12 +367,12 @@ ssh -T git@github.com
 ### ۳. دریافت سورس و اجرای نصب‌کننده
 
 ```bash
-git clone git@github.com:mimi12356mimi-sudo/Loux-VPN-Bot.git /opt/loux-suite-source
-cd /opt/loux-suite-source
+git clone git@github.com:mimi12356mimi-sudo/Loux-VPN-Bot.git /opt/loux-vpn-bot
+cd /opt/loux-vpn-bot
 bash install.sh
 ```
 
-نصب‌کننده پس از اجرا، دسترسی مخزن را بررسی و شاخه اصلی و تگ‌ها را از Git دریافت می‌کند. فایل‌های برنامه همچنان در مسیر نصب LOUX قرار می‌گیرند و پوشه سورس خصوصی در `/opt/loux-suite-source` برای مدیریت نسخه‌ها نگهداری می‌شود.
+نصب‌کننده پس از اجرا، دسترسی مخزن را بررسی و شاخه اصلی و تگ‌ها را از Git دریافت می‌کند. فایل‌های برنامه همچنان در مسیر نصب LOUX قرار می‌گیرند و پوشه سورس خصوصی در `/opt/loux-vpn-bot` برای مدیریت نسخه‌ها نگهداری می‌شود.
 
 ### به‌روزرسانی‌های بعدی
 
@@ -383,7 +383,7 @@ bash install.sh
 
 ## Factory privileged database helper
 
-The private HTTPS Factory bridge remains the only Panel-to-Suite API. Its database operations are delegated to a local Unix-domain socket service rather than invoking `sudo` from Apache/PHP.
+The private HTTPS Factory bridge remains the only Panel-to-LOUX API. Its database operations are delegated to a local Unix-domain socket service rather than invoking `sudo` from Apache/PHP.
 
 - The socket is available only at `/run/loux-factory-helper/helper.sock`, owned by `root:www-data`, mode `0660`.
 - The broker accepts only the host `www-data` UID via Linux `SO_PEERCRED`.
@@ -392,7 +392,7 @@ The private HTTPS Factory bridge remains the only Panel-to-Suite API. Its databa
 - No TCP port is opened and no general root command is exposed to Apache.
 - The systemd unit is hardened and recreates the socket at boot. The installer removes the legacy sudoers rule only after the socket healthcheck succeeds.
 
-Install/update the bridge helper from the Suite checkout with:
+Install/update the bridge helper from the LOUX checkout with:
 
 ```bash
 bash /var/www/html/louxbotconfig/panel/install_factory_db_helper.sh /var/www/html/louxbotconfig
