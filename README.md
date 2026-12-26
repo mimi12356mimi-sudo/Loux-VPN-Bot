@@ -1,24 +1,23 @@
 <!--
-  YAZID
+  LOUX
   Main repository README
   Keep this file as the canonical public overview.
 -->
 
 <div align="center">
-  <img src="assets/yazid-logo.svg" alt="YAZID" width="170">
+  <img src="assets/loux-logo.svg" alt="LOUX" width="170">
 
-  <h1>YAZID SUITE</h1>
+  <h1>LOUX</h1>
   <p><strong>سامانه یکپارچه مدیریت فروش، اشتراک و زیرساخت سرویس‌های VPN</strong></p>
   <p>از ربات تلگرام و تجربه خرید در Mini App تا پنل مدیریت، نمایندگی‌ها و اتصال چندپنلی</p>
 
   <p>
-    <a href="https://t.me/vpnyazid">کانال رسمی</a> ·
-    <a href="https://t.me/YazidSup">پشتیبانی</a> ·
-    <a href="https://github.com/mimi12356mimi-sudo/YAZID-VPN-SUITE">مخزن رسمی YAZID SUITE</a>
+    <a href="https://t.me/LouxRoBot">ربات رسمی</a> ·
+    <a href="https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot">مخزن رسمی LOUX</a>
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Project-YAZID--SUITE-8A2BE2?style=for-the-badge" alt="YAZID">
+    <img src="https://img.shields.io/badge/Project-LOUX-8A2BE2?style=for-the-badge" alt="LOUX">
     <img src="https://img.shields.io/badge/Platform-Telegram-229ED9?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram">
     <img src="https://img.shields.io/badge/Language-PHP-777BB4?style=for-the-badge&logo=php&logoColor=white" alt="PHP">
     <img src="https://img.shields.io/badge/License-AGPL--3.0-green?style=for-the-badge" alt="AGPL-3.0">
@@ -29,7 +28,7 @@
 
 ## فهرست
 
-- [معرفی YAZID](#معرفی-yazid)
+- [معرفی LOUX](#معرفی-loux)
 - [اجزای سامانه](#اجزای-سامانه)
 - [قابلیت‌ها](#قابلیت‌ها)
 - [پنل‌ها و درایورها](#پنل‌ها-و-درایورها)
@@ -39,23 +38,23 @@
 - [نصب و مدیریت سرور](#نصب-و-مدیریت-سرور)
 - [پیش‌نیازها و نکات عملیاتی](#پیش‌نیازها-و-نکات-عملیاتی)
 - [وضعیت قابلیت‌ها و توسعه](#وضعیت-قابلیت‌ها-و-توسعه)
-- [ارتباط با تیم YAZID](#ارتباط-با-تیم-yazid)
+- [ارتباط با تیم LOUX](#ارتباط-با-تیم-loux)
 - [حمایت از توسعه](#حمایت-از-توسعه)
 - [تاریخچه و مجوز](#تاریخچه-و-مجوز)
 
 ---
 
-## معرفی YAZID SUITE
+## معرفی LOUX
 
-**YAZID SUITE** یک مجموعه نرم‌افزاری برای راه‌اندازی و مدیریت کسب‌وکار فروش سرویس‌های VPN و پروکسی است. هدف پروژه این است که ابزارهای موردنیاز فروشنده در یک سامانه منسجم کنار هم قرار بگیرند: ارتباط با مشتری در تلگرام، مدیریت از طریق پنل وب، تجربه خرید در Mini App، مدیریت نمایندگان، اتصال به پنل‌های سرویس‌دهنده و نگهداری نصب روی سرور.
+**LOUX** یک مجموعه نرم‌افزاری برای راه‌اندازی و مدیریت کسب‌وکار فروش سرویس‌های VPN و پروکسی است. هدف پروژه این است که ابزارهای موردنیاز فروشنده در یک سامانه منسجم کنار هم قرار بگیرند: ارتباط با مشتری در تلگرام، مدیریت از طریق پنل وب، تجربه خرید در Mini App، مدیریت نمایندگان، اتصال به پنل‌های سرویس‌دهنده و نگهداری نصب روی سرور.
 
-YAZID به یک پنل VPN خاص محدود نیست. لایه Driver برای اتصال به سرویس‌دهنده‌های مختلف طراحی شده تا مدیر بتواند متناسب با زیرساخت خود پنل‌های موردنیازش را به سامانه متصل کند. تنظیمات فروش، محصولات، کاربران، پرداخت‌ها و محتوای ربات نیز از بخش‌های مدیریتی قابل کنترل هستند.
+LOUX به یک پنل VPN خاص محدود نیست. لایه Driver برای اتصال به سرویس‌دهنده‌های مختلف طراحی شده تا مدیر بتواند متناسب با زیرساخت خود پنل‌های موردنیازش را به سامانه متصل کند. تنظیمات فروش، محصولات، کاربران، پرداخت‌ها و محتوای ربات نیز از بخش‌های مدیریتی قابل کنترل هستند.
 
 این پروژه برای استفاده عملیاتی و توسعه مداوم طراحی شده است؛ بنابراین این README مرجع معرفی قابلیت‌ها و مسیرهای اصلی پروژه است و همراه با توسعه نسخه‌های بعدی به‌روزرسانی خواهد شد.
 
 ## اجزای سامانه
 
-YAZID از چند بخش مکمل تشکیل شده است:
+LOUX از چند بخش مکمل تشکیل شده است:
 
 | بخش | نقش در سامانه |
 | --- | --- |
@@ -65,7 +64,7 @@ YAZID از چند بخش مکمل تشکیل شده است:
 | **Dedicated Mini App** | رابط خرید و مشاهده سرویس درون تلگرام با طراحی اختصاصی |
 | **Bot Factory** | زیرساخت ساخت و مدیریت نمونه‌های مستقل ربات |
 | **Panel Drivers** | لایه اتصال به پنل‌ها و سرویس‌دهنده‌های مختلف |
-| **Installer & Server Tools** | نصب، به‌روزرسانی و عملیات نگهداری از طریق ابزار مدیریت YAZID |
+| **Installer & Server Tools** | نصب، به‌روزرسانی و عملیات نگهداری از طریق ابزار مدیریت LOUX |
 
 هر بخش وظیفه مشخصی دارد؛ در نتیجه مدیریت روزمره فروش از ربات‌ها انجام می‌شود و تنظیمات گسترده‌تر از پنل وب در دسترس مدیر قرار می‌گیرد.
 
@@ -97,7 +96,7 @@ YAZID از چند بخش مکمل تشکیل شده است:
 
 ### ۳. پنل مدیریت وب
 
-پنل وب، مرکز مدیریت نصب YAZID است و بخش‌های مدیریتی سامانه را در یک محیط واحد گردآوری می‌کند.
+پنل وب، مرکز مدیریت نصب LOUX است و بخش‌های مدیریتی سامانه را در یک محیط واحد گردآوری می‌کند.
 
 - مدیریت کاربران و اطلاعات حساب
 - مدیریت سرویس‌ها و سفارش‌ها
@@ -121,7 +120,7 @@ YAZID از چند بخش مکمل تشکیل شده است:
 
 ### ۵. مدیریت پرداخت و گردش مالی
 
-YAZID ساختار پرداخت و ثبت اطلاعات مالی را در کنار فرایند فروش قرار می‌دهد:
+LOUX ساختار پرداخت و ثبت اطلاعات مالی را در کنار فرایند فروش قرار می‌دهد:
 
 - اتصال به درگاه‌های پرداخت آنلاین موجود در سورس
 - مدیریت تنظیمات و اطلاعات اتصال درگاه‌ها
@@ -134,7 +133,7 @@ YAZID ساختار پرداخت و ثبت اطلاعات مالی را در کن
 
 ## پنل‌ها و درایورها
 
-YAZID با معماری Driver توسعه داده شده است. این معماری ارتباط با پنل‌های گوناگون را در ماژول‌های مجزا نگه می‌دارد تا توسعه یا نگهداری یک اتصال، تا حد امکان مستقل از سایر اتصال‌ها باشد.
+LOUX با معماری Driver توسعه داده شده است. این معماری ارتباط با پنل‌های گوناگون را در ماژول‌های مجزا نگه می‌دارد تا توسعه یا نگهداری یک اتصال، تا حد امکان مستقل از سایر اتصال‌ها باشد.
 
 در شاخه فعلی مخزن، ماژول‌های زیر وجود دارند:
 
@@ -171,13 +170,13 @@ YAZID با معماری Driver توسعه داده شده است. این معم�
 
 ## شخصی‌سازی و تجربه کاربری
 
-YAZID فقط به تنظیمات فنی محدود نیست؛ بخش‌هایی از تجربه کاربری نیز از طریق پنل مدیریت قابل تنظیم هستند.
+LOUX فقط به تنظیمات فنی محدود نیست؛ بخش‌هایی از تجربه کاربری نیز از طریق پنل مدیریت قابل تنظیم هستند.
 
 - ویرایش متن‌ها و پیام‌های اصلی ربات از پنل وب
 - مدیریت محتوای پیام‌ها بدون نیاز به ویرایش مستقیم فایل‌های پروژه
 - تنظیم رنگ و ظاهر دکمه‌ها در بخش‌های پشتیبانی‌شده
 - پشتیبانی از ایموجی‌های سفارشی/پرمیوم تلگرام در قسمت‌های مربوط
-- رابط مدیریتی با هویت بصری YAZID
+- رابط مدیریتی با هویت بصری LOUX
 - Mini App با عنوان **Dedicated Mini App**
 - طراحی Mini App با هویت اختصاصی و بدون بخش یا برچسب SMART VPN
 
@@ -191,7 +190,7 @@ Mini App مسیر دسترسی کاربران به تجربه‌ای شبیه ا
 - صفحه اصلی و بخش‌های مرتبط با حساب کاربر
 - نمایش سرویس‌ها و جزئیات آن‌ها در رابط Mini App
 - مسیرهای خرید و مشاهده اطلاعات سرویس در بخش‌های پیاده‌سازی‌شده
-- هماهنگی با هویت بصری YAZID
+- هماهنگی با هویت بصری LOUX
 
 عنوان نمایشی این بخش در پروژه **Dedicated Mini App** است. Mini App نباید با نام‌های قدیمی یا عنوان‌های حذف‌شده معرفی شود.
 
@@ -223,35 +222,35 @@ Factory برای ایجاد و مدیریت نمونه‌های جداگانه �
 
 ## نصب و مدیریت سرور
 
-YAZID اسکریپت نصب و ابزار مدیریتی اختصاصی دارد تا راه‌اندازی و نگهداری پروژه از طریق یک مسیر مشخص انجام شود.
+LOUX اسکریپت نصب و ابزار مدیریتی اختصاصی دارد تا راه‌اندازی و نگهداری پروژه از طریق یک مسیر مشخص انجام شود.
 
 ### نصب روی سرور
 
 برای دریافت و اجرای نصب‌کننده از شاخه اصلی:
 
 ```bash
-bash <(curl -fsSL "https://raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/main/scripts/install-new-vps.sh")
+bash <(curl -fsSL "https://raw.githubusercontent.com/mimi12356mimi-sudo/Loux-VPN-Bot/main/scripts/install-new-vps.sh")
 ```
 
 ### فرمان‌های مدیریت
 
 ```bash
-yazid
+loux
 ```
 
 نمایش راهنمای فرمان‌ها:
 
 ```bash
-yazid --help
+loux --help
 ```
 
 به‌روزرسانی نصب موجود:
 
 ```bash
-yazid update
+loux update
 ```
 
-فرمان‌ها و گزینه‌های دقیق را همیشه با خروجی `yazid --help` در همان نسخه نصب‌شده بررسی کنید؛ ممکن است گزینه‌ها در نسخه‌های بعدی تغییر کنند.
+فرمان‌ها و گزینه‌های دقیق را همیشه با خروجی `loux --help` در همان نسخه نصب‌شده بررسی کنید؛ ممکن است گزینه‌ها در نسخه‌های بعدی تغییر کنند.
 
 ### ابزارهای عملیاتی موجود در پروژه
 
@@ -265,7 +264,7 @@ yazid update
 
 ## پیش‌نیازها و نکات عملیاتی
 
-YAZID برای اجرا به محیط سرور و سرویس‌های موردنیاز پروژه وابسته است. نسخه PHP، افزونه‌ها، پایگاه‌داده و وب‌سرور باید با نسخه نصب‌کننده و کد همان شاخه سازگار باشند.
+LOUX برای اجرا به محیط سرور و سرویس‌های موردنیاز پروژه وابسته است. نسخه PHP، افزونه‌ها، پایگاه‌داده و وب‌سرور باید با نسخه نصب‌کننده و کد همان شاخه سازگار باشند.
 
 پیش از نصب:
 
@@ -273,14 +272,14 @@ YAZID برای اجرا به محیط سرور و سرویس‌های موردن
 2. دسترسی مدیریتی لازم برای نصب وابستگی‌ها و تنظیم سرویس‌ها را داشته باشید.
 3. دامنه و HTTPS را در صورت نیاز به وب‌هوک و Mini App آماده کنید.
 4. اطلاعات ربات تلگرام و دسترسی‌های لازم را از قبل تهیه کنید.
-5. برای هر پنل، آدرس و اطلاعات API معتبر و دسترسی شبکه از سرور YAZID را بررسی کنید.
+5. برای هر پنل، آدرس و اطلاعات API معتبر و دسترسی شبکه از سرور LOUX را بررسی کنید.
 6. قبل از به‌روزرسانی یا تغییرات مهم، از فایل‌ها و دیتابیس نسخه پشتیبان تهیه کنید.
 
 **نکته امنیتی:** توکن ربات، رمز دیتابیس، کلید API، اطلاعات ورود پنل‌ها و لینک‌های خصوصی اشتراک را در README، Issue عمومی یا اسکرین‌شات منتشر نکنید.
 
 ## وضعیت قابلیت‌ها و توسعه
 
-YAZID به‌صورت مستمر توسعه داده می‌شود. برای جلوگیری از برداشت اشتباه، میان سه موضوع تفاوت وجود دارد:
+LOUX به‌صورت مستمر توسعه داده می‌شود. برای جلوگیری از برداشت اشتباه، میان سه موضوع تفاوت وجود دارد:
 
 - **وجود در سورس:** فایل یا ماژول مربوط در مخزن وجود دارد.
 - **نیازمند پیکربندی:** قابلیت به توکن، کلید API، دسترسی پنل یا تنظیمات مدیر نیاز دارد.
@@ -294,15 +293,14 @@ YAZID به‌صورت مستمر توسعه داده می‌شود. برای ج�
 
 برای گزارش باگ یا پیشنهاد توسعه، لطفاً نام بخش، نسخه پروژه، سیستم‌عامل، مراحل بازتولید و متن خطا را ارائه کنید. اطلاعات محرمانه را پیش از ارسال حذف کنید.
 
-## ارتباط با تیم YAZID
+## ارتباط با تیم LOUX
 
-- **کانال رسمی:** [@vpnyazid](https://t.me/vpnyazid)
-- **پشتیبانی:** [@YazidSup](https://t.me/YazidSup)
-- **مخزن پروژه:** [YAZID-VPN-SUITE](https://github.com/mimi12356mimi-sudo/YAZID-VPN-SUITE)
+- **کانال رسمی:** [@LouxRoBot](https://t.me/LouxRoBot)
+- **مخزن پروژه:** [Loux-VPN-Bot](https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot)
 
 ## حمایت از توسعه
 
-اگر YAZID برایتان مفید است، می‌توانید با گزارش دقیق ایرادها، مشارکت در توسعه، بهبود مستندات یا معرفی پروژه از ادامه مسیر آن حمایت کنید.
+اگر LOUX برایتان مفید است، می‌توانید با گزارش دقیق ایرادها، مشارکت در توسعه، بهبود مستندات یا معرفی پروژه از ادامه مسیر آن حمایت کنید.
 
 در صورت تمایل به حمایت مالی مستقیم از توسعه:
 
@@ -316,23 +314,22 @@ YAZID به‌صورت مستمر توسعه داده می‌شود. برای ج�
 
 ## تاریخچه و مجوز
 
-YAZID با هویت مستقل YAZID توسعه داده می‌شود و در عین حال، از نظر تاریخچه یک پروژه مشتق‌شده و بازطراحی‌شده بر پایه سورس متن‌باز **Mirza / MirzaBot** است. این موضوع برای شفافیت منشأ کد و رعایت حقوق و مجوز پروژه پایه ذکر می‌شود؛ نام Mirza بخشی از برند یا رابط کاربری YAZID نیست.
+LOUX با هویت مستقل LOUX توسعه داده می‌شود و در عین حال، از نظر تاریخچه یک پروژه مشتق‌شده و بازطراحی‌شده بر پایه سورس متن‌باز **Mirza / MirzaBot** است. این موضوع برای شفافیت منشأ کد و رعایت حقوق و مجوز پروژه پایه ذکر می‌شود؛ نام Mirza بخشی از برند یا رابط کاربری LOUX نیست.
 
 این مخزن تحت مجوز **GNU Affero General Public License v3.0 (AGPL-3.0)** منتشر شده است. لطفاً پیش از استفاده، انتشار نسخه تغییریافته یا ارائه سرویس مبتنی بر آن، متن [LICENSE](LICENSE) و تعهدات مجوز را مطالعه کنید. اعلان‌های کپی‌رایت و الزامات مجوز سورس پایه باید حفظ شوند.
 
 ---
 
 <div align="center">
-  <strong>YAZID</strong>
+  <strong>LOUX</strong>
   <p>یک مرکز مدیریت برای فروش، نمایندگی، پنل‌ها و زیرساخت سرویس‌های VPN</p>
-  <a href="https://t.me/vpnyazid">Telegram</a> ·
-  <a href="https://t.me/YazidSup">Support</a>
+  <a href="https://t.me/LouxRoBot">Telegram</a> ·
 </div>
 
 
 ## نصب و به‌روزرسانی مخزن خصوصی
 
-مخزن YAZID SUITE خصوصی است؛ بنابراین دریافت سورس، فهرست نسخه‌ها و به‌روزرسانی نصب‌کننده فقط از طریق SSH و یک **Deploy Key فقط‌خواندنی** انجام می‌شود. از لینک‌های عمومی `raw.githubusercontent.com` یا ZIP آرشیو برای نصب استفاده نکنید.
+مخزن LOUX خصوصی است؛ بنابراین دریافت سورس، فهرست نسخه‌ها و به‌روزرسانی نصب‌کننده فقط از طریق SSH و یک **Deploy Key فقط‌خواندنی** انجام می‌شود. از لینک‌های عمومی `raw.githubusercontent.com` یا ZIP آرشیو برای نصب استفاده نکنید.
 
 ### ۱. ساخت کلید اختصاصی روی VPS
 
@@ -341,15 +338,15 @@ YAZID با هویت مستقل YAZID توسعه داده می‌شود و در �
 ```bash
 mkdir -p /root/.ssh
 chmod 700 /root/.ssh
-ssh-keygen -t ed25519 -C "yazid-suite-deploy" -f /root/.ssh/yazid_suite_deploy -N ""
-cat /root/.ssh/yazid_suite_deploy.pub
+ssh-keygen -t ed25519 -C "loux-deploy" -f /root/.ssh/loux_deploy -N ""
+cat /root/.ssh/loux_deploy.pub
 ```
 
 متن کلید عمومی نمایش‌داده‌شده را کپی کنید. فایل بدون پسوند `.pub` خصوصی است؛ آن را ارسال یا منتشر نکنید.
 
 ### ۲. ثبت Deploy Key در GitHub
 
-در مخزن خصوصی YAZID-VPN-SUITE وارد مسیر **Settings → Deploy keys → Add deploy key** شوید، کلید عمومی را ثبت کنید و گزینه **Allow write access** را فعال نکنید. این کلید فقط برای خواندن سورس است.
+در مخزن خصوصی Loux-VPN-Bot وارد مسیر **Settings → Deploy keys → Add deploy key** شوید، کلید عمومی را ثبت کنید و گزینه **Allow write access** را فعال نکنید. این کلید فقط برای خواندن سورس است.
 
 سپس روی VPS فایل SSH config را بسازید:
 
@@ -358,7 +355,7 @@ cat > /root/.ssh/config <<'EOF'
 Host github.com
   HostName github.com
   User git
-  IdentityFile /root/.ssh/yazid_suite_deploy
+  IdentityFile /root/.ssh/loux_deploy
   IdentitiesOnly yes
 EOF
 chmod 600 /root/.ssh/config
@@ -370,35 +367,35 @@ ssh -T git@github.com
 ### ۳. دریافت سورس و اجرای نصب‌کننده
 
 ```bash
-git clone git@github.com:mimi12356mimi-sudo/YAZID-VPN-SUITE.git /opt/yazid-suite-source
-cd /opt/yazid-suite-source
+git clone git@github.com:mimi12356mimi-sudo/Loux-VPN-Bot.git /opt/loux-vpn-bot
+cd /opt/loux-vpn-bot
 bash install.sh
 ```
 
-نصب‌کننده پس از اجرا، دسترسی مخزن را بررسی و شاخه اصلی و تگ‌ها را از Git دریافت می‌کند. فایل‌های برنامه همچنان در مسیر نصب YAZID قرار می‌گیرند و پوشه سورس خصوصی در `/opt/yazid-suite-source` برای مدیریت نسخه‌ها نگهداری می‌شود.
+نصب‌کننده پس از اجرا، دسترسی مخزن را بررسی و شاخه اصلی و تگ‌ها را از Git دریافت می‌کند. فایل‌های برنامه همچنان در مسیر نصب LOUX قرار می‌گیرند و پوشه سورس خصوصی در `/opt/loux-vpn-bot` برای مدیریت نسخه‌ها نگهداری می‌شود.
 
 ### به‌روزرسانی‌های بعدی
 
-پس از نصب و تنظیم Deploy Key، دستور `yazid` را اجرا کنید و گزینه **Update YAZID** را انتخاب کنید. نصب‌کننده پیش از اجرا، مخزن خصوصی را با SSH به‌روزرسانی می‌کند و سورس انتخاب‌شده را مستقیماً از Git می‌خواند. اگر دسترسی SSH قطع یا Deploy Key حذف شده باشد، عملیات قبل از دریافت سورس متوقف می‌شود.
+پس از نصب و تنظیم Deploy Key، دستور `loux` را اجرا کنید و گزینه **Update LOUX** را انتخاب کنید. نصب‌کننده پیش از اجرا، مخزن خصوصی را با SSH به‌روزرسانی می‌کند و سورس انتخاب‌شده را مستقیماً از Git می‌خواند. اگر دسترسی SSH قطع یا Deploy Key حذف شده باشد، عملیات قبل از دریافت سورس متوقف می‌شود.
 
 **نکته:** برای نصب اولیه، ابتدا Deploy Key را تنظیم کنید و سپس مخزن را با آدرس SSH بالا Clone کنید. اجرای نسخه قدیمی نصب‌کننده از لینک عمومی بعد از خصوصی‌شدن مخزن پشتیبانی نمی‌شود.
 
 
 ## Factory privileged database helper
 
-The private HTTPS Factory bridge remains the only Panel-to-Suite API. Its database operations are delegated to a local Unix-domain socket service rather than invoking `sudo` from Apache/PHP.
+The private HTTPS Factory bridge remains the only Panel-to-LOUX API. Its database operations are delegated to a local Unix-domain socket service rather than invoking `sudo` from Apache/PHP.
 
-- The socket is available only at `/run/yazid-factory-helper/helper.sock`, owned by `root:www-data`, mode `0660`.
+- The socket is available only at `/run/loux-factory-helper/helper.sock`, owned by `root:www-data`, mode `0660`.
 - The broker accepts only the host `www-data` UID via Linux `SO_PEERCRED`.
 - The broker has a strict action allowlist and invokes the existing root-owned database helper without a shell.
 - The existing helper continues to validate exact request fields, bot ownership/state, database names, and backup identifiers.
 - No TCP port is opened and no general root command is exposed to Apache.
 - The systemd unit is hardened and recreates the socket at boot. The installer removes the legacy sudoers rule only after the socket healthcheck succeeds.
 
-Install/update the bridge helper from the Suite checkout with:
+Install/update the bridge helper from the LOUX checkout with:
 
 ```bash
-bash /var/www/html/yazidbotconfig/panel/install_factory_db_helper.sh /var/www/html/yazidbotconfig
+bash /var/www/html/louxbotconfig/panel/install_factory_db_helper.sh /var/www/html/louxbotconfig
 ```
 
 The Panel continues to authenticate to `/panel/factory_bridge.php` with timestamped HMAC signatures; no new public endpoint or Panel secret is required.

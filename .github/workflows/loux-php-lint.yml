@@ -1,4 +1,4 @@
-name: YAZID PHP syntax checks
+name: LOUX PHP syntax checks
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   pull_request:
     branches:
       - main
-      - dev/yazid-customization
+      - dev/loux-customization
 
 jobs:
   php-lint:
@@ -55,7 +55,7 @@ jobs:
           bash -n install.sh
           bash -n panel/install_factory_db_helper.sh
       - name: Validate root helper Python syntax
-        run: python3 -m py_compile panel/yazid-db-helper.py
+        run: python3 -m py_compile panel/loux-db-helper.py
       - name: Verify reseller BotFather command menu
         run: php tests/reseller_bot_commands_test.php
       - name: Verify reseller test access policy
@@ -105,8 +105,8 @@ jobs:
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Initialize a clean child database and verify schema
         env:
-          YAZID_TEST_DB_HOST: 127.0.0.1
-          YAZID_TEST_DB_NAME: yazid_factory_ci
-          YAZID_TEST_DB_USER: root
-          YAZID_TEST_DB_PASS: root
+          LOUX_TEST_DB_HOST: 127.0.0.1
+          LOUX_TEST_DB_NAME: loux_factory_ci
+          LOUX_TEST_DB_USER: root
+          LOUX_TEST_DB_PASS: root
         run: php tests/factory_child_schema_integration.php

@@ -1,5 +1,5 @@
 [Unit]
-Description=Restricted YAZID Factory database helper socket
+Description=Restricted LOUX Factory database helper socket
 After=mysql.service mariadb.service
 Wants=mysql.service
 
@@ -7,10 +7,10 @@ Wants=mysql.service
 Type=simple
 User=root
 Group=www-data
-RuntimeDirectory=yazid-factory-helper
+RuntimeDirectory=loux-factory-helper
 RuntimeDirectoryMode=0750
 UMask=0007
-ExecStart=/usr/bin/python3 /usr/local/libexec/yazid-factory-helper-server.py
+ExecStart=/usr/bin/python3 /usr/local/libexec/loux-factory-helper-server.py
 Restart=on-failure
 RestartSec=2
 NoNewPrivileges=yes
@@ -24,7 +24,7 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
 RestrictAddressFamilies=AF_UNIX
-ReadWritePaths=/var/lib/yazid-factory /run/yazid-factory-helper
+ReadWritePaths=/var/lib/loux-factory /run/loux-factory-helper
 
 [Install]
 WantedBy=multi-user.target

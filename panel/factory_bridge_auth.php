@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /** Cross-language HMAC contract shared with app/integrations/suite_bridge.py. */
-function yazid_bridge_auth_error(
+function loux_bridge_auth_error(
     string $secret, string $method, string $path, string $timestamp,
     string $idempotencyKey, string $signature, string $rawBody,
     ?int $now = null, int $maxAgeSeconds = 300

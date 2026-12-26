@@ -6,12 +6,12 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-APP_ROOT="${1:-/var/www/html/mirzaprobotconfig}"
+APP_ROOT="${1:-/var/www/html/yazidbotconfig}"
 CONFIG_FILE="$APP_ROOT/config.php"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-HELPER_SOURCE="$SCRIPT_DIR/yazid-db-helper.py"
-SERVER_SOURCE="$SCRIPT_DIR/yazid-factory-helper-server.py"
-SERVICE_SOURCE="$SCRIPT_DIR/yazid-factory-helper.service"
+HELPER_SOURCE="$SCRIPT_DIR/loux-db-helper.py"
+SERVER_SOURCE="$SCRIPT_DIR/loux-factory-helper-server.py"
+SERVICE_SOURCE="$SCRIPT_DIR/loux-factory-helper.service"
 
 [[ -f "$CONFIG_FILE" ]] || { echo "Missing app config: $CONFIG_FILE" >&2; exit 1; }
 [[ -f "$HELPER_SOURCE" ]] || { echo "Missing helper source: $HELPER_SOURCE" >&2; exit 1; }
@@ -24,7 +24,15 @@ command -v tar >/dev/null
 command -v python3 >/dev/null
 command -v php >/dev/null
 
-BRIDGE_SECRET="${YAZID_FACTORY_BRIDGE_SECRET:-}"
+BRIDGE_SECRET="${LOUX_FACTORY_BRIDGE_SECRET:-${YAZID_FACTORY_BRIDGE_SECRET:-}}"
+# Carry forward an already-provisioned bridge key without requiring the operator
+# to re-enter it during an in-place upgrade.
+if [[ ! -e /etc/loux-factory-bridge.secret && -r /etc/yazid-factory-bridge.secret ]]; then
+  install -o root -g www-data -m 0640 /etc/yazid-factory-bridge.secret /etc/loux-factory-bridge.secret
+fi
+if [[ -z "$BRIDGE_SECRET" && -r /etc/loux-factory-bridge.secret ]]; then
+  BRIDGE_SECRET="$(tr -d '\\r\\n' < /etc/loux-factory-bridge.secret)"
+fi
 if [[ -z "$BRIDGE_SECRET" && -t 0 ]]; then
   echo "Configure the private Factory bridge HMAC key (optional; leave blank to configure later)."
   read -r -s -p "Shared HMAC secret (64-128 hexadecimal characters): " BRIDGE_SECRET
@@ -32,11 +40,11 @@ if [[ -z "$BRIDGE_SECRET" && -t 0 ]]; then
 fi
 if [[ -n "$BRIDGE_SECRET" ]]; then
   [[ "$BRIDGE_SECRET" =~ ^[A-Fa-f0-9]{64,128}$ ]] || { echo "Invalid HMAC secret format." >&2; exit 1; }
-  printf '%s\n' "$BRIDGE_SECRET" > /etc/yazid-factory-bridge.secret
-  chown root:www-data /etc/yazid-factory-bridge.secret
-  chmod 0640 /etc/yazid-factory-bridge.secret
+  printf '%s\n' "$BRIDGE_SECRET" > /etc/loux-factory-bridge.secret
+  chown root:www-data /etc/loux-factory-bridge.secret
+  chmod 0640 /etc/loux-factory-bridge.secret
   unset BRIDGE_SECRET
-  echo "YAZID_FACTORY_BRIDGE_SECRET_CONFIGURED"
+  echo "LOUX_FACTORY_BRIDGE_SECRET_CONFIGURED"
 else
   echo "Factory bridge remains disabled until its HMAC secret is configured."
 fi
@@ -60,28 +68,35 @@ CREATE TABLE IF NOT EXISTS yazid_bot_instances (
     status VARCHAR(16) NOT NULL DEFAULT 'active',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SQL
 
-install -d -o www-data -g www-data -m 0700 /var/lib/yazid-factory/backups
-install -o root -g root -m 0750 "$HELPER_SOURCE" /usr/local/sbin/yazid-db-helper
-printf '{"parent_db":"%s"}\n' "$PARENT_DB" > /etc/yazid-db-helper.json
-chown root:root /etc/yazid-db-helper.json
-chmod 0600 /etc/yazid-db-helper.json
+install -d -o www-data -g www-data -m 0700 /var/lib/loux-factory/backups
+# Migrate file-backed encrypted backups while retaining the original directory for rollback.
+if [[ -d /var/lib/yazid-factory/backups ]] && [[ -z "$(find /var/lib/loux-factory/backups -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]]; then
+  cp -a /var/lib/yazid-factory/backups/. /var/lib/loux-factory/backups/
+  chown -R www-data:www-data /var/lib/loux-factory/backups
+  chmod 0700 /var/lib/loux-factory/backups
+fi
+install -o root -g root -m 0750 "$HELPER_SOURCE" /usr/local/sbin/loux-db-helper
+printf '{"parent_db":"%s"}\n' "$PARENT_DB" > /etc/loux-db-helper.json
+chown root:root /etc/loux-db-helper.json
+chmod 0600 /etc/loux-db-helper.json
 
 # Install the root-owned local socket broker. Apache connects only as www-data;
 # the broker verifies SO_PEERCRED and the existing helper validates every DB action.
 install -d -o root -g root -m 0755 /usr/local/libexec
-install -o root -g root -m 0750 "$SCRIPT_DIR/yazid-factory-helper-server.py" /usr/local/libexec/yazid-factory-helper-server.py
-install -o root -g root -m 0644 "$SCRIPT_DIR/yazid-factory-helper.service" /etc/systemd/system/yazid-factory-helper.service
+install -o root -g root -m 0750 "$SCRIPT_DIR/loux-factory-helper-server.py" /usr/local/libexec/loux-factory-helper-server.py
+install -o root -g root -m 0644 "$SCRIPT_DIR/loux-factory-helper.service" /etc/systemd/system/loux-factory-helper.service
 systemctl daemon-reload
-systemctl enable --now yazid-factory-helper.service
+systemctl enable --now loux-factory-helper.service
 
-health="$(runuser -u www-data -- python3 -c 'import json,socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(8); s.connect("/run/yazid-factory-helper/helper.sock"); s.sendall(json.dumps({"action":"healthcheck"}).encode()+bytes([10])); r=json.loads(s.makefile("rb").readline()); s.close(); assert r.get("ok") and "YAZID_DB_HEALTH_OK" in r.get("stdout",""), r.get("stderr",""); print(r["stdout"])')"
-[[ "$health" == *"YAZID_DB_HEALTH_OK"* ]] || { echo "Factory helper socket healthcheck failed." >&2; exit 1; }
+health="$(runuser -u www-data -- python3 -c 'import json,socket; s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.settimeout(8); s.connect("/run/loux-factory-helper/helper.sock"); s.sendall(json.dumps({"action":"healthcheck"}).encode()+bytes([10])); r=json.loads(s.makefile("rb").readline()); s.close(); assert r.get("ok") and "LOUX_DB_HEALTH_OK" in r.get("stdout",""), r.get("stderr",""); print(r["stdout"])')"
+[[ "$health" == *"LOUX_DB_HEALTH_OK"* ]] || { echo "Factory helper socket healthcheck failed." >&2; exit 1; }
 
 # Retire the old sudo rule only after the new restricted socket passed its healthcheck.
-rm -f /etc/sudoers.d/yazid-db-helper
+rm -f /etc/sudoers.d/loux-db-helper
 visudo -c
 
-echo "YAZID_DB_HELPER_SOCKET_INSTALLED"
+echo "LOUX_DB_HELPER_SOCKET_INSTALLED"
 echo "Parent database: $PARENT_DB"

@@ -4,11 +4,11 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/panel/factory_bridge_contract.php';
 
 function expectValid(array $payload, string $label): void {
-    $error = yazid_bridge_validate_payload($payload);
+    $error = loux_bridge_validate_payload($payload);
     if ($error !== null) throw new RuntimeException($label . ' should be accepted: ' . $error);
 }
 function expectInvalid(array $payload, string $label): void {
-    if (yazid_bridge_validate_payload($payload) === null) {
+    if (loux_bridge_validate_payload($payload) === null) {
         throw new RuntimeException($label . ' should be rejected.');
     }
 }

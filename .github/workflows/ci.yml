@@ -1,4 +1,4 @@
-name: YAZID Suite Factory Bridge CI
+name: LOUX Suite Factory Bridge CI
 
 on:
   pull_request:
@@ -65,5 +65,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate restricted helper service
         run: |
-          python3 -m py_compile panel/yazid-db-helper.py panel/yazid-factory-helper-server.py
-          systemd-analyze verify panel/yazid-factory-helper.service
+          python3 -m py_compile panel/loux-db-helper.py panel/loux-factory-helper-server.py
+          sudo install -D -m 0750 panel/loux-factory-helper-server.py /usr/local/libexec/loux-factory-helper-server.py
+          systemd-analyze verify panel/loux-factory-helper.service

@@ -1,0 +1,61 @@
+name: LOUX installer checks
+
+on:
+  push:
+    branches:
+      - main
+      - feature/loux-messaging-engine
+    paths:
+      - "install.sh"
+      - "scripts/**"
+      - "tests/installer_core_test.sh"
+      - "tests/installer_entrypoint_contract_test.sh"
+      - ".github/workflows/loux-installer-check.yml"
+  pull_request:
+    paths:
+      - "install.sh"
+      - "scripts/**"
+      - "tests/installer_core_test.sh"
+      - "tests/installer_entrypoint_contract_test.sh"
+      - ".github/workflows/loux-installer-check.yml"
+
+jobs:
+  installer-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate installer Bash syntax
+        run: |
+          bash -n install.sh
+          bash -n scripts/install-new-vps.sh
+          bash -n scripts/loux-installer/core.sh
+          bash -n tests/installer_core_test.sh
+      - name: Test safe resume and phase state
+        run: bash tests/installer_core_test.sh
+      - name: Verify core is wired into the production entrypoint
+        run: bash tests/installer_entrypoint_contract_test.sh
+      - name: Verify LOUX command and installer entrypoint
+        run: |
+          grep -q 'local BIN_LINK="/usr/local/bin/loux"' install.sh
+          grep -q 'loux \[command\] \[options\]' install.sh
+          grep -q 'show origin/rebrand/loux-complete:install.sh' install.sh
+          grep -q 'https://github.com/mimi12356mimi-sudo/Loux-VPN-Bot.git' scripts/install-new-vps.sh
+          ! grep -q 'raw.githubusercontent.com' install.sh scripts/install-new-vps.sh
+
+      - name: Capture installer diagnostics
+        if: always()
+        run: |
+          set +e
+          bash -x tests/installer_core_test.sh > /tmp/loux-installer-diagnostics.log 2>&1
+          echo "installer_core_exit=$?" >> /tmp/loux-installer-diagnostics.log
+          bash -x tests/installer_entrypoint_contract_test.sh >> /tmp/loux-installer-diagnostics.log 2>&1
+          echo "installer_entrypoint_exit=$?" >> /tmp/loux-installer-diagnostics.log
+          bash -n install.sh >> /tmp/loux-installer-diagnostics.log 2>&1
+          echo "installer_syntax_exit=$?" >> /tmp/loux-installer-diagnostics.log
+      - name: Upload installer diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loux-installer-diagnostics
+          path: /tmp/loux-installer-diagnostics.log
+          if-no-files-found: warn

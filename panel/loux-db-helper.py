@@ -7,9 +7,9 @@ import subprocess
 
 MYSQL = "/usr/bin/mysql"
 MYSQLDUMP = "/usr/bin/mysqldump"
-BACKUP_DIR = "/var/lib/yazid-factory/backups"
+BACKUP_DIR = "/var/lib/loux-factory/backups"
 AUTH = "/etc/mysql/debian.cnf"
-CONFIG = "/etc/yazid-db-helper.json"
+CONFIG = "/etc/loux-db-helper.json"
 Q = chr(96)
 
 def fail(message):
@@ -50,7 +50,7 @@ try:
             fail("Parent database is missing")
         if run_sql("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='" + parent_db + "' AND TABLE_NAME='yazid_bot_instances'") != "1":
             fail("Factory lifecycle table is missing")
-        print("YAZID_DB_HEALTH_OK")
+        print("LOUX_DB_HEALTH_OK")
         sys.exit(0)
 
     bot_id = str(request.get("bot_id", ""))
@@ -58,6 +58,20 @@ try:
         fail("Invalid bot ID")
 
     db = "yazid_bot_" + bot_id
+    legacy_db = "loux_bot_" + bot_id
+    # Prefer the exact migrated registry name; older customer schemas keep their
+    # original database name until a separately verified migration is performed.
+    registered_db = run_sql(
+        "SELECT db_name FROM " + Q + parent_db + Q + ".yazid_bot_instances "
+        "WHERE bot_id=" + bot_id + " LIMIT 1"
+    )
+    if re.fullmatch(r"[A-Za-z0-9_]{1,64}", registered_db):
+        db = registered_db
+    else:
+        new_exists = run_sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE schema_name='" + db + "'")
+        legacy_exists = run_sql("SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE schema_name='" + legacy_db + "'")
+        if new_exists != "1" and legacy_exists == "1":
+            db = legacy_db
     user = "yzb_" + bot_id
     account = "'" + user + "'@'localhost'"
 
@@ -73,7 +87,7 @@ try:
             fail("Orphan bot ownership verification failed")
         run_sql("DROP DATABASE " + Q + db + Q)
         run_sql("DROP USER IF EXISTS " + account)
-        print("YAZID_DB_DELETE_ORPHAN_OK")
+        print("LOUX_DB_DELETE_ORPHAN_OK")
         sys.exit(0)
 
     if action == "backup_dump_orphan":
@@ -114,7 +128,7 @@ try:
             fail("Database export exceeds the 64 MiB backup limit")
         os.chown(target, web_uid, web_gid)
         os.chmod(target, 0o600)
-        print("YAZID_DB_BACKUP_DUMP_OK")
+        print("LOUX_DB_BACKUP_DUMP_OK")
         sys.exit(0)
 
     if action == "backup_reset":
@@ -139,7 +153,7 @@ try:
         # grants are deliberately retained, as are all other customer schemas.
         run_sql("DROP DATABASE " + Q + db + Q)
         run_sql("CREATE DATABASE " + Q + db + Q + " CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
-        print("YAZID_DB_RESET_OK")
+        print("LOUX_DB_RESET_OK")
         sys.exit(0)
 
     if action in ("backup_dump", "backup_restore"):
@@ -183,7 +197,7 @@ try:
                 fail("Database export exceeds the 64 MiB backup limit")
             os.chown(target, web_uid, web_gid)
             os.chmod(target, 0o600)
-            print("YAZID_DB_BACKUP_DUMP_OK")
+            print("LOUX_DB_BACKUP_DUMP_OK")
             sys.exit(0)
         else:
             source = os.path.join(BACKUP_DIR, "restore-" + bot_id + "-" + backup_id + ".sql")
@@ -216,7 +230,7 @@ try:
                 detail = re.sub(r"\s+", " ", detail)[-500:]
                 raise RuntimeError("Database restore failed: " + (detail or "MySQL returned a non-zero exit code"))
             os.unlink(source)
-            print("YAZID_DB_BACKUP_RESTORE_OK")
+            print("LOUX_DB_BACKUP_RESTORE_OK")
             sys.exit(0)
 
     # A matching lifecycle row is mandatory for BOTH provisioning and deletion.
@@ -259,14 +273,14 @@ try:
                 try: run_sql("DROP DATABASE " + Q + db + Q)
                 except Exception: pass
             raise
-        print("YAZID_DB_CREATE_OK")
+        print("LOUX_DB_CREATE_OK")
 
     elif action in ("delete", "rollback"):
         if set(request) != {"action", "bot_id"}:
             fail("Invalid delete fields")
         run_sql("DROP DATABASE IF EXISTS " + Q + db + Q)
         run_sql("DROP USER IF EXISTS " + account)
-        print("YAZID_DB_DELETE_OK")
+        print("LOUX_DB_DELETE_OK")
     else:
         fail("Unsupported action")
 except Exception as error:

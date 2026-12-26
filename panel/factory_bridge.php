@@ -1,63 +1,63 @@
 <?php
 declare(strict_types=1);
 
-/** Private HMAC-authenticated bridge for YAZID BOT FACTORY. */
+/** Private HMAC-authenticated bridge for LOUX BOT FACTORY. */
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
-function yazid_bridge_reply(int $status, array $payload): never
+function loux_bridge_reply(int $status, array $payload): never
 {
     http_response_code($status);
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 
-function yazid_bridge_fail(int $status, string $code, string $message): never
+function loux_bridge_fail(int $status, string $code, string $message): never
 {
-    yazid_bridge_reply($status, ['ok' => false, 'error' => $code, 'message' => $message]);
+    loux_bridge_reply($status, ['ok' => false, 'error' => $code, 'message' => $message]);
 }
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');
-    yazid_bridge_fail(405, 'method_not_allowed', 'Only POST is supported.');
+    loux_bridge_fail(405, 'method_not_allowed', 'Only POST is supported.');
 }
 if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS'] === 'off') {
-    yazid_bridge_fail(400, 'https_required', 'The private bridge requires HTTPS.');
+    loux_bridge_fail(400, 'https_required', 'The private bridge requires HTTPS.');
 }
 
-$secret = (string) getenv('YAZID_FACTORY_BRIDGE_SECRET');
-if ($secret === '' && is_readable('/etc/yazid-factory-bridge.secret')) {
-    $secret = trim((string) file_get_contents('/etc/yazid-factory-bridge.secret'));
+$secret = (string) getenv('LOUX_FACTORY_BRIDGE_SECRET');
+if ($secret === '' && is_readable('/etc/loux-factory-bridge.secret')) {
+    $secret = trim((string) file_get_contents('/etc/loux-factory-bridge.secret'));
 }
 if (strlen($secret) < 32) {
-    yazid_bridge_fail(503, 'bridge_not_configured', 'The private bridge is not configured.');
+    loux_bridge_fail(503, 'bridge_not_configured', 'The private bridge is not configured.');
 }
 $rawBody = file_get_contents('php://input');
 if (!is_string($rawBody) || strlen($rawBody) > 90 * 1024 * 1024) {
-    yazid_bridge_fail(413, 'body_too_large', 'Request body is too large.');
+    loux_bridge_fail(413, 'body_too_large', 'Request body is too large.');
 }
 
-$timestamp = (string) ($_SERVER['HTTP_X_YAZID_TIMESTAMP'] ?? '');
-$idempotencyKey = (string) ($_SERVER['HTTP_X_YAZID_IDEMPOTENCY_KEY'] ?? '');
-$signature = (string) ($_SERVER['HTTP_X_YAZID_SIGNATURE'] ?? '');
+$timestamp = (string) ($_SERVER['HTTP_X_LOUX_TIMESTAMP'] ?? '');
+$idempotencyKey = (string) ($_SERVER['HTTP_X_LOUX_IDEMPOTENCY_KEY'] ?? '');
+$signature = (string) ($_SERVER['HTTP_X_LOUX_SIGNATURE'] ?? '');
 $path = (string) (parse_url((string) ($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ?: '');
 
 require_once __DIR__ . '/factory_bridge_auth.php';
-$authError = yazid_bridge_auth_error($secret, 'POST', $path, $timestamp, $idempotencyKey, $signature, $rawBody);
+$authError = loux_bridge_auth_error($secret, 'POST', $path, $timestamp, $idempotencyKey, $signature, $rawBody);
 if ($authError !== null) {
     $status = $authError === 'bridge_not_configured' ? 503 : 401;
-    yazid_bridge_fail($status, $authError, 'Bridge authentication failed.');
+    loux_bridge_fail($status, $authError, 'Bridge authentication failed.');
 }
 
 $decoded = json_decode($rawBody, true);
 if (!is_array($decoded) || array_is_list($decoded)) {
-    yazid_bridge_fail(400, 'invalid_json', 'A JSON object is required.');
+    loux_bridge_fail(400, 'invalid_json', 'A JSON object is required.');
 }
 
 require_once __DIR__ . '/factory_bridge_contract.php';
-$payloadError = yazid_bridge_validate_payload($decoded);
+$payloadError = loux_bridge_validate_payload($decoded);
 if ($payloadError !== null) {
-    yazid_bridge_fail(422, 'invalid_payload', $payloadError);
+    loux_bridge_fail(422, 'invalid_payload', $payloadError);
 }
 $action = (string) $decoded['action'];
 if (str_starts_with($action, 'backup_')) {
@@ -73,11 +73,11 @@ require_once __DIR__ . '/factory_bot_admin_lib.php';
 require_once __DIR__ . '/factory_backup_lib.php';
 global $pdo, $APIKEY, $domainhosts;
 if (!$pdo instanceof PDO || !is_string($APIKEY ?? null)) {
-    yazid_bridge_fail(503, 'database_unavailable', 'YAZID database is unavailable.');
+    loux_bridge_fail(503, 'database_unavailable', 'LOUX database is unavailable.');
 }
 
 try {
-    $pdo->exec("CREATE TABLE IF NOT EXISTS yazid_factory_bridge_requests (
+    $pdo->exec("CREATE TABLE IF NOT EXISTS loux_factory_bridge_requests (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         idempotency_key VARCHAR(128) NOT NULL UNIQUE,
         request_hash CHAR(64) NOT NULL,
@@ -86,26 +86,26 @@ try {
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
-    $responseColumn = $pdo->query("SHOW COLUMNS FROM yazid_factory_bridge_requests LIKE 'response_json'")->fetch(PDO::FETCH_ASSOC);
+    $responseColumn = $pdo->query("SHOW COLUMNS FROM loux_factory_bridge_requests LIKE 'response_json'")->fetch(PDO::FETCH_ASSOC);
     if (is_array($responseColumn) && stripos((string) ($responseColumn['Type'] ?? ''), 'longtext') !== 0) {
-        $pdo->exec('ALTER TABLE yazid_factory_bridge_requests MODIFY response_json LONGTEXT NULL');
+        $pdo->exec('ALTER TABLE loux_factory_bridge_requests MODIFY response_json LONGTEXT NULL');
     }
 
-    $lockName = 'yazid_bridge_' . substr(hash('sha256', $idempotencyKey), 0, 40);
+    $lockName = 'loux_bridge_' . substr(hash('sha256', $idempotencyKey), 0, 40);
     $lock = $pdo->prepare('SELECT GET_LOCK(?, 10)');
     $lock->execute([$lockName]);
     if ((int) $lock->fetchColumn() !== 1) {
-        yazid_bridge_fail(409, 'request_in_progress', 'This idempotency key is currently being processed.');
+        loux_bridge_fail(409, 'request_in_progress', 'This idempotency key is currently being processed.');
     }
 
     $requestHash = hash('sha256', $rawBody);
-    $existing = $pdo->prepare('SELECT request_hash, status, response_json FROM yazid_factory_bridge_requests WHERE idempotency_key = ? LIMIT 1');
+    $existing = $pdo->prepare('SELECT request_hash, status, response_json FROM loux_factory_bridge_requests WHERE idempotency_key = ? LIMIT 1');
     $existing->execute([$idempotencyKey]);
     $row = $existing->fetch(PDO::FETCH_ASSOC);
     if (is_array($row)) {
         if (!hash_equals((string) $row['request_hash'], $requestHash)) {
             $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
-            yazid_bridge_fail(409, 'idempotency_conflict', 'This idempotency key was already used for a different request.');
+            loux_bridge_fail(409, 'idempotency_conflict', 'This idempotency key was already used for a different request.');
         }
         if ($row['status'] === 'completed' && is_string($row['response_json'])) {
             $cached = json_decode($row['response_json'], true);
@@ -114,26 +114,26 @@ try {
                 unset($cached['instance']['web_password_cipher']);
             }
             $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
-            yazid_bridge_reply(200, is_array($cached) ? $cached : ['ok' => false, 'error' => 'invalid_cached_response']);
+            loux_bridge_reply(200, is_array($cached) ? $cached : ['ok' => false, 'error' => 'invalid_cached_response']);
         }
         // GET_LOCK guarantees no concurrent request with this key is still running.
         // Re-run pending/failed work with the exact same body and idempotency key;
         // provision/lifecycle operations must therefore remain safely repeatable.
-        $retry = $pdo->prepare("UPDATE yazid_factory_bridge_requests SET status = 'pending', response_json = NULL WHERE idempotency_key = ? AND request_hash = ?");
+        $retry = $pdo->prepare("UPDATE loux_factory_bridge_requests SET status = 'pending', response_json = NULL WHERE idempotency_key = ? AND request_hash = ?");
         $retry->execute([$idempotencyKey, $requestHash]);
     } else {
-        $insert = $pdo->prepare("INSERT INTO yazid_factory_bridge_requests (idempotency_key, request_hash, status) VALUES (?, ?, 'pending')");
+        $insert = $pdo->prepare("INSERT INTO loux_factory_bridge_requests (idempotency_key, request_hash, status) VALUES (?, ?, 'pending')");
         $insert->execute([$idempotencyKey, $requestHash]);
     }
 
-    $backupLockName = 'yazid_factory_backup_global';
+    $backupLockName = 'loux_factory_backup_global';
     $backupLockHeld = false;
     if (str_starts_with($action, 'backup_')) {
         $backupLock = $pdo->prepare('SELECT GET_LOCK(?, 0)');
         $backupLock->execute([$backupLockName]);
         if ((int) $backupLock->fetchColumn() !== 1) {
             $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
-            yazid_bridge_fail(429, 'backup_busy', 'Another backup or restore is running; retry shortly.');
+            loux_bridge_fail(429, 'backup_busy', 'Another backup or restore is running; retry shortly.');
         }
         $backupLockHeld = true;
     }
@@ -159,7 +159,7 @@ try {
                 ),
             ];
         } elseif ($action === 'primary_status') {
-            // Legacy read-only discovery of the central YAZID bot.
+            // Legacy read-only discovery of the central LOUX bot.
             // Never creates a bot row, database, folder, token copy, or webhook.
             $admin = $pdo->prepare("SELECT rule FROM admin WHERE id_admin = ? LIMIT 1");
             $admin->execute([(int) $customerId]);
@@ -172,7 +172,7 @@ try {
             }
             $username = preg_replace('/[^A-Za-z0-9_]/', '', (string) $identity['result']['username']);
             if ($username === '' || (isset($usernamebot) && (string) $usernamebot !== '' && strcasecmp($username, (string) $usernamebot) !== 0)) {
-                throw new RuntimeException('هویت ربات تلگرام با تنظیمات ربات اصلی YAZID یکسان نیست.');
+                throw new RuntimeException('هویت ربات تلگرام با تنظیمات ربات اصلی LOUX یکسان نیست.');
             }
             $webhook = ybf_telegram('getWebhookInfo', [], (string) $APIKEY);
             if (empty($webhook['ok'])) {
@@ -194,11 +194,11 @@ try {
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
-            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            [$validatedBotId, $folder, $dbName, $runtimeType] = loux_factory_admin_validate_row($instance);
             if ($runtimeType !== 'standalone' || $validatedBotId !== $botId) {
                 throw new RuntimeException('جستجوی متن فقط برای ربات اختصاصی مجاز است.');
             }
-            $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+            $childPdo = loux_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
             $language = require dirname(__DIR__) . '/lang/fa.php';
             $textRead = $childPdo->prepare("SELECT value FROM config WHERE scope = 'setting' AND name = 'text_edit' LIMIT 1");
             $textRead->execute();
@@ -290,7 +290,7 @@ try {
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
-            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            [$validatedBotId, $folder, $dbName, $runtimeType] = loux_factory_admin_validate_row($instance);
             if ($runtimeType !== 'standalone' || !in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
                 throw new RuntimeException('آپدیت سورس فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
             }
@@ -301,14 +301,14 @@ try {
             }
             // Back up the current code (not the private config or external MySQL data),
             // then use the exact same source-copy rules as a fresh standalone install.
-            $backup = sys_get_temp_dir() . '/yazid-source-update-' . $validatedBotId . '-' . bin2hex(random_bytes(6));
+            $backup = sys_get_temp_dir() . '/loux-source-update-' . $validatedBotId . '-' . bin2hex(random_bytes(6));
             ybf_copy_tree($target, $backup);
             try {
                 ybf_copy_tree($root, $target);
             } catch (Throwable $updateError) {
                 try { ybf_copy_tree($backup, $target); }
                 catch (Throwable $restoreError) {
-                    error_log('YAZID child source rollback failed bot=' . $validatedBotId . ': ' . $restoreError->getMessage());
+                    error_log('LOUX child source rollback failed bot=' . $validatedBotId . ': ' . $restoreError->getMessage());
                 }
                 throw $updateError;
             } finally {
@@ -326,11 +326,11 @@ try {
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
-            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            [$validatedBotId, $folder, $dbName, $runtimeType] = loux_factory_admin_validate_row($instance);
             if ($runtimeType !== 'standalone' || $validatedBotId !== $botId) {
                 throw new RuntimeException('خواندن تنظیمات فقط برای ربات اختصاصی مجاز است.');
             }
-            $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+            $childPdo = loux_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
             $settings = [];
             $read = $childPdo->prepare("SELECT name, value FROM config WHERE scope = 'setting' AND name IN ('button_catalog','button_styles','premium_emoji_map','button_icons','text_edit')");
             $read->execute();
@@ -354,7 +354,7 @@ try {
             if (!is_array($instance)) {
                 throw new RuntimeException('رباتی با این توکن برای حساب شما در Suite پیدا نشد؛ مالکیت یا شناسه مدیر را بررسی کنید.');
             }
-            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            [$validatedBotId, $folder, $dbName, $runtimeType] = loux_factory_admin_validate_row($instance);
             $instanceStatus = (string) ($instance['status'] ?? '');
             if ($runtimeType !== 'standalone' || !in_array($instanceStatus, ['active', 'paused', 'deleting'], true)) {
                 throw new RuntimeException('این ربات قابل بازیابی نیست یا از نوع اختصاصی پشتیبانی‌شده نیست.');
@@ -386,9 +386,9 @@ try {
             }
             $result = ['bot_id' => $validatedBotId, 'username' => $username, 'status' => $instanceStatus, 'recovered' => true, 'deletion_retry_required' => $instanceStatus === 'deleting'];
         } elseif ($action === 'provision') {
-            $result = yazid_factory_standalone_create($pdo, (string) $decoded['bot_token'], $customerId);
+            $result = loux_factory_standalone_create($pdo, (string) $decoded['bot_token'], $customerId);
         } elseif ($action === 'web_credentials_reset') {
-            $result = yazid_factory_standalone_reset_web_credentials($pdo, (string) $decoded['bot_id'], $customerId);
+            $result = loux_factory_standalone_reset_web_credentials($pdo, (string) $decoded['bot_id'], $customerId);
         } elseif ($action === 'primary_web_credentials_reset') {
             $admin = $pdo->prepare("SELECT rule FROM admin WHERE id_admin = ? LIMIT 1");
             $admin->execute([(int) $customerId]);
@@ -401,9 +401,9 @@ try {
             }
             $username = preg_replace('/[^A-Za-z0-9_]/', '', (string) $identity['result']['username']);
             if ($username === '' || (isset($usernamebot) && (string) $usernamebot !== '' && strcasecmp($username, (string) $usernamebot) !== 0)) {
-                throw new RuntimeException('هویت ربات تلگرام با تنظیمات ربات اصلی YAZID یکسان نیست.');
+                throw new RuntimeException('هویت ربات تلگرام با تنظیمات ربات اصلی LOUX یکسان نیست.');
             }
-            $credentials = yazid_factory_reset_existing_web_credentials($pdo, $customerId);
+            $credentials = loux_factory_reset_existing_web_credentials($pdo, $customerId);
             $result = [
                 'bot_id' => (string) $identity['result']['id'],
                 'username' => $username,
@@ -415,7 +415,7 @@ try {
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
-            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            [$validatedBotId, $folder, $dbName, $runtimeType] = loux_factory_admin_validate_row($instance);
             if ($runtimeType !== 'standalone' || !in_array((string) ($instance['status'] ?? ''), ['active', 'paused'], true)) {
                 throw new RuntimeException('این عملیات فقط برای ربات اختصاصی فعال یا متوقف‌شده مجاز است.');
             }
@@ -452,7 +452,7 @@ try {
                 $result = ['bot_id' => $validatedBotId, 'username' => $newUsername, 'status' => (string) $instance['status'], 'token_rotated' => true];
             } elseif ($action === 'admin_change') {
                 $newAdmin = (string) $decoded['new_admin_telegram_id'];
-                $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+                $childPdo = loux_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
                 $exists = $childPdo->prepare('SELECT COUNT(*) FROM admin WHERE id_admin = ?');
                 $exists->execute([(int) $newAdmin]);
                 if ((int) $exists->fetchColumn() > 0) {
@@ -466,7 +466,7 @@ try {
                 }
             } else {
                 $newOwner = (string) $decoded['new_owner_telegram_id'];
-                $childPdo = yazid_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
+                $childPdo = loux_factory_open_child_pdo(dirname(__DIR__) . '/' . $folder . '/config.php');
                 $pdo->beginTransaction();
                 $childPdo->beginTransaction();
                 try {
@@ -499,14 +499,14 @@ try {
                 || !is_file($target . '/config.php') || is_link($target . '/config.php')) {
                 throw new RuntimeException('مسیر ربات برای بکاپ امن نیست.');
             }
-            $childPdo = yazid_factory_open_child_pdo($target . '/config.php');
+            $childPdo = loux_factory_open_child_pdo($target . '/config.php');
             $ownerCheck = $childPdo->prepare("SELECT COUNT(*) FROM admin WHERE id_admin = ? AND rule = 'administrator'");
             $ownerCheck->execute([(int) $adminId]);
             if ((int) $ownerCheck->fetchColumn() !== 1) {
                 throw new RuntimeException('مالکیت ربات در دیتابیس اختصاصی تأیید نشد.');
             }
             $backupId = bin2hex(random_bytes(16));
-            $dump = '/var/lib/yazid-factory/backups/dump-' . $botId . '-' . $backupId . '.sql';
+            $dump = '/var/lib/loux-factory/backups/dump-' . $botId . '-' . $backupId . '.sql';
             try {
                 ybf_db_helper(['action' => 'backup_dump_orphan', 'bot_id' => $botId,
                     'admin_id' => $adminId, 'backup_id' => $backupId]);
@@ -521,7 +521,7 @@ try {
                 if (!is_string($sql) || strlen($sql) !== $size) {
                     throw new RuntimeException('خواندن کامل فایل SQL ناموفق بود.');
                 }
-                $result = ['bot_id' => $botId, 'file_name' => 'YAZID-' . $botId . '-' . gmdate('Ymd-His') . '.sql',
+                $result = ['bot_id' => $botId, 'file_name' => 'LOUX-' . $botId . '-' . gmdate('Ymd-His') . '.sql',
                     'file_size' => $size, 'sha256' => hash('sha256', $sql), 'file_base64' => base64_encode($sql)];
             } finally {
                 if (is_file($dump) && !is_link($dump)) @unlink($dump);
@@ -542,7 +542,7 @@ try {
                 || !is_file($target . '/config.php') || is_link($target . '/config.php')) {
                 throw new RuntimeException('مسیر ربات برای حذف امن نیست.');
             }
-            $childPdo = yazid_factory_open_child_pdo($target . '/config.php');
+            $childPdo = loux_factory_open_child_pdo($target . '/config.php');
             $ownerCheck = $childPdo->prepare("SELECT COUNT(*) FROM admin WHERE id_admin = ? AND rule = 'administrator'");
             $ownerCheck->execute([(int) $adminId]);
             if ((int) $ownerCheck->fetchColumn() !== 1) {
@@ -557,28 +557,28 @@ try {
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
-            yazid_factory_backup_validate_instance($pdo, $botId, $customerId);
+            loux_factory_backup_validate_instance($pdo, $botId, $customerId);
             if ($action === 'backup_sql_export') {
-                $result = yazid_factory_backup_export_sql($pdo, $instance);
+                $result = loux_factory_backup_export_sql($pdo, $instance);
             } elseif ($action === 'backup_create') {
-                $result = yazid_factory_backup_create($pdo, $instance, (string) $APIKEY);
+                $result = loux_factory_backup_create($pdo, $instance, (string) $APIKEY);
             } elseif ($action === 'backup_create_expiry') {
-                $result = yazid_factory_backup_create($pdo, $instance, (string) $APIKEY, true);
+                $result = loux_factory_backup_create($pdo, $instance, (string) $APIKEY, true);
             } elseif ($action === 'backup_list') {
-                $result = ['items' => yazid_factory_backup_list($pdo, $botId, $customerId)];
+                $result = ['items' => loux_factory_backup_list($pdo, $botId, $customerId)];
             } elseif ($action === 'backup_download') {
-                $result = yazid_factory_backup_download($pdo, $botId, $customerId, (string) $decoded['backup_id']);
+                $result = loux_factory_backup_download($pdo, $botId, $customerId, (string) $decoded['backup_id']);
             } elseif ($action === 'backup_import') {
-                $result = yazid_factory_backup_import_file(
+                $result = loux_factory_backup_import_file(
                     $pdo, $instance, (string) $decoded['file_name'],
                     (string) $decoded['file_base64']
                 );
             } elseif ($action === 'backup_restore') {
-                $result = yazid_factory_backup_restore($pdo, $instance, (string) $decoded['backup_id'], (string) $APIKEY);
+                $result = loux_factory_backup_restore($pdo, $instance, (string) $decoded['backup_id'], (string) $APIKEY);
             } elseif ($action === 'backup_reset') {
-                $result = yazid_factory_backup_reset($pdo, $instance, (string) $APIKEY);
+                $result = loux_factory_backup_reset($pdo, $instance, (string) $APIKEY);
             } else {
-                yazid_factory_backup_delete($pdo, $botId, $customerId, (string) $decoded['backup_id']);
+                loux_factory_backup_delete($pdo, $botId, $customerId, (string) $decoded['backup_id']);
                 $result = ['backup_id' => (string) $decoded['backup_id'], 'deleted' => true];
             }
         } elseif ($action === 'settings_update') {
@@ -587,7 +587,7 @@ try {
             $find->execute([(int) $botId, $customerId]);
             $instance = $find->fetch(PDO::FETCH_ASSOC);
             if (!is_array($instance)) throw new RuntimeException('ربات متعلق به این حساب نیست یا پیدا نشد.');
-            [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+            [$validatedBotId, $folder, $dbName, $runtimeType] = loux_factory_admin_validate_row($instance);
             if ($runtimeType !== 'standalone' || $validatedBotId !== $botId) {
                 throw new RuntimeException('تنظیمات فقط برای ربات اختصاصی مجاز است.');
             }
@@ -595,7 +595,7 @@ try {
                 throw new RuntimeException('وضعیت فعلی ربات اجازه ویرایش تنظیمات را نمی‌دهد.');
             }
             $childConfig = dirname(__DIR__) . '/' . $folder . '/config.php';
-            $childPdo = yazid_factory_open_child_pdo($childConfig);
+            $childPdo = loux_factory_open_child_pdo($childConfig);
             $allowedSettings = ['text_edit', 'button_styles', 'premium_emoji_map', 'button_icons'];
             $saved = [];
             $childPdo->beginTransaction();
@@ -692,14 +692,14 @@ try {
                 }
                 $result = ['bot_id' => $botId, 'operation' => 'delete', 'status' => 'already_deleted'];
             } else {
-                [$validatedBotId, $folder, $dbName, $runtimeType] = yazid_factory_admin_validate_row($instance);
+                [$validatedBotId, $folder, $dbName, $runtimeType] = loux_factory_admin_validate_row($instance);
                 if ($runtimeType !== 'standalone') throw new RuntimeException('این عملیات فقط برای ربات اختصاصی مجاز است.');
                 $instanceStatus = (string) ($instance['status'] ?? '');
                 if (!in_array($instanceStatus, ['active', 'paused'], true)
                     && !($operation === 'delete' && $instanceStatus === 'deleting')) {
                     throw new RuntimeException('وضعیت فعلی ربات اجازه این عملیات را نمی‌دهد.');
                 }
-                $botToken = yazid_factory_admin_decrypt_token((string) $instance['token_cipher'], (string) $APIKEY);
+                $botToken = loux_factory_admin_decrypt_token((string) $instance['token_cipher'], (string) $APIKEY);
                 $hookUrl = 'https://' . $domainhosts . '/' . $folder . '/index.php?secret=' . (string) $instance['webhook_secret'];
 
                 if ($operation === 'pause') {
@@ -718,7 +718,7 @@ try {
                     $pdo->prepare("UPDATE yazidbot.yazid_bot_instances SET status = 'active' WHERE bot_id = ? AND admin_id = ?")
                         ->execute([(int) $validatedBotId, $customerId]);
                 } else {
-                    yazid_factory_admin_delete($pdo, $instance, (string) $APIKEY);
+                    loux_factory_admin_delete($pdo, $instance, (string) $APIKEY);
                 }
                 $result = ['bot_id' => $validatedBotId, 'operation' => $operation, 'status' => $operation === 'delete' ? 'deleted' : ($operation === 'pause' ? 'paused' : 'active')];
             }
@@ -730,14 +730,14 @@ try {
             $cachedResponse['instance']['web_password_cipher'] = ybf_encrypt((string) $cachedResponse['instance']['web_password']);
             unset($cachedResponse['instance']['web_password']);
         }
-        $save = $pdo->prepare("UPDATE yazid_factory_bridge_requests SET status = 'completed', response_json = ? WHERE idempotency_key = ?");
+        $save = $pdo->prepare("UPDATE loux_factory_bridge_requests SET status = 'completed', response_json = ? WHERE idempotency_key = ?");
         $save->execute([json_encode($cachedResponse, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $idempotencyKey]);
         if ($backupLockHeld) $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$backupLockName]);
         $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
-        yazid_bridge_reply(201, $response);
+        loux_bridge_reply(201, $response);
     } catch (Throwable $error) {
         $logAction = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) ($action ?? 'unknown'));
-        error_log('YAZID Factory bridge action failed [action=' . ($logAction !== '' ? $logAction : 'unknown') . ']: ' . $error->getMessage());
+        error_log('LOUX Factory bridge action failed [action=' . ($logAction !== '' ? $logAction : 'unknown') . ']: ' . $error->getMessage());
         // Expose only the known missing-instance signal so Factory can safely
         // fall back from archived-instance recovery to fresh provisioning.
         // Keep every other internal exception behind the generic public message.
@@ -750,13 +750,13 @@ try {
                 ? $error->getMessage()
                 : 'عملیات انجام نشد؛ گزارش خطا در سرور ثبت شد.',
         ];
-        $save = $pdo->prepare("UPDATE yazid_factory_bridge_requests SET status = 'failed', response_json = ? WHERE idempotency_key = ?");
+        $save = $pdo->prepare("UPDATE loux_factory_bridge_requests SET status = 'failed', response_json = ? WHERE idempotency_key = ?");
         $save->execute([json_encode($safe, JSON_UNESCAPED_UNICODE), $idempotencyKey]);
         if ($backupLockHeld) $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$backupLockName]);
         $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lockName]);
-        yazid_bridge_reply(422, $safe);
+        loux_bridge_reply(422, $safe);
     }
 } catch (Throwable $error) {
-    error_log('YAZID Factory bridge error: ' . $error->getMessage());
-    yazid_bridge_fail(500, 'bridge_error', 'The YAZID bridge could not process this request.');
+    error_log('LOUX Factory bridge error: ' . $error->getMessage());
+    loux_bridge_fail(500, 'bridge_error', 'The LOUX bridge could not process this request.');
 }

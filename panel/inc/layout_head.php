@@ -26,8 +26,8 @@ foreach ($appearance as $key => $value) {
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title><?= $textbotlang['panel']['layoutBrandName'] ?></title>
   <link rel="stylesheet" href="css/<?= $panelLang === 'fa' ? 'style' : 'style-ltr' ?>.css">
-  <link rel="stylesheet" href="css/yazid.css?v=4">
-  <link rel="icon" type="image/svg+xml" href="../assets/yazid-logo.svg">
+  <link rel="stylesheet" href="css/loux.css?v=4">
+  <link rel="icon" type="image/svg+xml" href="../assets/loux-logo.svg">
   <style>
     [data-theme]{
       --bg:<?= htmlspecialchars($appearance['bg'], ENT_QUOTES, 'UTF-8') ?>;
@@ -53,9 +53,9 @@ foreach ($appearance as $key => $value) {
   </style>
   <script>
     (function () {
-      var t = localStorage.getItem('panel-theme') || 'yazid';
+      var t = localStorage.getItem('panel-theme') || 'loux';
       var bg = {
-        navy: '#0F172A', yazid: '#080D1C', purple: '#180D2E', emerald: '#0A1F1C',
+        navy: '#0F172A', loux: '#080D1C', purple: '#180D2E', emerald: '#0A1F1C',
         sunset: '#1A0D0D', slate: '#080808', light: '#F1F5F9',
         linen: '#FAF7F2', mint: '#F0FDF4', lavender: '#FAF5FF'
       };
@@ -117,8 +117,8 @@ foreach ($appearance as $key => $value) {
 
     <aside class="sidebar" id="sidebar">
       <div class="sidebar-brand">
-        <div class="brand-mark"><img src="../assets/yazid-logo.svg" alt="YAZID"></div>
-        <div class="brand-name">YAZID<span>VPN MANAGEMENT</span></div>
+        <div class="brand-mark"><img src="../assets/loux-logo.svg" alt="LOUX"></div>
+        <div class="brand-name">LOUX<span>VPN MANAGEMENT</span></div>
       </div>
       <nav class="sidebar-nav">
         <div class="nav-section">

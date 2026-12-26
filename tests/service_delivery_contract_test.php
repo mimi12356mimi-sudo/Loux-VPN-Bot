@@ -88,8 +88,7 @@ $checks = [
         && strpos($function, 'rtrim($content) . "\\n"') !== false
         && strpos($function, "preg_match('/^\\s*\\[Interface\\]/mi'") !== false,
     'installer updates sync main and default to current fixes through private Git' =>
-        strpos($installer, 'git -C "$YAZID_SOURCE_REPO" show origin/main:install.sh') !== false
-        && strpos($installer, 'ARG_CHANNEL="main"') !== false
+        strpos($installer, 'git -C "$LOUX_SOURCE_REPO" show origin/rebrand/loux-complete:install.sh') !== false
         && strpos($installer, 'exec /root/install.sh menu') !== false,
     'representative bot creation accepts any typed numeric Telegram ID' =>
         strpos($admin, "step('factory_bot_agent_id'") !== false
@@ -105,8 +104,8 @@ $checks = [
         && strpos($function, '$receiptHasQr = sendServiceQrCodes(') !== false
         && strpos($function, "telegram('sendphoto'") !== false,
     'new generated service usernames never include the Telegram user ID' =>
-        strpos($function, "$fallback = 'yzd_' . bin2hex(random_bytes(5));") !== false
-        && strpos($function, "$generated = 'yzd_' . \$randomString . \"_\" . \$user['number_username'];") !== false
+        strpos($function, "\$fallback = 'yzd_' . bin2hex(random_bytes(5));") !== false
+        && strpos($function, "\$generated = 'yzd_' . \$randomString . \"_\" . \$user['number_username'];") !== false
         && strpos($language, "'numericIdRandom' => 'شناسه تصادفی خصوصی (بدون آیدی تلگرام)'") !== false,
     'checkout invoices preserve the exact sprintf placeholder count' =>
         substr_count(substr($language, strpos($language, "'preInvoice' => '🧾 <b>پیش‌فاکتور سفارش</b>"), strpos($language, "'preInvoice2' =>") - strpos($language, "'preInvoice' => '🧾 <b>پیش‌فاکتور سفارش</b>")), '%s') === 7

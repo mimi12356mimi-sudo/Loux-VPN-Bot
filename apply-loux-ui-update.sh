@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-APP_DIR="${YAZID_APP_DIR:-/var/www/html/mirzaprobotconfig}"
+APP_DIR="${LOUX_APP_DIR:-/var/www/html/mirzaprobotconfig}"
 BRANCH="main"
-BASE="https://raw.githubusercontent.com/mimi12356mimi-sudo/YAZID-VPN-SUITE/${BRANCH}"
+BASE="https://raw.githubusercontent.com/mimi12356mimi-sudo/LOUX-VPN-BOT/${BRANCH}"
 FILES=(
   "index.php"
   "admin.php"
   "app/index.php"
   "api/miniapp.php"
-  "app/js/yazid-app.js"
+  "app/js/loux-app.js"
   "function.php"
   "keyboard.php"
   "botapi.php"
   "db/tables/config.php"
   "panel/inc/layout_head.php"
-  "panel/css/yazid.css"
+  "panel/css/loux.css"
   "panel/button_styles.php"
   "panel/premium_emojis.php"
   "panel/card_payment.php"
@@ -29,15 +29,15 @@ FILES=(
 )
 
 if [[ ! -f "${APP_DIR}/config.php" || ! -d "${APP_DIR}/panel" ]]; then
-  echo "ERROR: YAZID app not found at: ${APP_DIR}"
-  echo "Set YAZID_APP_DIR=/your/app/path and retry."
+  echo "ERROR: LOUX app not found at: ${APP_DIR}"
+  echo "Set LOUX_APP_DIR=/your/app/path and retry."
   exit 1
 fi
 command -v curl >/dev/null || { echo "ERROR: curl is required"; exit 1; }
 command -v php >/dev/null || { echo "ERROR: PHP CLI is required"; exit 1; }
 
 STAMP="$(date +%Y%m%d-%H%M%S)"
-BACKUP="/root/yazid-ui-backup-${STAMP}"
+BACKUP="/root/loux-ui-backup-${STAMP}"
 TMP="$(mktemp -d)"
 mkdir -p "${BACKUP}"
 cleanup(){ rm -rf "${TMP}"; }
@@ -89,6 +89,6 @@ done
 
 trap cleanup EXIT
 echo
-echo "YAZID UI UPDATE COMPLETE"
+echo "LOUX UI UPDATE COMPLETE"
 echo "Backup: ${BACKUP}"
 echo "Open panel pages: appearance.php and premium_emojis.php"
